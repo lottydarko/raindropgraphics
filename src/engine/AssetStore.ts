@@ -34,7 +34,18 @@ export type ClipKey =
   | 'vaultObstacle'
   | 'openDoorPush'
   | 'pointForward'
-  | 'nod';
+  | 'nod'
+  // Variants that must never collide with (or overwrite) a canonical clip.
+  // No scene scripts these yet; they keep their own slots if loaded.
+  | 'carryObjectIdle'
+  | 'castSpell'
+  | 'gettingUp'
+  | 'headHit'
+  | 'injuredWalk'
+  | 'turnLeft90'
+  | 'turnRight90'
+  | 'walkBackwards'
+  | 'walkStrafe';
 
 export type LoadedClipsMap = Partial<Record<ClipKey, SplatClip>>;
 
@@ -73,19 +84,37 @@ export interface AssetStatus {
   hasSavedCache: boolean;
 }
 
-export function classifyAnimationClipName(filename: string): ClipKey {
-  const n = filename.toLowerCase();
+export function classifyAnimationClipName(filename: string): ClipKey | null {
+  // STRICT, no default. The old version returned 'standingIdle' for anything
+  // unmatched, so loading the full Pinoc set in filename order let
+  // carry-object-idle, cast-spell, head-hit, turn-left-90 and finally
+  // turn-right-90 overwrite the real idle -- every standing person in every
+  // scene looped a 90-degree turn (Lotty: "everyone's just doing a weird
+  // turning animation"). Measured: standing-idle.glb itself moves the hips
+  // only ~3 deg over its 5s loop; turn-right-90.glb yaws the pelvis 90 deg
+  // in 0.6s. Unknown clips are now ignored, never guessed into a slot.
+  const n = filename.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  if (n.includes('turn-left')) return 'turnLeft90';
+  if (n.includes('turn-right')) return 'turnRight90';
+  if (n.includes('carry')) return 'carryObjectIdle';
+  if (n.includes('cast-spell') || n.includes('cast')) return 'castSpell';
+  if (n.includes('head-hit')) return 'headHit';
+  if (n.includes('injured-walk')) return 'injuredWalk';
+  if (n.includes('walk-backward')) return 'walkBackwards';
+  if (n.includes('walk-strafe') || n.includes('strafe')) return 'walkStrafe';
+  if (n.includes('getting-up')) return 'gettingUp';
   if (n.includes('hanging')) return 'hangingIdle';
-  if (n.includes('standing-up') || n.includes('up-from-back') || n.includes('getting-up')) return 'standingUp';
+  if (n.includes('standing-up') || n.includes('up-from-back')) return 'standingUp';
+  if (n.includes('crouch-walk')) return 'crouchWalk';
+  if (n.includes('crouching-idle') || n.includes('crouch-idle')) return 'crouchingIdle';
+  if (n.includes('standing-idle') || /(^|-)idle(-|$)/.test(n)) return 'standingIdle';
   if (n.includes('death')) return 'deathBackwards';
   if (n.includes('sprinting') || n.includes('sprint')) return 'sprintingForward';
-  if (n.includes('run-jump') || n.includes('run_jump')) return 'runJump';
-  if (n.includes('crouch-walk') || n.includes('crouch_walk')) return 'crouchWalk';
-  if (n.includes('crouching-idle') || n.includes('crouch-idle') || n.includes('crouch_idle')) return 'crouchingIdle';
+  if (n.includes('run-jump')) return 'runJump';
   if (n.includes('crawl')) return 'crawlForward';
   if (n.includes('dodge') || n.includes('roll')) return 'dodgeRoll';
   if (n.includes('throw')) return 'throwOverhand';
-  if (n.includes('pick-up') || n.includes('pickup') || n.includes('pick_up')) return 'pickUpObject';
+  if (n.includes('pick-up') || n.includes('pickup')) return 'pickUpObject';
   if (n.includes('climb')) return 'climbLadder';
   if (n.includes('hard-landing') || n.includes('landing')) return 'hardLanding';
   if (n.includes('swim')) return 'swimForward';
@@ -94,11 +123,22 @@ export function classifyAnimationClipName(filename: string): ClipKey {
   if (n.includes('point')) return 'pointForward';
   if (n.includes('nod')) return 'nod';
   if (n.includes('jump')) return 'jump';
-  if (n.includes('running') || n.includes('run')) return 'running';
-  if (n.includes('walk')) return 'walk';
-  return 'standingIdle';
+  if (n.includes('running') || /(^|-)run(-|$)/.test(n)) return 'running';
+  if (n.includes('walking') || n.includes('walk-forward') || /(^|-)walk(-|$)/.test(n)) return 'walk';
+  return null;
 }
 
+export type VsplatSlot = 'scientist0'|'scientist1'|'scientist2'|'performance'|'hero';
+export function classifyVsplatName(filename:string):VsplatSlot {
+  const n=filename.toLowerCase();
+  if (/scientist[-_ ]?0?1/.test(n)) return 'scientist0';
+  if (/scientist[-_ ]?0?2/.test(n)) return 'scientist1';
+  if (/scientist[-_ ]?0?3/.test(n)) return 'scientist2';
+  // Crowd BEFORE hero/lotty: broll-14-lotty-crowd-performance must never overwrite hero.
+  if (/(crowd|performance|perf|low|broll-14)/.test(n)) return 'performance';
+  // hero, broll-07, man_with_headphones, plain lotty, and unknown character = hero (also Lotty slot)
+  return 'hero';
+}
 function measureSpzFloorAndCapture(mesh: SplatMesh): {
   floorY: number;
   captureHeight: number;
@@ -485,54 +525,33 @@ export class AssetStore {
     if (list.length === 0) return;
 
     const animQueue: File[] = [];
+    const errors: string[] = [];
     for (const file of list) {
+      try {
       const lower = file.name.toLowerCase();
       const ext = lower.split('.').pop() ?? '';
-
-      if (ext === 'spz') {
-        await this.loadRoomFile(file, persist);
-      } else if (ext === 'vsplat') {
-        if (/scientist[-_ ]?0?1/.test(lower)) {
-          await this.loadScientistModelFile(file, 0, persist);
-        } else if (/scientist[-_ ]?0?2/.test(lower)) {
-          await this.loadScientistModelFile(file, 1, persist);
-        } else if (/scientist[-_ ]?0?3/.test(lower)) {
-          await this.loadScientistModelFile(file, 2, persist);
-        } else if (lower.includes('lotty')) {
-          await this.loadLottyModelFile(file, persist);
-        } else if (lower.includes('perf') || lower.includes('crowd') || lower.includes('low')) {
-          await this.loadModelFile(file, 'performance', persist);
-        } else {
-          await this.loadModelFile(file, 'hero', persist);
-        }
+      if (ext === 'spz') await this.loadRoomFile(file, persist);
+      else if (ext === 'vsplat') {
+        const slot=classifyVsplatName(file.name);
+        if (slot==='scientist0') await this.loadScientistModelFile(file,0,persist);
+        else if (slot==='scientist1') await this.loadScientistModelFile(file,1,persist);
+        else if (slot==='scientist2') await this.loadScientistModelFile(file,2,persist);
+        else if (slot==='performance') await this.loadModelFile(file,'performance',persist);
+        else await this.loadModelFile(file,'hero',persist);
       } else if (ext === 'glb' || ext === 'gltf') {
-        if (lower.includes('character') || lower.includes('fallback-model')) {
-          await this.loadModelFile(file, 'hero', persist);
-        } else {
-          animQueue.push(file);
-        }
-      } else if (ext === 'json') {
-        await this.loadJawJsonFile(file, persist);
-      } else if (
-        file.type.startsWith('audio/') ||
-        /\.(mp3|wav|m4a|ogg|aac)$/i.test(lower)
-      ) {
-        if (lower.includes('vocal') || lower.includes('stem') || lower.includes('acapella')) {
-          await this.loadVocalStemFile(file, persist);
-        } else {
-          await this.loadMediaFile(file, persist);
-        }
-      } else if (
-        file.type.startsWith('video/') ||
-        /\.(mp4|mov|webm|m4v)$/i.test(lower)
-      ) {
-        await this.loadMediaFile(file, persist);
-      }
+        if (lower.includes('character') || lower.includes('fallback-model')) await this.loadModelFile(file,'hero',persist);
+        else animQueue.push(file);
+      } else if (ext === 'json') await this.loadJawJsonFile(file,persist);
+      else if (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(lower)) {
+        if (lower.includes('vocal')||lower.includes('stem')||lower.includes('acapella')) await this.loadVocalStemFile(file,persist);
+        else await this.loadMediaFile(file,persist);
+      } else if (file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(lower)) await this.loadMediaFile(file,persist);
+      } catch(err) { errors.push(`${file.name}: ${err instanceof Error?err.message:String(err)}`); }
     }
-
     if (animQueue.length > 0) {
-      await this.loadAnimationFiles(animQueue, persist);
+      try { await this.loadAnimationFiles(animQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
     }
+    if(errors.length) this.status.notice=`Loaded with ${errors.length} skipped file(s): ${errors.join(' | ')}`;
     this.emit();
   }
 
@@ -556,6 +575,8 @@ export class AssetStore {
         } else {
           if (this.heroSplat) this.heroSplat.dispose();
           this.heroSplat = splatChar;
+          this.lottySplat = splatChar; // same real character fills both slots
+          this.status.lottyModelName = file.name;
           this.fallbackGlbScene = null;
           this.status.heroModelName = file.name;
           this.status.heroType = 'vsplat';
@@ -643,17 +664,20 @@ export class AssetStore {
   ): Promise<void> {
     const clipLoader = new SplatClipLoader();
     const list = Array.from(files);
-    for (const file of list) {
+    const clipErrors:string[]=[];
+    for (const file of list) { try {
+      const key = classifyAnimationClipName(file.name);
+      if (!key) continue; // unknown clip: never guess it into standingIdle
       const buf = await file.arrayBuffer();
       const clip = await clipLoader.parseAsync(buf);
-      const key = classifyAnimationClipName(file.name);
       this.clips[key]?.dispose();
       this.clips[key] = clip;
       if (persist) {
         await saveStoredAsset(`clip:${key}:${file.name}`, file.name, file.type, buf);
         this.status.hasSavedCache = true;
       }
-    }
+    } catch(err){ clipErrors.push(`${file.name}: ${err instanceof Error?err.message:String(err)}`); } }
+    if(clipErrors.length) this.status.notice=`Skipped clip(s): ${clipErrors.join(' | ')}`;
     this.status.clipsLoaded = Object.entries(this.clips)
       .filter(([, v]) => Boolean(v))
       .map(([k]) => k as ClipKey);
@@ -830,7 +854,7 @@ export class AssetStore {
     this.heroSplat?.dispose();
     this.perfSplat?.dispose();
     this.scientistSplats.forEach((s) => s?.dispose());
-    this.lottySplat?.dispose();
+    if(this.lottySplat!==this.heroSplat) this.lottySplat?.dispose();
     this.roomSplat?.dispose();
     Object.values(this.clips).forEach((c) => c?.dispose());
   }

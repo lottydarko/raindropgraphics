@@ -3,7 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
-import { ManActor } from '../engine/characterRig';
+import { ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
@@ -172,7 +172,7 @@ export class LectureSimulation implements RoomSimulation {
         cloneMaterials: true,
       });
       actor.root.position.set(pt.x, pt.y, pt.z);
-      actor.root.rotation.y = Math.PI;
+      actor.root.rotation.y = Math.PI + idleRootYawRad(1100 + idx, 7);
       scene.add(actor.root);
 
       const shadow = new THREE.Mesh(shGeo, shMat);
@@ -256,6 +256,11 @@ export class LectureSimulation implements RoomSimulation {
           breath: song.isSilence ? 0 : song.beatPulse * 0.25,
           clipKind: 'standingIdle',
           clipPhaseOffset: slot.phaseOffset,
+          // Settled, attentive, still thirteen different silhouettes;
+          // quiets down for the collective 1:18 head lift.
+          idleSeed: 1100 + i,
+          idleAmount: 0.9 - 0.35 * turnIn,
+          idleStyle: 'settled',
         },
         song.isSilence ? 0 : dt,
       );
@@ -263,8 +268,10 @@ export class LectureSimulation implements RoomSimulation {
 
     if (cameraMode === 'one-take') {
       const push = song.climaxFactor * 1.4;
-      this.camera.position.set(1.8 - push * 0.9, 1.65, 3.2 - push);
-      this.camera.lookAt(0, 1.65, -3.2);
+      const cyc = Math.sin(t * ((Math.PI * 2) / 42) + 0.9) * 0.5 + 0.5; // robotic-crane lift cycle
+      // Behind the tiers always (back row z=2.15); crane rises over rows to screen.
+      this.camera.position.set(1.4 + Math.sin(t * 0.1) * 1.4 - push * 0.5, 1.95 + cyc * 2.1, 4.9 + cyc * 0.5 - push * 0.35);
+      this.camera.lookAt(0, 1.7 - cyc * 0.45, -3.0 + cyc * 1.2);
     }
 
     return {

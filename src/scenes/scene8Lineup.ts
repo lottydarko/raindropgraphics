@@ -3,7 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, easeInOutCubic, smoothstep } from '../engine/songMap';
 import { AssetStore, ClipKey } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
-import { GestureMode, ManActor } from '../engine/characterRig';
+import { GestureMode, ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
@@ -40,7 +40,7 @@ export class LineupSimulation implements RoomSimulation {
   private sweepCone!: THREE.Mesh;
   private surgeSpots: THREE.PointLight[] = [];
   private dustMesh!: THREE.Points;
-  private camPosSmooth = new THREE.Vector3(0, 1.48, 5.8);
+  private camPosSmooth = new THREE.Vector3(-1.6, 3.3, 6.5); // opens on the crane, descends
   private lookSmooth = new THREE.Vector3(0, 1.38, -0.5);
   private fovSmooth = focalMmToFovDeg(26);
   private maxAniso = 1;
@@ -173,7 +173,7 @@ export class LineupSimulation implements RoomSimulation {
         cloneMaterials: true,
       });
       actor.root.position.set(x, 0, -0.5);
-      actor.root.rotation.y = 0;
+      actor.root.rotation.y = idleRootYawRad(800 + i, 3.5);
       scene.add(actor.root);
 
       const shadow = new THREE.Mesh(shGeo, shMat);
@@ -327,6 +327,12 @@ export class LineupSimulation implements RoomSimulation {
           breath: song.isSilence ? 0 : song.beatPulse * 0.28,
           clipKind: desiredClip,
           clipPhaseOffset: sl.phaseOffset,
+          // The ones waiting their turn stand like seven different men.
+          // The rig hard-guards idle off under any gesture or scripted
+          // clip, so the highlighted rapper is never touched.
+          idleSeed: 800 + i,
+          idleAmount: 0.95,
+          idleStyle: 'standing',
         },
         song.isSilence ? 0 : dt,
       );
@@ -342,15 +348,31 @@ export class LineupSimulation implements RoomSimulation {
       let targetLookY = 1.38;
       let targetMm = 26;
 
+      // Robotic-crane windows meshed into the handheld chase: the boom
+      // (slow, inertia-smoothed below) lifts to a high tracking angle that
+      // still follows the spotlighted man, then hands back to the whip-pan.
+      const craneWin = [[18, 27], [56, 65], [96, 106], [144, 154], [200, 210]]
+        .find(([a, b]) => t >= a && t < b);
+      const craneMode = !!craneWin || isEstablishing || allLit > 0.5;
       if (isEstablishing || allLit > 0.5 || song.isSilence) {
-        // Wide establishing or wide 1:18 orbit across all 7 taunting clones
-        const orbit = allLit > 0.5 && !song.isSilence ? Math.sin(t * 0.9) * 1.9 : 0;
-        targetCamX = orbit;
-        targetCamY = 1.48;
-        targetCamZ = allLit > 0.5 ? 5.2 : 5.8;
+        // Opening crane descent; 1:18 boom high over all 7 taunting clones
+        const orbit = allLit > 0.5 && !song.isSilence ? Math.sin(t * 0.9) * 2.2 : 0;
+        const descend = smoothstep(0, 5, t);
+        targetCamX = allLit > 0.5 ? orbit : -1.6 * (1 - descend);
+        targetCamY = song.isSilence ? 1.48 : allLit > 0.5 ? 3.05 : THREE.MathUtils.lerp(3.3, 1.62, descend);
+        targetCamZ = allLit > 0.5 ? 5.7 : THREE.MathUtils.lerp(6.5, 5.7, descend);
         targetLookX = 0;
-        targetLookY = 1.4;
+        targetLookY = allLit > 0.5 ? 1.15 : 1.3;
         targetMm = allLit > 0.5 ? 24 : 26;
+      } else if (craneWin) {
+        const u = clamp01((t - craneWin[0]) / (craneWin[1] - craneWin[0]));
+        const swing = (craneWin[0] % 40 < 20 ? 1 : -1) * THREE.MathUtils.lerp(-1.7, 1.7, u * u * (3 - 2 * u));
+        targetCamX = camFocusX * 0.5 + swing;
+        targetCamY = 3.4;
+        targetCamZ = 5.0;
+        targetLookX = camFocusX * 0.75;
+        targetLookY = 1.12;
+        targetMm = 30;
       } else if (inValleySolo) {
         // Solo center man close-up/medium push
         targetCamX = Math.sin(t * 0.4) * 0.22;
@@ -376,7 +398,8 @@ export class LineupSimulation implements RoomSimulation {
         targetMm = THREE.MathUtils.lerp(36, 48, phraseU);
       }
 
-      const followAlpha = song.isSilence ? 1 : Math.min(1, dt * 8.5 + 0.14);
+      // Crane axes spool/brake slowly; handheld chase stays whip-fast.
+      const followAlpha = song.isSilence ? 1 : craneMode ? Math.min(1, dt * 2.3 + 0.035) : Math.min(1, dt * 8.5 + 0.14);
       this.camPosSmooth.lerp(new THREE.Vector3(targetCamX, targetCamY, targetCamZ), followAlpha);
       this.lookSmooth.lerp(new THREE.Vector3(targetLookX, targetLookY, -0.32), followAlpha);
       this.fovSmooth = THREE.MathUtils.lerp(this.fovSmooth, focalMmToFovDeg(targetMm), followAlpha);
@@ -389,8 +412,9 @@ export class LineupSimulation implements RoomSimulation {
       }
     } else {
       const push = song.climaxFactor * 1.4 + song.surgeFactor * 0.25;
-      this.camera.position.set(spotX * 0.22, 1.48, 5.4 - push);
-      this.camera.lookAt(spotX * 0.35, 1.42, -0.4);
+      const cyc = Math.sin(t * ((Math.PI * 2) / 42) + 0.8) * 0.5 + 0.5; // crane cycle
+      this.camera.position.set(spotX * 0.22 + Math.sin(t * 0.12) * 1.3, 1.48 + cyc * 1.85 + song.climaxFactor * 0.7, 5.4 + cyc * 0.7 - push);
+      this.camera.lookAt(spotX * 0.35, 1.42 - cyc * 0.28, -0.4);
     }
 
     return {

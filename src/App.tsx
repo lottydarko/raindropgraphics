@@ -41,6 +41,9 @@ import { LectureSimulation } from './scenes/scene11Lecture';
 import { GlassBoxSimulation } from './scenes/scene12GlassBox';
 import { BaptismSimulation } from './scenes/scene13Baptism';
 import { PhoneSimulation } from './scenes/scene14Phone';
+import { SpeakerRoomSimulation } from './scenes/scene15SpeakerRoom';
+import { DoorSimulation } from './scenes/scene16Door';
+import { WhiteComputerRoomSimulation } from './scenes/scene17WhiteComputerRoom';
 
 function createSimulation(id: SceneId): RoomSimulation {
   switch (id) {
@@ -72,6 +75,12 @@ function createSimulation(id: SceneId): RoomSimulation {
       return new BaptismSimulation();
     case 14:
       return new PhoneSimulation();
+    case 15:
+      return new SpeakerRoomSimulation();
+    case 16:
+      return new DoorSimulation();
+    case 17:
+      return new WhiteComputerRoomSimulation();
     default:
       return new EyeRoomSimulation();
   }
@@ -303,9 +312,9 @@ export default function App() {
       } else if (e.key === '0') {
         setSceneId(10);
       } else if (e.key === '[') {
-        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 14));
+        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 17));
       } else if (e.key === ']') {
-        setSceneId((s) => (s < 14 ? ((s + 1) as SceneId) : 1));
+        setSceneId((s) => (s < 17 ? ((s + 1) as SceneId) : 1));
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -529,7 +538,7 @@ export default function App() {
             </span>
           </div>
 
-          {/* Row 2: 1-14 Scene Selector + Sequence/One-Take + Sound + Assets + Clean Mode */}
+          {/* Row 2: 1-17 Scene Selector + Sequence/One-Take + Sound + Assets + Clean Mode */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
               {SCENES.map((s) => (

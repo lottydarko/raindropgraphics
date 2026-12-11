@@ -3,7 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
-import { ManActor } from '../engine/characterRig';
+import { ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDarkWoodPlankTextures,
@@ -237,7 +237,7 @@ export class ChurchSimulation implements RoomSimulation {
       });
       // Standing quietly in their pew spaces facing the altar (-Z -> Math.PI,Wait! Let's ensure camera faces or 3/4 altar!)
       // Look toward aisle / camera 3/4 so faces & headphones & bowed heads read cleanly without showing backs!
-      const faceYaw = sc.x < 0 ? 0.36 : -0.36;
+      const faceYaw = (sc.x < 0 ? 0.36 : -0.36) + idleRootYawRad(1000 + idx, 6);
       actor.root.position.set(sc.x, 0, sc.z);
       actor.root.rotation.y = faceYaw;
       actor.root.visible = idx === 0;
@@ -340,6 +340,11 @@ export class ChurchSimulation implements RoomSimulation {
           breath: song.isSilence ? 0 : song.beatPulse * 0.25,
           clipKind: 'standingIdle',
           clipPhaseOffset: cl.phaseOffset,
+          // Bowed and settled, each in his own way. The first one goes
+          // nearly still as he raises his eyes to the camera.
+          idleSeed: 1000 + i,
+          idleAmount: cl.isFirstOne ? 0.5 - 0.3 * firstRaisesHead : 0.85,
+          idleStyle: 'settled',
         },
         song.isSilence ? 0 : dt,
       );
@@ -366,8 +371,9 @@ export class ChurchSimulation implements RoomSimulation {
 
     if (cameraMode === 'one-take') {
       const push = song.climaxFactor * 1.7 + song.valleyFactor * 0.75;
-      this.camera.position.set(0, 1.56 - song.valleyFactor * 0.15, 5.4 - push);
-      this.camera.lookAt(0, 1.28, -2.5);
+      const cyc = Math.sin(t * ((Math.PI * 2) / 44) + 0.4) * 0.5 + 0.5; // robotic-crane lift cycle
+      this.camera.position.set(Math.sin(t * 0.1) * 0.35, 1.56 + cyc * 3.1 - song.valleyFactor * 0.15, 5.4 + cyc * 0.9 - push);
+      this.camera.lookAt(0, 1.28 - cyc * 0.25, -2.5);
     }
 
     return {

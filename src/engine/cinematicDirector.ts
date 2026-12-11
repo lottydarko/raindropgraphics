@@ -18,6 +18,9 @@ export interface CameraShot {
   focusDistB?: number;
   aperture: number;
   handheld?: 'subtle' | 'mk-ultra';
+  /** Telescoping robotic-arm crane: posA/posB are head positions reached
+   *  from this fixed floor base by boom swing + lift + telescope. */
+  crane?: { base: [number, number, number] };
 }
 
 export interface EvaluatedLens {
@@ -32,25 +35,72 @@ export function focalMmToFovDeg(mm: number): number {
   return THREE.MathUtils.radToDeg(2 * Math.atan(sensorH / (2 * mm)));
 }
 
+const _clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
+// Smootherstep: zero velocity AND zero acceleration at both ends — a heavy
+// boom spooling up and braking, never a linear slide.
+const _smoother = (v: number) => { const u = _clamp01(v); return u * u * u * (u * (u * 6 - 15) + 10); };
+
+/**
+ * Expensive telescoping robotic-arm crane, simulated per axis from a fixed
+ * base: azimuth swing leads, boom lift follows ~4% later, telescope
+ * (reach) ~8% later — the stagger real multi-axis heads show — each with
+ * inertia easing, hard axis limits (swing delta, elevation, reach), and a
+ * few-centimetre damped settle as the boom brakes. The head itself holds
+ * the subject (look point, slightly delayed) in the caller. No handheld
+ * breath or dolly-leg overlay rides on a crane shot.
+ */
+export function roboticCranePosition(shot: CameraShot, rawU: number, out: THREE.Vector3): boolean {
+  if (!shot.crane) return false;
+  const [bx, by, bz] = shot.crane.base;
+  const axis = (p: [number, number, number]) => {
+    const x = p[0] - bx, y = p[1] - by, z = p[2] - bz;
+    const reach = THREE.MathUtils.clamp(Math.hypot(x, y, z), 1.2, 15);
+    return {
+      az: Math.atan2(x, z),
+      el: THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(y / Math.max(0.001, Math.hypot(x, y, z)), -1, 1)), -0.08, 1.15),
+      reach,
+    };
+  };
+  const a = axis(shot.posA), b = axis(shot.posB);
+  let dAz = b.az - a.az;
+  while (dAz > Math.PI) dAz -= Math.PI * 2;
+  while (dAz < -Math.PI) dAz += Math.PI * 2;
+  dAz = THREE.MathUtils.clamp(dAz, -1.8, 1.8); // boom swing limit per move
+  const u = _clamp01(rawU);
+  const az = a.az + dAz * _smoother(u / 0.97);
+  let el = THREE.MathUtils.lerp(a.el, b.el, _smoother((u - 0.04) / 0.92));
+  const reach = THREE.MathUtils.lerp(a.reach, b.reach, _smoother((u - 0.08) / 0.88));
+  if (u > 0.86 && u < 1) { // damped boom settle, centimetres only
+    const w = (u - 0.86) / 0.14;
+    el += Math.sin(w * Math.PI * 2) * (1 - w) * 0.004;
+  }
+  out.set(
+    bx + Math.sin(az) * Math.cos(el) * reach,
+    by + Math.sin(el) * reach,
+    bz + Math.cos(az) * Math.cos(el) * reach,
+  );
+  return true;
+}
+
 const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
   // 1. THE EYE ROOM — wide dominates, energetic 4-8s tracking, orbital 1:18 reveal
   1: [
     { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 30, posA: [0, 1.38, 7.6], posB: [0.4, 1.44, 6.4], lookA: [0, 2.25, -1.5], lookB: [0, 2.35, -1.5], aperture: 0 },
     { startBar: 4, endBar: 8, focalMm: 32, posA: [-2.4, 1.42, 6.4], posB: [2.2, 1.48, 6.2], lookA: [0, 2.1, -1.0], lookB: [0, 2.2, -1.0], aperture: 0 },
-    { startBar: 8, endBar: 13, focalMm: 35, focalMmB: 44, posA: [-1.8, 0.72, 4.9], posB: [0.4, 1.15, 4.1], lookA: [0, 2.2, -1.4], lookB: [0, 2.4, -1.4], aperture: 0.15 },
+    { startBar: 8, endBar: 13, focalMm: 35, focalMmB: 44, posA: [-1.8, 0.72, 4.9], posB: [0.4, 1.15, 4.1], lookA: [0, 2.2, -1.4], lookB: [0, 2.4, -1.4], aperture: 0 },
     { startBar: 13, endBar: 18, focalMm: 28, focalMmB: 35, posA: [2.8, 1.5, 5.8], posB: [-1.8, 1.5, 5.2], lookA: [0, 1.85, 0.2], lookB: [0, 1.85, 0.2], aperture: 0 },
-    { startBar: 18, endBar: 23, focalMm: 45, focalMmB: 58, posA: [1.1, 1.52, 4.2], posB: [-0.6, 1.56, 3.3], lookA: [0, 1.55, 0.4], lookB: [0, 1.58, 0.4], aperture: 0.22 },
+    { startBar: 18, endBar: 23, focalMm: 45, focalMmB: 58, posA: [1.1, 1.52, 4.2], posB: [-0.6, 1.56, 3.3], lookA: [0, 1.55, 0.4], lookB: [0, 1.58, 0.4], aperture: 0 },
     { startBar: 23, endBar: 27, focalMm: 26, posA: [-3.2, 2.5, 5.2], posB: [2.8, 2.2, 4.9], lookA: [0, 2.0, -0.5], lookB: [0, 2.1, -0.5], aperture: 0 },
-    { startBar: 27, endBar: 30, focalMm: 65, focalMmB: 85, posA: [0.85, 2.55, 2.6], posB: [0.35, 2.75, 2.0], lookA: [0, 2.85, -1.65], lookB: [0, 2.85, -1.65], aperture: 0.48 },
+    { startBar: 27, endBar: 30, focalMm: 65, focalMmB: 85, posA: [0.85, 2.55, 2.6], posB: [0.35, 2.75, 2.0], lookA: [0, 2.85, -1.65], lookB: [0, 2.85, -1.65], aperture: 0 },
     { startBar: 30, endBar: 32, focalMm: 28, focalMmB: 35, posA: [-2.6, 0.68, 4.4], posB: [2.4, 0.85, 3.8], lookA: [0, 2.1, -0.8], lookB: [0, 2.3, -0.8], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 38, posA: [0, 1.65, 4.2], posB: [0, 1.68, 3.6], lookA: [0, 1.8, -0.5], lookB: [0, 1.8, -0.5], orbitDeg: [-95, 95], orbitCenter: [0, 0, 0.6], aperture: 0.12 },
-    { startBar: 35, endBar: 43, focalMm: 32, posA: [-2.4, 2.35, 5.8], posB: [2.1, 1.9, 5.4], lookA: [0, 2.1, -1.2], lookB: [0, 2.0, -1.2], aperture: 0.1 },
+    { startBar: 32, endBar: 35, focalMm: 38, posA: [0, 1.65, 4.2], posB: [0, 1.68, 3.6], lookA: [0, 1.8, -0.5], lookB: [0, 1.8, -0.5], orbitDeg: [0, 190], orbitCenter: [0, 0, 0.6], aperture: 0 },
+    { startBar: 35, endBar: 43, focalMm: 32, posA: [-2.4, 2.35, 5.8], posB: [2.1, 1.9, 5.4], lookA: [0, 2.1, -1.2], lookB: [0, 2.0, -1.2], aperture: 0 },
     { startBar: 43, endBar: 52, focalMm: 26, focalMmB: 34, posA: [2.6, 1.35, 6.2], posB: [-2.2, 1.5, 5.8], lookA: [0, 2.0, -1.2], lookB: [0, 2.1, -1.2], aperture: 0 },
-    { startBar: 52, endBar: 61, focalMm: 78, focalMmB: 92, posA: [-0.28, 1.66, 2.45], posB: [0.18, 1.64, 2.05], lookA: [0, 1.62, 1.2], lookB: [0, 1.62, 1.2], aperture: 0.58 },
+    { startBar: 52, endBar: 61, focalMm: 78, focalMmB: 92, posA: [-0.28, 1.66, 2.45], posB: [0.18, 1.64, 2.05], lookA: [0, 1.62, 1.2], lookB: [0, 1.62, 1.2], aperture: 0 },
     { startBar: 61, endBar: 72, focalMm: 34, posA: [1.6, 1.48, 5.2], posB: [-1.4, 1.52, 4.8], lookA: [0, 2.2, -1.4], lookB: [0, 2.3, -1.4], aperture: 0 },
-    { startBar: 72, endBar: 79, focalMm: 45, focalMmB: 32, posA: [1.1, 1.45, 4.1], posB: [-0.8, 1.5, 4.8], lookA: [0, 2.1, -1.4], lookB: [0, 2.2, -1.4], aperture: 0.1 },
+    { startBar: 72, endBar: 79, focalMm: 45, focalMmB: 32, posA: [1.1, 1.45, 4.1], posB: [-0.8, 1.5, 4.8], lookA: [0, 2.1, -1.4], lookB: [0, 2.2, -1.4], aperture: 0 },
     { startBar: 79, endBar: 84, focalMm: 24, focalMmB: 28, posA: [-1.4, 1.42, 7.0], posB: [1.2, 1.42, 6.4], lookA: [0, 2.4, -1.65], lookB: [0, 2.4, -1.65], aperture: 0 },
-    { startBar: 84, endBar: 96, focalMm: 72, focalMmB: 92, posA: [0, 2.55, 3.1], posB: [0, 2.82, 1.75], lookA: [0, 2.85, -1.65], lookB: [0, 2.85, -1.65], aperture: 0.35 },
+    { startBar: 84, endBar: 96, focalMm: 72, focalMmB: 92, posA: [0, 2.55, 3.1], posB: [0, 2.82, 1.75], lookA: [0, 2.85, -1.65], lookB: [0, 2.85, -1.65], aperture: 0 },
   ],
 
   // 2. POSSESSED LEVITATION — wide bedroom framing (clamped near capture point only when SPZ loaded)
@@ -69,73 +119,116 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 84, endBar: 96, focalMm: 30, posA: [0.65, 1.45, 3.35], posB: [0.35, 1.45, 3.25], lookA: [0, 0.92, -0.35], lookB: [0, 0.92, -0.35], aperture: 0 },
   ],
 
-  // 3. THE CLONE ROOM — sharp corridor sweeps + 180 orbit at 1:18
+  // 3. THE CLONE ROOM — robotic crane (base front-centre, ceiling 3.55 so boom tops ~3.05) reveals the 5x9 grid, cut with eye/low/close dollies; front hemisphere only, walls x=±3.45
   3: [
-    { startBar: 0, endBar: 6, focalMm: 24, focalMmB: 30, posA: [-1.4, 1.52, 5.2], posB: [1.2, 1.52, 4.4], lookA: [0, 1.38, -2.5], lookB: [0, 1.4, -2.5], aperture: 0 },
-    { startBar: 6, endBar: 12, focalMm: 28, focalMmB: 36, posA: [1.5, 1.48, 4.8], posB: [-0.8, 1.54, 3.9], lookA: [0, 1.42, -2.2], lookB: [0, 1.44, -2.2], aperture: 0 },
-    { startBar: 12, endBar: 18, focalMm: 35, posA: [-1.3, 1.62, 4.2], posB: [1.1, 1.55, 3.6], lookA: [0, 1.44, -2.0], lookB: [0, 1.46, -2.0], aperture: 0.1 },
-    { startBar: 18, endBar: 24, focalMm: 42, focalMmB: 54, posA: [1.2, 1.56, 3.4], posB: [-0.5, 1.58, 2.6], lookA: [0, 1.48, -1.2], lookB: [0, 1.5, -1.2], aperture: 0.15 },
-    { startBar: 24, endBar: 30, focalMm: 28, posA: [-2.1, 2.1, 4.4], posB: [1.8, 1.65, 3.8], lookA: [0, 1.4, -1.8], lookB: [0, 1.42, -1.8], aperture: 0 },
-    { startBar: 30, endBar: 32, focalMm: 32, posA: [0, 1.54, 3.8], posB: [0, 1.58, 2.8], lookA: [0, 1.5, -1.5], lookB: [0, 1.54, -1.5], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 35, posA: [0, 1.56, 3.4], posB: [0, 1.58, 3.1], lookA: [0, 1.45, -1.5], lookB: [0, 1.45, -1.5], orbitDeg: [-85, 85], orbitCenter: [0, 0, -1.5], aperture: 0 },
-    { startBar: 35, endBar: 44, focalMm: 34, posA: [1.6, 1.78, 4.0], posB: [-1.4, 1.65, 4.2], lookA: [0, 1.42, -2.5], lookB: [0, 1.42, -2.5], aperture: 0 },
-    { startBar: 44, endBar: 52, focalMm: 28, focalMmB: 36, posA: [-1.4, 1.45, 4.6], posB: [1.1, 1.48, 4.2], lookA: [0, 1.4, -2.2], lookB: [0, 1.4, -2.2], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 78, focalMmB: 92, posA: [-0.28, 1.61, 1.58], posB: [0.14, 1.62, 1.32], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.62 },
-    { startBar: 63, endBar: 72, focalMm: 34, posA: [1.4, 1.54, 4.4], posB: [-1.1, 1.54, 4.0], lookA: [0, 1.44, -2.0], lookB: [0, 1.44, -2.0], aperture: 0 },
-    { startBar: 72, endBar: 79, focalMm: 38, focalMmB: 28, posA: [0.65, 1.52, 3.1], posB: [-0.45, 1.52, 4.4], lookA: [0, 1.46, -2.2], lookB: [0, 1.46, -2.2], aperture: 0 },
-    { startBar: 79, endBar: 84, focalMm: 24, focalMmB: 28, posA: [-1.2, 1.52, 4.6], posB: [1.0, 1.52, 4.1], lookA: [0, 1.42, -2.5], lookB: [0, 1.42, -2.5], aperture: 0 },
-    { startBar: 84, endBar: 96, focalMm: 68, focalMmB: 85, posA: [-0.12, 1.61, 1.72], posB: [-0.04, 1.61, 1.52], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.35 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2, 3, 5.4], posB: [0, 1.55, 5], lookA: [0, 0.75, -3.2], lookB: [0, 1.35, -2.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.3, 1.52, 4.3], posB: [2.2, 1.5, 4], lookA: [0, 1.35, -2.2], lookB: [0, 1.35, -2.2], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [1.7, 0.75, 4.2], posB: [-1.1, 1.56, 2.7], lookA: [0, 1.45, -0.6], lookB: [0, 1.45, -0.6], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.1, 1.58, 2.6], posB: [2, 2.95, 5.2], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.7, 3.05, 3.6], posB: [-2, 3, 5.4], lookA: [0, 0.75, -3.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.2, 1.5, 4], posB: [-1.1, 1.56, 2.7], lookA: [0, 1.35, -2.2], lookB: [0, 1.45, -0.6], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.7, 0.68, 4.5], posB: [0.7, 3.05, 3.6], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.1, 1.56, 2.7], posB: [1.7, 0.75, 4.2], lookA: [0, 1.45, -0.6], lookB: [0, 1.45, -0.6], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 25, focalMmB: 27, posA: [-2, 0.8, 4.4], posB: [1.6, 3.05, 5], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // 1:18 low-to-high boom swing, whole grid
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2, 2.95, 5.2], posB: [0, 1.55, 5], lookA: [0, 0.75, -3.2], lookB: [0, 1.35, -2.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [2.2, 1.5, 4], posB: [-2.3, 1.52, 4.3], lookA: [0, 1.35, -2.2], lookB: [0, 1.35, -2.2], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2, 3, 5.4], posB: [0.7, 3.05, 3.6], lookA: [0, 0.75, -3.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.1, 1.58, 2.6], posB: [-1.1, 1.56, 2.7], lookA: [0, 1.45, -0.6], lookB: [0, 1.45, -0.6], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.38, 1.62, 1.55], posB: [0.34, 1.62, 1.45], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.7, 3.05, 3.6], posB: [2, 2.95, 5.2], lookA: [0, 0.75, -3.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [0.34, 1.62, 1.45], posB: [-0.38, 1.62, 1.55], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.7, 0.68, 4.5], posB: [1.7, 0.75, 4.2], lookA: [0, 1.45, -0.6], lookB: [0, 1.45, -0.6], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.3, 1.52, 4.3], posB: [-2, 3, 5.4], lookA: [0, 1.35, -2.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2, 2.95, 5.2], posB: [1.1, 1.58, 2.6], lookA: [0, 0.75, -3.2], lookB: [0, 1.45, -0.6], crane: { base: [0, 0.55, 7.8] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.1, 1.56, 2.7], posB: [2.2, 1.5, 4], lookA: [0, 1.45, -0.6], lookB: [0, 1.35, -2.2], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [1.7, 0.75, 4.2], posB: [0.7, 3.05, 3.6], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2, 3, 5.4], posB: [0, 1.55, 5], lookA: [0, 0.75, -3.2], lookB: [0, 1.35, -2.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [2.2, 1.5, 4], posB: [-1.1, 1.56, 2.7], lookA: [0, 1.35, -2.2], lookB: [0, 1.45, -0.6], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 74, focalMmB: 88, posA: [-0.38, 1.62, 1.6], posB: [-0.08, 1.61, 1.35], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.35 },
   ],
 
-  // 4. THE AUTOPSY — wide clinical coverage + crisp 360 orbit at 1:18
+  // 4. THE AUTOPSY — high-oblique robotic crane offset from the surgical lamp (dome y3.24, r0.72 at centre: no true top-down), table+watchers read from above; 1:18 rising arc
   4: [
-    { startBar: 0, endBar: 6, focalMm: 24, focalMmB: 30, posA: [-1.8, 1.85, 4.6], posB: [1.4, 1.8, 4.2], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], aperture: 0 },
-    { startBar: 6, endBar: 12, focalMm: 32, posA: [1.9, 1.72, 3.8], posB: [-1.4, 1.68, 3.6], lookA: [0, 1.05, -0.3], lookB: [0, 1.05, -0.3], aperture: 0 },
-    { startBar: 12, endBar: 18, focalMm: 38, focalMmB: 48, posA: [-1.7, 1.58, 3.1], posB: [0.4, 1.58, 2.7], lookA: [0, 1.05, 0], lookB: [0, 1.08, 0], aperture: 0.1 },
-    { startBar: 18, endBar: 24, focalMm: 35, posA: [2.1, 1.52, 2.8], posB: [1.5, 1.48, 2.3], lookA: [0, 1.15, 0], lookB: [-0.1, 1.2, 0], aperture: 0.12 },
-    { startBar: 24, endBar: 30, focalMm: 28, focalMmB: 36, posA: [-1.5, 2.35, 3.2], posB: [1.4, 2.15, 2.9], lookA: [0, 1.0, 0], lookB: [0, 1.05, 0], aperture: 0 },
-    { startBar: 30, endBar: 32, focalMm: 30, posA: [-0.2, 3.25, 0.95], posB: [0.2, 3.05, 0.65], lookA: [0, 1.0, 0], lookB: [0, 1.0, 0], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 34, posA: [0, 1.85, 3.4], posB: [0, 1.75, 3.2], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 32, posA: [1.8, 1.65, 3.9], posB: [-1.6, 1.6, 3.7], lookA: [0, 1.15, -0.4], lookB: [0, 1.15, -0.4], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 80, focalMmB: 96, posA: [-0.72, 1.48, 1.35], posB: [-0.55, 1.42, 1.15], lookA: [-0.62, 1.02, 0], lookB: [-0.62, 1.02, 0], aperture: 0.6 },
-    { startBar: 63, endBar: 72, focalMm: 34, posA: [1.5, 1.62, 3.6], posB: [-1.3, 1.62, 3.5], lookA: [0, 1.08, -0.2], lookB: [0, 1.08, -0.2], aperture: 0 },
-    { startBar: 72, endBar: 79, focalMm: 36, posA: [0.65, 1.78, 3.4], posB: [-0.45, 1.78, 3.8], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], aperture: 0 },
-    { startBar: 79, endBar: 84, focalMm: 24, posA: [-1.1, 1.82, 4.4], posB: [0.9, 1.8, 4.0], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], aperture: 0 },
-    { startBar: 84, endBar: 96, focalMm: 38, posA: [0.25, 1.55, 3.1], posB: [0.15, 1.55, 2.95], lookA: [0, 0.95, 0], lookB: [0, 0.95, 0], aperture: 0.1 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.6, 3.7, 3.4], posB: [0, 1.8, 4.5], lookA: [0, 0.95, -0.4], lookB: [0, 1.1, -0.3], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.4, 1.65, 3.6], posB: [2.4, 1.6, 3.4], lookA: [0, 1.1, -0.3], lookB: [0, 1.1, -0.3], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [2, 1, 3.1], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.6, 1.5, 2.2], posB: [2.6, 3.6, 3.2], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.9, 3.85, 1.9], posB: [-2.6, 3.7, 3.4], lookA: [0, 0.95, -0.4], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.4, 1.6, 3.4], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.1, -0.3], lookB: [0, 1.08, 0], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.9, 0.95, 3.4], posB: [0.9, 3.85, 1.9], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.5, 1.55, 2.4], posB: [2, 1, 3.1], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 27, focalMmB: 30, posA: [0, 1.6, 3.9], posB: [0, 3.6, 3.7], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], orbitDeg: [-72, 72], orbitCenter: [0, 0, 0], aperture: 0 }, // 1:18 rising arc, clears lamp/side walls
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.6, 3.6, 3.2], posB: [0, 1.8, 4.5], lookA: [0, 0.95, -0.4], lookB: [0, 1.1, -0.3], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [2.4, 1.6, 3.4], posB: [-2.4, 1.65, 3.6], lookA: [0, 1.1, -0.3], lookB: [0, 1.1, -0.3], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.6, 3.7, 3.4], posB: [0.9, 3.85, 1.9], lookA: [0, 0.95, -0.4], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.6, 1.5, 2.2], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.85, 1.5, 1.3], posB: [-0.35, 1.42, 1.15], lookA: [-0.62, 1.02, 0], lookB: [-0.62, 1.02, 0], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.9, 3.85, 1.9], posB: [2.6, 3.6, 3.2], lookA: [0, 0.95, -0.4], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [-0.35, 1.42, 1.15], posB: [-0.85, 1.5, 1.3], lookA: [-0.62, 1.02, 0], lookB: [-0.62, 1.02, 0], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.9, 0.95, 3.4], posB: [2, 1, 3.1], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.4, 1.65, 3.6], posB: [-2.6, 3.7, 3.4], lookA: [0, 1.1, -0.3], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.6, 3.6, 3.2], posB: [1.6, 1.5, 2.2], lookA: [0, 0.95, -0.4], lookB: [0, 1.08, 0], crane: { base: [0, 0.55, 6.2] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.5, 1.55, 2.4], posB: [2.4, 1.6, 3.4], lookA: [0, 1.08, 0], lookB: [0, 1.1, -0.3], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [2, 1, 3.1], posB: [0.9, 3.85, 1.9], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.6, 3.7, 3.4], posB: [0, 1.8, 4.5], lookA: [0, 0.95, -0.4], lookB: [0, 1.1, -0.3], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [2.4, 1.6, 3.4], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.1, -0.3], lookB: [0, 1.08, 0], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 34, focalMmB: 38, posA: [0.7, 1.9, 3.6], posB: [0.15, 1.6, 3], lookA: [0, 1, 0], lookB: [0, 0.98, 0], aperture: 0.1 },
   ],
 
-  // 5. THE FUNERAL — grand wide chapel dolly + 360 orbit at 1:18 around floating body
+  // 5. THE FUNERAL — crane over casket/mourner ring (back wall z=-3.6, so no 360 through it), low aisle dollies, floating-body close; 1:18 low-to-high swing
   5: [
-    { startBar: 0, endBar: 6, focalMm: 24, focalMmB: 30, posA: [-1.8, 1.38, 6.2], posB: [1.4, 1.38, 5.4], lookA: [0, 1.0, 0], lookB: [0, 1.0, 0], aperture: 0 },
-    { startBar: 6, endBar: 12, focalMm: 30, posA: [2.2, 1.42, 4.8], posB: [-1.8, 1.42, 4.4], lookA: [0, 0.95, 0], lookB: [0, 0.95, 0], aperture: 0 },
-    { startBar: 12, endBar: 18, focalMm: 38, focalMmB: 48, posA: [-2.1, 1.38, 3.5], posB: [-0.8, 1.4, 2.9], lookA: [0, 0.85, 0], lookB: [0, 0.85, 0], aperture: 0.1 },
-    { startBar: 18, endBar: 24, focalMm: 34, posA: [2.2, 1.25, 3.4], posB: [-1.4, 1.25, 3.1], lookA: [0, 0.72, 0], lookB: [0, 0.82, 0], aperture: 0.12 },
-    { startBar: 24, endBar: 30, focalMm: 32, focalMmB: 42, posA: [2.1, 1.32, 3.2], posB: [1.2, 1.48, 2.7], lookA: [0, 1.15, 0], lookB: [0, 1.3, 0], aperture: 0.1 },
-    { startBar: 30, endBar: 32, focalMm: 28, posA: [-1.6, 0.78, 4.1], posB: [1.4, 0.85, 3.6], lookA: [0, 1.35, 0], lookB: [0, 1.48, 0], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 26, posA: [0, 1.62, 4.8], posB: [0, 1.66, 4.4], lookA: [0, 1.38, 0], lookB: [0, 1.4, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 32, posA: [-1.8, 1.55, 4.6], posB: [1.6, 1.48, 4.3], lookA: [0, 1.1, 0], lookB: [0, 1.02, 0], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 82, focalMmB: 96, posA: [0.58, 1.18, 1.65], posB: [0.38, 1.15, 1.42], lookA: [0.1, 1.0, 0], lookB: [0.1, 1.0, 0], aperture: 0.58 },
-    { startBar: 63, endBar: 72, focalMm: 34, posA: [-1.5, 1.55, 4.2], posB: [1.2, 1.55, 3.9], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0 },
-    { startBar: 72, endBar: 79, focalMm: 36, posA: [1.2, 1.35, 4.2], posB: [-1.0, 1.32, 4.4], lookA: [0, 1.12, 0], lookB: [0, 1.15, 0], aperture: 0 },
-    { startBar: 79, endBar: 84, focalMm: 24, focalMmB: 28, posA: [-1.2, 1.38, 5.4], posB: [1.0, 1.38, 4.8], lookA: [0, 1.12, 0], lookB: [0, 1.1, 0], aperture: 0 },
-    { startBar: 84, endBar: 96, focalMm: 30, posA: [0, 1.35, 4.9], posB: [0, 1.35, 4.7], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.7, 3.8, 3.8], posB: [0, 1.45, 5.2], lookA: [0, 0.9, -0.3], lookB: [0, 1.05, 0], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.3, 1.5, 4.4], posB: [2.3, 1.48, 4.1], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [1.7, 0.78, 3.9], posB: [-1.5, 1.45, 2.8], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.5, 1.5, 2.6], posB: [2.7, 3.7, 3.6], lookA: [0, 1.1, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.8, 4.1, 2.2], posB: [-2.7, 3.8, 3.8], lookA: [0, 0.9, -0.3], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.3, 1.48, 4.1], posB: [-1.5, 1.45, 2.8], lookA: [0, 1.05, 0], lookB: [0, 1.1, 0], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.7, 0.72, 4.2], posB: [0.8, 4.1, 2.2], lookA: [0, 1.1, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.5, 1.45, 2.8], posB: [1.7, 0.78, 3.9], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 24, focalMmB: 27, posA: [-2.6, 1.05, 3.8], posB: [2.3, 3.7, 4], lookA: [0, 1.3, 0], lookB: [0, 1.1, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // 1:18 body highest, ring revealed
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.7, 3.7, 3.6], posB: [0, 1.45, 5.2], lookA: [0, 0.9, -0.3], lookB: [0, 1.05, 0], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [2.3, 1.48, 4.1], posB: [-2.3, 1.5, 4.4], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.7, 3.8, 3.8], posB: [0.8, 4.1, 2.2], lookA: [0, 0.9, -0.3], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.5, 1.5, 2.6], posB: [-1.5, 1.45, 2.8], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [0.62, 1.68, 1.7], posB: [0.3, 1.6, 1.45], lookA: [0.15, 1.35, 0], lookB: [0.15, 1.35, 0], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.8, 4.1, 2.2], posB: [2.7, 3.7, 3.6], lookA: [0, 0.9, -0.3], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [0.3, 1.6, 1.45], posB: [0.62, 1.68, 1.7], lookA: [0.15, 1.35, 0], lookB: [0.15, 1.35, 0], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.7, 0.72, 4.2], posB: [1.7, 0.78, 3.9], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.3, 1.5, 4.4], posB: [-2.7, 3.8, 3.8], lookA: [0, 1.05, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.7, 3.7, 3.6], posB: [1.5, 1.5, 2.6], lookA: [0, 0.9, -0.3], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 6.8] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.5, 1.45, 2.8], posB: [2.3, 1.48, 4.1], lookA: [0, 1.1, 0], lookB: [0, 1.05, 0], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [1.7, 0.78, 3.9], posB: [0.8, 4.1, 2.2], lookA: [0, 1.1, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.7, 3.8, 3.8], posB: [0, 1.45, 5.2], lookA: [0, 0.9, -0.3], lookB: [0, 1.05, 0], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [2.3, 1.48, 4.1], posB: [-1.5, 1.45, 2.8], lookA: [0, 1.05, 0], lookB: [0, 1.1, 0], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 27, focalMmB: 30, posA: [-0.8, 1.7, 5.2], posB: [0, 1.45, 4.7], lookA: [0, 1.05, 0], lookB: [0, 1.02, 0], aperture: 0 },
   ],
 
-  // 6. THE TUBE ROW — lateral tracks across all 7 cylinders + sharp arc at 1:18
+  // 6. THE TUBE ROW — crane above tube caps (2.45) keeping row+video screen (z=-2.575) in frame, lateral tracks; reflection close-ups (bars 16-18/44-46/70-72) still override inside high shots; no arc behind the row
   6: [
-    { startBar: 0, endBar: 6, focalMm: 24, focalMmB: 28, posA: [-4.6, 1.38, 6.4], posB: [2.4, 1.38, 6.0], lookA: [-1.8, 1.28, 0], lookB: [0.6, 1.28, 0], aperture: 0 },
-    { startBar: 6, endBar: 12, focalMm: 28, posA: [3.2, 1.35, 5.8], posB: [-2.8, 1.35, 5.2], lookA: [1.0, 1.28, 0], lookB: [-1.0, 1.28, 0], aperture: 0 },
-    { startBar: 12, endBar: 18, focalMm: 35, posA: [-2.6, 1.32, 4.4], posB: [1.2, 1.32, 4.1], lookA: [-1.2, 1.28, 0], lookB: [0, 1.28, 0], aperture: 0 },
-    { startBar: 18, endBar: 24, focalMm: 42, focalMmB: 52, posA: [-1.4, 1.48, 3.2], posB: [1.2, 1.5, 2.8], lookA: [-0.2, 1.45, 0], lookB: [0, 1.48, 0], aperture: 0.14 },
-    { startBar: 24, endBar: 30, focalMm: 32, posA: [2.4, 1.42, 4.4], posB: [-1.8, 1.48, 3.8], lookA: [0.6, 1.36, 0], lookB: [0, 1.42, 0], aperture: 0 },
-    { startBar: 30, endBar: 32, focalMm: 32, posA: [-2.2, 1.35, 3.9], posB: [0.8, 1.38, 3.5], lookA: [0, 1.35, 0], lookB: [0, 1.38, 0], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 36, posA: [0, 1.48, 4.2], posB: [0, 1.5, 3.8], lookA: [0, 1.38, 0], lookB: [0, 1.38, 0], orbitDeg: [-70, 70], orbitCenter: [0, 0, 0], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 30, posA: [2.8, 1.32, 5.2], posB: [-2.4, 1.32, 5.0], lookA: [0.8, 1.28, 0], lookB: [-0.6, 1.28, 0], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 80, focalMmB: 96, posA: [-0.25, 1.6, 1.72], posB: [0.18, 1.61, 1.45], lookA: [0, 1.6, 0], lookB: [0, 1.6, 0], aperture: 0.58 },
-    { startBar: 63, endBar: 72, focalMm: 32, posA: [-2.4, 1.45, 5.2], posB: [2.0, 1.45, 4.8], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0 },
-    { startBar: 72, endBar: 79, focalMm: 34, posA: [1.4, 1.38, 4.4], posB: [-1.2, 1.38, 4.6], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0 },
-    { startBar: 79, endBar: 84, focalMm: 24, focalMmB: 28, posA: [-1.4, 1.35, 6.2], posB: [1.2, 1.35, 5.8], lookA: [0, 1.25, 0], lookB: [0, 1.25, 0], aperture: 0 },
-    { startBar: 84, endBar: 96, focalMm: 38, posA: [0, 1.45, 3.8], posB: [0, 1.48, 3.5], lookA: [0, 1.42, 0], lookB: [0, 1.42, 0], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-3.8, 3.8, 7.2], posB: [0, 1.5, 6.6], lookA: [0, 1.45, -0.5], lookB: [0, 1.35, 0], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-3.6, 1.45, 5.6], posB: [3.4, 1.42, 5.3], lookA: [0, 1.35, 0], lookB: [0, 1.35, 0], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [2.6, 0.85, 4.9], posB: [-1.5, 1.55, 3.2], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.5, 1.58, 3], posB: [3.8, 3.7, 7], lookA: [0, 1.45, 0], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [1.2, 3.9, 6.8], posB: [-3.8, 3.8, 7.2], lookA: [0, 1.45, -0.5], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [3.4, 1.42, 5.3], posB: [-1.5, 1.55, 3.2], lookA: [0, 1.35, 0], lookB: [0, 1.45, 0], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-2.6, 0.8, 5.2], posB: [1.2, 3.9, 6.8], lookA: [0, 1.45, 0], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.5, 1.55, 3.2], posB: [2.6, 0.85, 4.9], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 23, focalMmB: 26, posA: [-3.2, 0.9, 5.4], posB: [2, 4.1, 6.3], lookA: [0, 1.4, 0], lookB: [0, 1.65, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // 1:18 centre wakes, boom lifts to row+screen
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [3.8, 3.7, 7], posB: [0, 1.5, 6.6], lookA: [0, 1.45, -0.5], lookB: [0, 1.35, 0], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [3.4, 1.42, 5.3], posB: [-3.6, 1.45, 5.6], lookA: [0, 1.35, 0], lookB: [0, 1.35, 0], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-3.8, 3.8, 7.2], posB: [1.2, 3.9, 6.8], lookA: [0, 1.45, -0.5], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.5, 1.58, 3], posB: [-1.5, 1.55, 3.2], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.35, 1.62, 1.75], posB: [0.3, 1.62, 1.6], lookA: [0, 1.6, 0], lookB: [0, 1.6, 0], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [1.2, 3.9, 6.8], posB: [3.8, 3.7, 7], lookA: [0, 1.45, -0.5], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [0.3, 1.62, 1.6], posB: [-0.35, 1.62, 1.75], lookA: [0, 1.6, 0], lookB: [0, 1.6, 0], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-2.6, 0.8, 5.2], posB: [2.6, 0.85, 4.9], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-3.6, 1.45, 5.6], posB: [-3.8, 3.8, 7.2], lookA: [0, 1.35, 0], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [3.8, 3.7, 7], posB: [1.5, 1.58, 3], lookA: [0, 1.45, -0.5], lookB: [0, 1.45, 0], crane: { base: [0, 0.55, 9.5] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.5, 1.55, 3.2], posB: [3.4, 1.42, 5.3], lookA: [0, 1.45, 0], lookB: [0, 1.35, 0], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [2.6, 0.85, 4.9], posB: [1.2, 3.9, 6.8], lookA: [0, 1.45, 0], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-3.8, 3.8, 7.2], posB: [0, 1.5, 6.6], lookA: [0, 1.45, -0.5], lookB: [0, 1.35, 0], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [3.4, 1.42, 5.3], posB: [-1.5, 1.55, 3.2], lookA: [0, 1.35, 0], lookB: [0, 1.45, 0], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 32, focalMmB: 38, posA: [0.8, 1.8, 4.4], posB: [0, 1.52, 3.6], lookA: [0, 1.42, 0], lookB: [0, 1.42, 0], aperture: 0 },
   ],
 
   // 7. SCIENTIST TESTING — MK ULTRA FOUND FOOTAGE (handheld operator steps, late reframe, zoom hunt, glass peek, 1:18 panic spin)
@@ -147,7 +240,7 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 22, endBar: 27, focalMm: 28, posA: [2.8, 1.56, 3.8], posB: [-2.2, 1.44, 3.6], lookA: [0, 1.28, -0.4], lookB: [0, 1.28, -0.4], aperture: 0, handheld: 'mk-ultra' },
     { startBar: 27, endBar: 32, focalMm: 35, focalMmB: 50, posA: [-0.8, 1.48, 4.4], posB: [0.6, 1.52, 3.6], lookA: [0, 1.35, -0.8], lookB: [0, 1.42, -0.8], aperture: 0, handheld: 'mk-ultra' },
     // 1:18 Operator panics: fast orbit + zoom snap around overloaded lab & backing scientists!
-    { startBar: 32, endBar: 35, focalMm: 32, focalMmB: 48, posA: [0, 1.52, 4.1], posB: [0, 1.58, 3.5], lookA: [0, 1.38, -0.4], lookB: [0, 1.42, -0.4], orbitDeg: [-110, 110], orbitCenter: [0, 0, -0.2], aperture: 0, handheld: 'mk-ultra' },
+    { startBar: 32, endBar: 35, focalMm: 22, focalMmB: 28, posA: [0, 1.7, 5.6], posB: [0, 1.58, 3.5], lookA: [0, 1.38, -0.4], lookB: [0, 1.42, -0.4], orbitDeg: [0, 220], orbitCenter: [0, 0, -0.2], aperture: 0, handheld: 'mk-ultra' },
     { startBar: 35, endBar: 44, focalMm: 34, posA: [2.1, 1.58, 4.2], posB: [-1.9, 1.55, 4.0], lookA: [0, 1.32, -0.4], lookB: [0, 1.32, -0.4], aperture: 0, handheld: 'mk-ultra' },
     { startBar: 44, endBar: 52, focalMm: 28, focalMmB: 36, posA: [-1.8, 1.44, 4.6], posB: [1.4, 1.48, 4.1], lookA: [0, 1.25, -0.2], lookB: [0, 1.25, -0.2], aperture: 0, handheld: 'mk-ultra' },
     { startBar: 52, endBar: 63, focalMm: 42, focalMmB: 58, posA: [-0.9, 1.56, 3.2], posB: [0.8, 1.56, 2.9], lookA: [0, 1.2, 0], lookB: [0, 1.2, 0], aperture: 0.14, handheld: 'mk-ultra' },
@@ -157,90 +250,203 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 84, endBar: 96, focalMm: 45, posA: [0.2, 1.54, 3.2], posB: [0.1, 1.54, 3.1], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0 },
   ],
 
-  // 8. THE LINEUP — note scene8 drives cameraOverride in Sequence mode (whip-pan chase); fallback shots kept clean
+  // 8. THE LINEUP — scene8 drives cameraOverride (handheld whip chase + robotic-crane
+  // windows 18-27/56-65/96-106/144-154/200-210s, high 1:18); fallback mirrors it
   8: [
-    { startBar: 0, endBar: 8, focalMm: 26, posA: [-1.6, 1.48, 5.8], posB: [1.2, 1.48, 5.4], lookA: [0, 1.35, -0.5], lookB: [0, 1.35, -0.5], aperture: 0 },
-    { startBar: 8, endBar: 96, focalMm: 34, posA: [0, 1.48, 5.2], posB: [0, 1.48, 4.8], lookA: [0, 1.35, -0.5], lookB: [0, 1.35, -0.5], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 26, posA: [-1.6, 3.3, 6.5], posB: [0, 1.62, 5.7], lookA: [0, 1.2, -0.5], lookB: [0, 1.35, -0.5], crane: { base: [0, 0.55, 8.6] }, aperture: 0 },
+    { startBar: 4, endBar: 32, focalMm: 32, posA: [-2, 1.55, 4.4], posB: [2, 3.4, 5], lookA: [0, 1.35, -0.5], lookB: [0, 1.12, -0.5], crane: { base: [0, 0.55, 8.6] }, aperture: 0 },
+    { startBar: 32, endBar: 35, focalMm: 24, posA: [-2.2, 3.05, 5.7], posB: [2.2, 3.05, 5.7], lookA: [0, 1.15, -0.5], lookB: [0, 1.15, -0.5], crane: { base: [0, 0.55, 8.6] }, aperture: 0 },
+    { startBar: 35, endBar: 96, focalMm: 30, posA: [2, 1.55, 4.6], posB: [-1.5, 3.3, 5.4], lookA: [0, 1.35, -0.5], lookB: [0, 1.15, -0.5], crane: { base: [0, 0.55, 8.6] }, aperture: 0 },
   ],
 
-  // 9. THE FLOOD — rising water wide sweeps + 180 orbit at 1:18
+  // 9. THE FLOOD — crane looks down on rising water/man (low lens stays above the 1.26m waterline), waterline dollies and face close; walls x=±3.8
   9: [
-    { startBar: 0, endBar: 6, focalMm: 24, focalMmB: 28, posA: [-1.6, 1.35, 5.4], posB: [1.3, 1.25, 4.9], lookA: [0, 1.0, 0], lookB: [0, 1.0, 0], aperture: 0 },
-    { startBar: 6, endBar: 12, focalMm: 30, posA: [1.8, 1.15, 4.8], posB: [-1.4, 1.15, 4.4], lookA: [0, 1.0, 0], lookB: [0, 1.0, 0], aperture: 0 },
-    { startBar: 12, endBar: 18, focalMm: 35, posA: [-1.9, 0.95, 3.8], posB: [1.1, 1.05, 3.4], lookA: [0, 0.95, 0], lookB: [0, 1.0, 0], aperture: 0 },
-    { startBar: 18, endBar: 24, focalMm: 40, focalMmB: 50, posA: [1.5, 1.12, 3.2], posB: [-0.8, 1.18, 2.7], lookA: [0, 1.1, 0], lookB: [0, 1.15, 0], aperture: 0.1 },
-    { startBar: 24, endBar: 32, focalMm: 30, posA: [-1.8, 1.38, 3.8], posB: [1.4, 1.44, 3.4], lookA: [0, 1.25, 0], lookB: [0, 1.35, 0], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 34, posA: [0, 1.56, 3.6], posB: [0, 1.58, 3.3], lookA: [0, 1.38, 0], lookB: [0, 1.4, 0], orbitDeg: [-95, 95], orbitCenter: [0, 0, 0], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 34, posA: [2.1, 1.65, 3.8], posB: [-1.8, 1.55, 3.6], lookA: [0, 1.2, 0], lookB: [0, 1.2, 0], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 78, focalMmB: 92, posA: [-0.24, 1.62, 1.55], posB: [0.16, 1.62, 1.32], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.58 },
-    { startBar: 63, endBar: 72, focalMm: 32, posA: [1.6, 1.48, 3.9], posB: [-1.4, 1.48, 3.7], lookA: [0, 1.2, 0], lookB: [0, 1.2, 0], aperture: 0 },
-    { startBar: 72, endBar: 79, focalMm: 36, posA: [-1.1, 1.45, 3.8], posB: [0.8, 1.45, 4.1], lookA: [0, 1.25, 0], lookB: [0, 1.25, 0], aperture: 0 },
-    { startBar: 79, endBar: 84, focalMm: 24, posA: [-1.2, 1.42, 4.9], posB: [1.0, 1.42, 4.4], lookA: [0, 1.15, 0], lookB: [0, 1.15, 0], aperture: 0 },
-    { startBar: 84, endBar: 96, focalMm: 36, posA: [0, 1.48, 3.4], posB: [0, 1.48, 3.2], lookA: [0, 1.35, 0], lookB: [0, 1.35, 0], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.4, 3.6, 3.8], posB: [0, 1.7, 4.9], lookA: [0, 1, -0.3], lookB: [0, 1.2, 0], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.1, 1.75, 4.2], posB: [2.1, 1.72, 3.9], lookA: [0, 1.2, 0], lookB: [0, 1.2, 0], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [1.8, 1.48, 3.6], posB: [-1.2, 1.7, 2.7], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.2, 1.72, 2.5], posB: [2.4, 3.5, 3.6], lookA: [0, 1.3, 0], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.7, 3.9, 2.3], posB: [-2.4, 3.6, 3.8], lookA: [0, 1, -0.3], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.1, 1.72, 3.9], posB: [-1.2, 1.7, 2.7], lookA: [0, 1.2, 0], lookB: [0, 1.3, 0], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.8, 1.46, 3.9], posB: [0.7, 3.9, 2.3], lookA: [0, 1.3, 0], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.2, 1.7, 2.7], posB: [1.8, 1.48, 3.6], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 25, focalMmB: 28, posA: [-2.2, 1.5, 3.7], posB: [1.8, 3.7, 4.2], lookA: [0, 1.35, 0], lookB: [0, 1.05, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // 1:18 chest-high water from above
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.4, 3.5, 3.6], posB: [0, 1.7, 4.9], lookA: [0, 1, -0.3], lookB: [0, 1.2, 0], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [2.1, 1.72, 3.9], posB: [-2.1, 1.75, 4.2], lookA: [0, 1.2, 0], lookB: [0, 1.2, 0], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.4, 3.6, 3.8], posB: [0.7, 3.9, 2.3], lookA: [0, 1, -0.3], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.2, 1.72, 2.5], posB: [-1.2, 1.7, 2.7], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.36, 1.64, 1.55], posB: [0.3, 1.64, 1.42], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.7, 3.9, 2.3], posB: [2.4, 3.5, 3.6], lookA: [0, 1, -0.3], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [0.3, 1.64, 1.42], posB: [-0.36, 1.64, 1.55], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.8, 1.46, 3.9], posB: [1.8, 1.48, 3.6], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.1, 1.75, 4.2], posB: [-2.4, 3.6, 3.8], lookA: [0, 1.2, 0], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.4, 3.5, 3.6], posB: [1.2, 1.72, 2.5], lookA: [0, 1, -0.3], lookB: [0, 1.3, 0], crane: { base: [0, 0.55, 6.6] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.2, 1.7, 2.7], posB: [2.1, 1.72, 3.9], lookA: [0, 1.3, 0], lookB: [0, 1.2, 0], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [1.8, 1.48, 3.6], posB: [0.7, 3.9, 2.3], lookA: [0, 1.3, 0], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.4, 3.6, 3.8], posB: [0, 1.7, 4.9], lookA: [0, 1, -0.3], lookB: [0, 1.2, 0], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [2.1, 1.72, 3.9], posB: [-1.2, 1.7, 2.7], lookA: [0, 1.2, 0], lookB: [0, 1.3, 0], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 32, focalMmB: 37, posA: [0.7, 1.85, 3.9], posB: [0, 1.6, 3.3], lookA: [0, 1.3, 0], lookB: [0, 1.32, 0], aperture: 0 },
   ],
 
-  // 10. THE CHURCH — sweeping nave crane + wide aisle + stained-glass climax
+  // 10. THE CHURCH — nave crane over pews/aisle toward altar+stained glass, aisle-only eye/low dollies (pew inner edge x=±0.625); 1:18 telescoping crane down the aisle
   10: [
-    { startBar: 0, endBar: 8, focalMm: 24, focalMmB: 30, posA: [-1.2, 1.68, 6.4], posB: [1.0, 1.62, 5.4], lookA: [0, 1.35, -3.5], lookB: [0, 1.35, -3.5], aperture: 0 },
-    { startBar: 8, endBar: 16, focalMm: 32, posA: [0.9, 1.55, 4.8], posB: [-0.8, 1.5, 4.0], lookA: [0, 1.25, -2.5], lookB: [0, 1.25, -2.5], aperture: 0 },
-    { startBar: 16, endBar: 24, focalMm: 36, focalMmB: 46, posA: [-0.45, 1.48, 3.8], posB: [0.35, 1.52, 2.9], lookA: [-0.8, 1.15, 0], lookB: [0.6, 1.15, -0.5], aperture: 0.1 },
-    { startBar: 24, endBar: 32, focalMm: 28, posA: [0, 2.8, 5.0], posB: [0, 1.55, 3.8], lookA: [0, 1.25, -3.5], lookB: [0, 1.25, -3.5], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 26, posA: [0, 3.4, 5.8], posB: [0, 1.65, 3.6], lookA: [0, 1.35, -3.0], lookB: [0, 1.35, -3.0], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 34, posA: [0.95, 1.75, 4.6], posB: [-0.95, 1.65, 4.2], lookA: [0, 1.25, -2.5], lookB: [0, 1.25, -2.5], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 80, focalMmB: 92, posA: [-0.35, 1.34, 1.85], posB: [-0.15, 1.32, 1.55], lookA: [-1.08, 1.12, 0.2], lookB: [-1.08, 1.12, 0.2], aperture: 0.58 },
-    { startBar: 63, endBar: 72, focalMm: 34, posA: [-0.8, 1.55, 4.4], posB: [0.8, 1.55, 4.0], lookA: [0, 1.35, -3.5], lookB: [0, 1.35, -3.5], aperture: 0 },
-    { startBar: 72, endBar: 79, focalMm: 36, posA: [0.6, 1.55, 4.2], posB: [-0.6, 1.55, 4.5], lookA: [0, 1.25, -2.5], lookB: [0, 1.25, -2.5], aperture: 0 },
-    { startBar: 79, endBar: 84, focalMm: 24, posA: [-0.9, 1.62, 5.8], posB: [0.8, 1.62, 5.3], lookA: [0, 1.35, -3.5], lookB: [0, 1.35, -3.5], aperture: 0 },
-    { startBar: 84, endBar: 96, focalMm: 34, posA: [0, 1.48, 3.6], posB: [0, 1.48, 3.4], lookA: [0, 1.3, -2.0], lookB: [0, 1.3, -2.0], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.6, 4.4, 5.6], posB: [0, 1.65, 6], lookA: [0, 1, -2.4], lookB: [0, 1.35, -2.8], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-0.45, 1.62, 6.2], posB: [0.45, 1.55, 3.8], lookA: [0, 1.35, -2.8], lookB: [0, 1.35, -2.8], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [0.35, 0.82, 4], posB: [-0.4, 1.5, 2.9], lookA: [0, 1.2, -1.2], lookB: [0, 1.2, -1.2], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [0.4, 1.52, 3.2], posB: [2.6, 4.2, 5.2], lookA: [0, 1.2, -1.2], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0, 5, 3.2], posB: [-2.6, 4.4, 5.6], lookA: [0, 1, -2.4], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [0.45, 1.55, 3.8], posB: [-0.4, 1.5, 2.9], lookA: [0, 1.35, -2.8], lookB: [0, 1.2, -1.2], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-0.35, 0.75, 5.2], posB: [0, 5, 3.2], lookA: [0, 1.2, -1.2], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-0.4, 1.5, 2.9], posB: [0.35, 0.82, 4], lookA: [0, 1.2, -1.2], lookB: [0, 1.2, -1.2], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 24, focalMmB: 30, posA: [0, 5.2, 6.2], posB: [0.3, 1.7, 3.4], lookA: [0, 1, -2.4], lookB: [0, 1.25, -2.2], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // 1:18 every pew filled, boom dives the aisle
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.6, 4.2, 5.2], posB: [0, 1.65, 6], lookA: [0, 1, -2.4], lookB: [0, 1.35, -2.8], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [0.45, 1.55, 3.8], posB: [-0.45, 1.62, 6.2], lookA: [0, 1.35, -2.8], lookB: [0, 1.35, -2.8], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.6, 4.4, 5.6], posB: [0, 5, 3.2], lookA: [0, 1, -2.4], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [0.4, 1.52, 3.2], posB: [-0.4, 1.5, 2.9], lookA: [0, 1.2, -1.2], lookB: [0, 1.2, -1.2], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.45, 1.48, 3.1], posB: [-0.12, 1.44, 2.75], lookA: [-1.13, 1.35, 1.42], lookB: [-1.13, 1.35, 1.42], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0, 5, 3.2], posB: [2.6, 4.2, 5.2], lookA: [0, 1, -2.4], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [-0.12, 1.44, 2.75], posB: [-0.45, 1.48, 3.1], lookA: [-1.13, 1.35, 1.42], lookB: [-1.13, 1.35, 1.42], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-0.35, 0.75, 5.2], posB: [0.35, 0.82, 4], lookA: [0, 1.2, -1.2], lookB: [0, 1.2, -1.2], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-0.45, 1.62, 6.2], posB: [-2.6, 4.4, 5.6], lookA: [0, 1.35, -2.8], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.6, 4.2, 5.2], posB: [0.4, 1.52, 3.2], lookA: [0, 1, -2.4], lookB: [0, 1.2, -1.2], crane: { base: [0, 0.55, 8.5] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-0.4, 1.5, 2.9], posB: [0.45, 1.55, 3.8], lookA: [0, 1.2, -1.2], lookB: [0, 1.35, -2.8], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [0.35, 0.82, 4], posB: [0, 5, 3.2], lookA: [0, 1.2, -1.2], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.6, 4.4, 5.6], posB: [0, 1.65, 6], lookA: [0, 1, -2.4], lookB: [0, 1.35, -2.8], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [0.45, 1.55, 3.8], posB: [-0.4, 1.5, 2.9], lookA: [0, 1.35, -2.8], lookB: [0, 1.2, -1.2], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 30, focalMmB: 35, posA: [0.4, 1.7, 4.6], posB: [0, 1.52, 3.6], lookA: [0, 1.3, -2.2], lookB: [0, 1.3, -2.2], aperture: 0 },
   ],
 
-  // 11. THE LECTURE — stepped cinema auditorium, aisle dolly, side 3/4 reflections, 1:18 turn
+  // 11. THE LECTURE — crane behind/over the tiers (screen kept in frame) and high front on faces (audience faces -Z), front medium/close, behind-row tracks only (back heads y~2.28)
   11: [
-    { startBar: 0, endBar: 8, focalMm: 24, focalMmB: 30, posA: [3.2, 1.72, 3.6], posB: [-2.8, 1.72, 3.2], lookA: [0, 1.65, -3.2], lookB: [0, 1.65, -3.2], aperture: 0 },
-    { startBar: 8, endBar: 18, focalMm: 35, posA: [-2.6, 1.58, 2.2], posB: [1.8, 1.58, 1.8], lookA: [-0.4, 1.45, -1.5], lookB: [0, 1.45, -1.5], aperture: 0.1 },
-    { startBar: 18, endBar: 26, focalMm: 48, focalMmB: 62, posA: [1.1, 1.58, -2.1], posB: [-0.9, 1.62, -2.4], lookA: [-0.7, 1.56, -0.75], lookB: [-0.7, 1.56, -0.75], aperture: 0.18 },
-    { startBar: 26, endBar: 32, focalMm: 32, posA: [0, 1.62, 4.2], posB: [0, 1.58, 2.6], lookA: [0, 2.1, -4.5], lookB: [0, 1.9, -4.5], aperture: 0 },
-    { startBar: 32, endBar: 35, focalMm: 34, posA: [-2.2, 1.64, -2.4], posB: [2.2, 1.64, -2.2], lookA: [0, 1.42, 0.2], lookB: [0, 1.42, 0.2], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 30, posA: [2.8, 1.75, 2.8], posB: [-2.2, 1.68, 2.5], lookA: [0, 1.65, -3.0], lookB: [0, 1.65, -3.0], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 78, focalMmB: 90, posA: [0.45, 1.6, -2.0], posB: [-0.15, 1.62, -2.2], lookA: [-0.7, 1.61, -0.75], lookB: [-0.7, 1.61, -0.75], aperture: 0.55 },
-    { startBar: 63, endBar: 79, focalMm: 34, posA: [-2.1, 1.58, 2.6], posB: [2.0, 1.58, 2.4], lookA: [0, 1.6, -3.0], lookB: [0, 1.6, -3.0], aperture: 0 },
-    { startBar: 79, endBar: 96, focalMm: 26, posA: [2.4, 1.68, 3.0], posB: [1.8, 1.68, 2.8], lookA: [0, 1.65, -3.5], lookB: [0, 1.65, -3.5], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-3.4, 4, 5.4], posB: [0, 2, 5.6], lookA: [0, 1.2, -0.4], lookB: [0, 1.7, -3], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-3.2, 1.75, -2.6], posB: [3.2, 1.75, -2.6], lookA: [0, 1.7, -3], lookB: [0, 1.7, -3], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [3.2, 0.9, -2.4], posB: [-1.8, 1.6, -2.8], lookA: [0, 1.4, 0.2], lookB: [0, 1.4, 0.2], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.4, 1.6, -2.8], posB: [3.4, 3.9, 5], lookA: [0, 1.4, 0.2], lookB: [0, 1.2, -0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [2.8, 3.6, -3], posB: [-3.4, 4, 5.4], lookA: [0, 1.2, -0.4], lookB: [0, 1.2, -0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [3.2, 1.75, -2.6], posB: [-1.8, 1.6, -2.8], lookA: [0, 1.7, -3], lookB: [0, 1.4, 0.2], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-3.2, 0.85, -2.6], posB: [2.8, 3.6, -3], lookA: [0, 1.4, 0.2], lookB: [0, 1.2, -0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.8, 1.6, -2.8], posB: [3.2, 0.9, -2.4], lookA: [0, 1.4, 0.2], lookB: [0, 1.4, 0.2], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 27, focalMmB: 31, posA: [-2.8, 1.6, -2.7], posB: [2.6, 3.7, -3.1], lookA: [0, 1.42, 0.2], lookB: [0, 1.2, 0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // 1:18 boom lifts across the turned faces
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [3.4, 3.9, 5], posB: [0, 2, 5.6], lookA: [0, 1.2, -0.4], lookB: [0, 1.7, -3], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [3.2, 1.75, -2.6], posB: [-3.2, 1.75, -2.6], lookA: [0, 1.7, -3], lookB: [0, 1.7, -3], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-3.4, 4, 5.4], posB: [2.8, 3.6, -3], lookA: [0, 1.2, -0.4], lookB: [0, 1.2, -0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.4, 1.6, -2.8], posB: [-1.8, 1.6, -2.8], lookA: [0, 1.4, 0.2], lookB: [0, 1.4, 0.2], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-1.05, 1.62, -2.25], posB: [-0.35, 1.62, -2.15], lookA: [-0.7, 1.58, -0.75], lookB: [-0.7, 1.58, -0.75], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [2.8, 3.6, -3], posB: [3.4, 3.9, 5], lookA: [0, 1.2, -0.4], lookB: [0, 1.2, -0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [-0.35, 1.62, -2.15], posB: [-1.05, 1.62, -2.25], lookA: [-0.7, 1.58, -0.75], lookB: [-0.7, 1.58, -0.75], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-3.2, 0.85, -2.6], posB: [3.2, 0.9, -2.4], lookA: [0, 1.4, 0.2], lookB: [0, 1.4, 0.2], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-3.2, 1.75, -2.6], posB: [-3.4, 4, 5.4], lookA: [0, 1.7, -3], lookB: [0, 1.2, -0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [3.4, 3.9, 5], posB: [1.4, 1.6, -2.8], lookA: [0, 1.2, -0.4], lookB: [0, 1.4, 0.2], crane: { base: [0, 0.55, 7.5] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.8, 1.6, -2.8], posB: [3.2, 1.75, -2.6], lookA: [0, 1.4, 0.2], lookB: [0, 1.7, -3], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [3.2, 0.9, -2.4], posB: [2.8, 3.6, -3], lookA: [0, 1.4, 0.2], lookB: [0, 1.2, -0.4], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-3.4, 4, 5.4], posB: [0, 2, 5.6], lookA: [0, 1.2, -0.4], lookB: [0, 1.7, -3], crane: { base: [0, 0.55, 7.5] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [3.2, 1.75, -2.6], posB: [-1.8, 1.6, -2.8], lookA: [0, 1.7, -3], lookB: [0, 1.4, 0.2], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 25, focalMmB: 28, posA: [2.2, 2.4, 5.4], posB: [1.2, 2, 4.8], lookA: [0, 1.7, -3], lookB: [0, 1.7, -3], aperture: 0 },
   ],
 
-  // 12. GLASS BOX — smooth orbiting reflections around beveled containment box + 360 at 1:18
+  // 12. GLASS BOX — high-oblique crane only (solid top frame y2.66 blocks top-down; rays stay under it through the glass), front arcs/low/close; 1:18 rising arc, no 360 spin
   12: [
-    { startBar: 0, endBar: 10, focalMm: 26, focalMmB: 32, posA: [-2.2, 1.48, 4.9], posB: [2.2, 1.48, 4.7], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 },
-    { startBar: 10, endBar: 20, focalMm: 35, posA: [2.8, 1.42, 3.8], posB: [-2.4, 1.52, 3.6], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 },
-    { startBar: 20, endBar: 32, focalMm: 44, focalMmB: 54, posA: [-1.6, 1.55, 3.1], posB: [1.4, 1.55, 2.8], lookA: [0, 1.42, 0], lookB: [0, 1.42, 0], aperture: 0.14 },
-    { startBar: 32, endBar: 35, focalMm: 32, posA: [0, 1.55, 4.4], posB: [0, 1.55, 4.2], lookA: [0, 1.35, 0], lookB: [0, 1.35, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 32, posA: [-2.6, 1.62, 4.2], posB: [2.2, 1.48, 4.2], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 78, focalMmB: 92, posA: [-0.25, 1.62, 2.05], posB: [0.22, 1.62, 1.85], lookA: [0, 1.6, 0], lookB: [0, 1.6, 0], aperture: 0.55 },
-    { startBar: 63, endBar: 79, focalMm: 34, posA: [2.4, 1.48, 4.4], posB: [-2.0, 1.48, 4.4], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 },
-    { startBar: 79, endBar: 96, focalMm: 26, posA: [-1.4, 1.5, 4.9], posB: [1.1, 1.5, 4.7], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.8, 3.5, 4.4], posB: [0, 1.5, 5.2], lookA: [0, 1.1, 0], lookB: [0, 1.32, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.6, 1.5, 4.4], posB: [2.6, 1.48, 4.2], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [2, 0.75, 4], posB: [-1.6, 1.55, 3], lookA: [0, 1.38, 0], lookB: [0, 1.38, 0], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.6, 1.56, 2.9], posB: [2.8, 3.4, 4.2], lookA: [0, 1.38, 0], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [1.2, 3.7, 3.9], posB: [-2.8, 3.5, 4.4], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.6, 1.48, 4.2], posB: [-1.6, 1.55, 3], lookA: [0, 1.32, 0], lookB: [0, 1.38, 0], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-2, 0.7, 4.2], posB: [1.2, 3.7, 3.9], lookA: [0, 1.38, 0], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.6, 1.55, 3], posB: [2, 0.75, 4], lookA: [0, 1.38, 0], lookB: [0, 1.38, 0], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 27, focalMmB: 30, posA: [0, 1.15, 4.7], posB: [0, 3.4, 4.5], lookA: [0, 1.35, 0], lookB: [0, 1.12, 0], orbitDeg: [-65, 65], orbitCenter: [0, 0, 0], aperture: 0 }, // 1:18 rising arc around the box
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.8, 3.4, 4.2], posB: [0, 1.5, 5.2], lookA: [0, 1.1, 0], lookB: [0, 1.32, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [2.6, 1.48, 4.2], posB: [-2.6, 1.5, 4.4], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.8, 3.5, 4.4], posB: [1.2, 3.7, 3.9], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.6, 1.56, 2.9], posB: [-1.6, 1.55, 3], lookA: [0, 1.38, 0], lookB: [0, 1.38, 0], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.35, 1.63, 2.1], posB: [0.3, 1.63, 2], lookA: [0, 1.6, 0], lookB: [0, 1.6, 0], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [1.2, 3.7, 3.9], posB: [2.8, 3.4, 4.2], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [0.3, 1.63, 2], posB: [-0.35, 1.63, 2.1], lookA: [0, 1.6, 0], lookB: [0, 1.6, 0], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-2, 0.7, 4.2], posB: [2, 0.75, 4], lookA: [0, 1.38, 0], lookB: [0, 1.38, 0], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.6, 1.5, 4.4], posB: [-2.8, 3.5, 4.4], lookA: [0, 1.32, 0], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.8, 3.4, 4.2], posB: [1.6, 1.56, 2.9], lookA: [0, 1.1, 0], lookB: [0, 1.38, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.6, 1.55, 3], posB: [2.6, 1.48, 4.2], lookA: [0, 1.38, 0], lookB: [0, 1.32, 0], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [2, 0.75, 4], posB: [1.2, 3.7, 3.9], lookA: [0, 1.38, 0], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.8, 3.5, 4.4], posB: [0, 1.5, 5.2], lookA: [0, 1.1, 0], lookB: [0, 1.32, 0], crane: { base: [0, 0.55, 7.2] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [2.6, 1.48, 4.2], posB: [-1.6, 1.55, 3], lookA: [0, 1.32, 0], lookB: [0, 1.38, 0], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 27, focalMmB: 31, posA: [-1.2, 1.9, 5], posB: [0, 1.55, 4.6], lookA: [0, 1.32, 0], lookB: [0, 1.32, 0], aperture: 0 },
   ],
 
-  // 13. BAPTISM — crane overhead above dark stone pool + 360 orbit at 1:18
+  // 13. BAPTISM — true overhead robotic crane over the pool (2.9x1.75, body y0.12) interwoven with candle-low and face close; 1:18 rising arc
   13: [
-    { startBar: 0, endBar: 10, focalMm: 26, focalMmB: 32, posA: [-1.8, 2.55, 3.8], posB: [1.6, 2.35, 3.5], lookA: [0, 0.08, 0], lookB: [0, 0.08, 0], aperture: 0 },
-    { startBar: 10, endBar: 20, focalMm: 35, posA: [2.2, 1.75, 3.2], posB: [-1.8, 1.75, 3.0], lookA: [0, 0.1, 0], lookB: [0, 0.1, 0], aperture: 0 },
-    { startBar: 20, endBar: 32, focalMm: 44, posA: [0, 3.2, 1.6], posB: [0, 2.4, 2.2], lookA: [0, 0.12, 0], lookB: [0, 0.14, 0], aperture: 0.12 },
-    { startBar: 32, endBar: 35, focalMm: 32, posA: [0, 1.95, 3.6], posB: [0, 1.95, 3.4], lookA: [0, 0.18, 0], lookB: [0, 0.18, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0 },
-    { startBar: 35, endBar: 52, focalMm: 34, posA: [-2.2, 1.9, 3.5], posB: [2.0, 1.85, 3.5], lookA: [0, 0.1, 0], lookB: [0, 0.1, 0], aperture: 0 },
-    { startBar: 52, endBar: 63, focalMm: 76, focalMmB: 88, posA: [-0.52, 1.42, 1.45], posB: [-0.35, 1.38, 1.25], lookA: [-0.58, 0.14, 0], lookB: [-0.58, 0.14, 0], aperture: 0.56 },
-    { startBar: 63, endBar: 79, focalMm: 32, posA: [1.9, 2.15, 3.4], posB: [-1.7, 2.15, 3.4], lookA: [0, 0.1, 0], lookB: [0, 0.1, 0], aperture: 0 },
-    { startBar: 79, endBar: 96, focalMm: 28, posA: [0, 2.5, 3.7], posB: [0, 2.4, 3.6], lookA: [0, 0.08, 0], lookB: [0, 0.08, 0], aperture: 0 },
+    { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.4, 3.3, 3.6], posB: [0, 1.9, 4.4], lookA: [0, 0.1, 0], lookB: [0, 0.12, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // crane down
+    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.2, 1.6, 3.6], posB: [2.2, 1.58, 3.4], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0 }, // eye track
+    { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [1.8, 0.7, 3.2], posB: [-1.4, 1.35, 2.5], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0.08 }, // low dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.4, 1.4, 2.3], posB: [2.4, 3.2, 3.4], lookA: [0, 0.12, 0], lookB: [0, 0.1, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.6, 4.4, 1.5], posB: [-2.4, 3.3, 3.6], lookA: [0, 0.1, 0], lookB: [0, 0.1, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // high boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.2, 1.58, 3.4], posB: [-1.4, 1.35, 2.5], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0.1 }, // dolly in
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.8, 0.65, 3.5], posB: [0.6, 4.4, 1.5], lookA: [0, 0.12, 0], lookB: [0, 0.1, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // low-to-high crane
+    { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.4, 1.35, 2.5], posB: [1.8, 0.7, 3.2], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0.06 }, // build push
+    { startBar: 32, endBar: 35, focalMm: 28, focalMmB: 31, posA: [0, 1.35, 3.8], posB: [0, 3.4, 3.5], lookA: [0, 0.15, 0], lookB: [0, 0.1, 0], orbitDeg: [-78, 78], orbitCenter: [0, 0, 0], aperture: 0 }, // 1:18 eyes open, arc rises over the pool
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.4, 3.2, 3.4], posB: [0, 1.9, 4.4], lookA: [0, 0.1, 0], lookB: [0, 0.12, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // crane descend
+    { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [2.2, 1.58, 3.4], posB: [-2.2, 1.6, 3.6], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0 }, // reverse track
+    { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.4, 3.3, 3.6], posB: [0.6, 4.4, 1.5], lookA: [0, 0.1, 0], lookB: [0, 0.1, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // high reveal
+    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.4, 1.4, 2.3], posB: [-1.4, 1.35, 2.5], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0.12 }, // medium arc
+    { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.62, 1.42, 1.4], posB: [-0.32, 1.36, 1.22], lookA: [-0.58, 0.14, 0], lookB: [-0.58, 0.14, 0], aperture: 0.5 }, // close slide
+    { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.6, 4.4, 1.5], posB: [2.4, 3.2, 3.4], lookA: [0, 0.1, 0], lookB: [0, 0.1, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // high pull-back
+    { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [-0.32, 1.36, 1.22], posB: [-0.62, 1.42, 1.4], lookA: [-0.58, 0.14, 0], lookB: [-0.58, 0.14, 0], aperture: 0.5 }, // close return
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.8, 0.65, 3.5], posB: [1.8, 0.7, 3.2], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0 }, // low track
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.2, 1.6, 3.6], posB: [-2.4, 3.3, 3.6], lookA: [0, 0.12, 0], lookB: [0, 0.1, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // crane up
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.4, 3.2, 3.4], posB: [1.4, 1.4, 2.3], lookA: [0, 0.1, 0], lookB: [0, 0.12, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0.06 }, // descend push
+    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.4, 1.35, 2.5], posB: [2.2, 1.58, 3.4], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0 }, // dolly out
+    { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [1.8, 0.7, 3.2], posB: [0.6, 4.4, 1.5], lookA: [0, 0.12, 0], lookB: [0, 0.1, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // surge crane
+    { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.4, 3.3, 3.6], posB: [0, 1.9, 4.4], lookA: [0, 0.1, 0], lookB: [0, 0.12, 0], crane: { base: [0, 0.55, 6.4] }, aperture: 0 }, // final crane down
+    { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [2.2, 1.58, 3.4], posB: [-1.4, 1.35, 2.5], lookA: [0, 0.12, 0], lookB: [0, 0.12, 0], aperture: 0.08 }, // last dolly
+    { startBar: 92, endBar: 96, focalMm: 29, focalMmB: 33, posA: [0.8, 2.6, 4], posB: [0, 2.2, 3.6], lookA: [0, 0.1, 0], lookB: [0, 0.1, 0], aperture: 0 },
   ],
 
-  // 14. THE PHONE — Lotty portrait, smooth slow move from bored over-shoulder -> 1:18 shocked face -> final direct look
+  // 14. THE PHONE — scene14 drives its own mockumentary camera (cameraOverride:
+  // cubicle long lens, crash zooms, over-shoulder actual screen, 1:18 shock,
+  // deadpan direct look). Fallback shots mirror that coverage, incl. behind.
   14: [
-    { startBar: 0, endBar: 10, focalMm: 34, focalMmB: 40, posA: [-0.85, 1.54, 2.45], posB: [-0.45, 1.52, 2.15], lookA: [0, 1.44, 0.08], lookB: [0, 1.46, 0.08], aperture: 0.12 },
-    { startBar: 10, endBar: 20, focalMm: 46, focalMmB: 54, posA: [0.65, 1.48, 1.95], posB: [0.35, 1.5, 1.72], lookA: [0, 1.46, 0.12], lookB: [0, 1.48, 0.12], aperture: 0.22 },
-    { startBar: 20, endBar: 30, focalMm: 52, focalMmB: 68, posA: [-0.35, 1.5, 1.72], posB: [-0.15, 1.52, 1.42], lookA: [0, 1.48, 0.12], lookB: [0, 1.5, 0.12], aperture: 0.3 },
-    { startBar: 30, endBar: 35, focalMm: 74, focalMmB: 90, posA: [-0.22, 1.56, 1.38], posB: [0.06, 1.57, 1.12], lookA: [0, 1.56, 0.06], lookB: [0, 1.57, 0.06], aperture: 0.52 },
-    { startBar: 35, endBar: 52, focalMm: 44, posA: [0.55, 1.52, 1.95], posB: [-0.45, 1.52, 1.85], lookA: [0, 1.46, 0.1], lookB: [0, 1.46, 0.1], aperture: 0.2 },
-    { startBar: 52, endBar: 72, focalMm: 62, focalMmB: 72, posA: [-0.25, 1.54, 1.65], posB: [0.18, 1.54, 1.48], lookA: [0, 1.5, 0.1], lookB: [0, 1.5, 0.1], aperture: 0.35 },
-    { startBar: 72, endBar: 84, focalMm: 48, focalMmB: 58, posA: [0.22, 1.54, 1.75], posB: [0, 1.55, 1.45], lookA: [0, 1.52, 0.04], lookB: [0, 1.54, 0.04], aperture: 0.25 },
-    { startBar: 84, endBar: 96, focalMm: 78, focalMmB: 86, posA: [0.04, 1.56, 1.25], posB: [0, 1.56, 1.12], lookA: [0, 1.56, 0.04], lookB: [0, 1.56, 0.04], aperture: 0.42 },
+    { startBar: 0, endBar: 6, focalMm: 45, focalMmB: 85, posA: [-2.9, 1.78, 5.6], posB: [-2.4, 1.72, 5.0], lookA: [0, 1.4, 0.1], lookB: [0, 1.44, 0.1], aperture: 0.08 },
+    { startBar: 6, endBar: 12, focalMm: 65, focalMmB: 102, posA: [1.25, 2.12, -1.45], posB: [1.1, 2.08, -1.2], lookA: [-0.02, 1.44, 0.4], lookB: [-0.02, 1.44, 0.4], aperture: 0.08 },
+    { startBar: 12, endBar: 22, focalMm: 72, focalMmB: 88, posA: [1.9, 1.66, 3.4], posB: [2.2, 1.66, -0.25], lookA: [0, 1.52, 0.12], lookB: [0, 1.54, 0.15], aperture: 0.08 },
+    { startBar: 22, endBar: 28, focalMm: 60, focalMmB: 110, posA: [-1.3, 2.12, -1.4], posB: [-1.12, 2.08, -1.18], lookA: [-0.02, 1.44, 0.4], lookB: [-0.02, 1.44, 0.4], aperture: 0.08 },
+    { startBar: 28, endBar: 35, focalMm: 65, focalMmB: 135, posA: [0.7, 1.72, 3.1], posB: [0.55, 1.74, 2.9], lookA: [0, 1.58, 0.1], lookB: [-0.03, 1.72, 0.05], aperture: 0.08 },
+    { startBar: 35, endBar: 52, focalMm: 80, focalMmB: 112, posA: [1.18, 2.1, -1.3], posB: [-1.6, 1.7, 3.4], lookA: [-0.02, 1.44, 0.4], lookB: [0, 1.54, 0.1], aperture: 0.08 },
+    { startBar: 52, endBar: 72, focalMm: 70, focalMmB: 110, posA: [-1.2, 2.1, -1.3], posB: [0.8, 1.72, 2.9], lookA: [-0.02, 1.44, 0.4], lookB: [0, 1.6, 0.08], aperture: 0.08 },
+    { startBar: 72, endBar: 96, focalMm: 72, focalMmB: 128, posA: [0.25, 1.74, 3.2], posB: [0.05, 1.76, 2.9], lookA: [0, 1.6, 0.08], lookB: [-0.03, 1.72, 0.05], aperture: 0.08 },
+  ],
+  // 15. SPEAKER ROOM — scene15 drives its own table (robotic cranes + bass handheld,
+  // 1:18 spin); fallback mirrors the high coverage
+  15: [
+    { startBar: 0, endBar: 10, focalMm: 21, focalMmB: 26, posA: [-4.2, 6.6, 13.6], posB: [2, 2.2, 11], lookA: [0, 2.6, -3], lookB: [0, 2.6, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
+    { startBar: 10, endBar: 32, focalMm: 26, posA: [-7.5, 1.8, 9.5], posB: [-4.5, 6.8, 11], lookA: [0, 2.6, -3], lookB: [0, 2.6, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
+    { startBar: 32, endBar: 35, focalMm: 24, posA: [0, 2.05, 6.9], posB: [0, 2.7, 6.9], lookA: [0, 1.7, 0], lookB: [0, 1.7, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0, handheld: 'mk-ultra' },
+    { startBar: 35, endBar: 63, focalMm: 24, posA: [7.5, 6, 9.5], posB: [-6.5, 3.2, 10.5], lookA: [0, 2.4, -3], lookB: [0, 2.7, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
+    { startBar: 63, endBar: 96, focalMm: 23, posA: [-7, 1.4, 8], posB: [2, 6.2, 10], lookA: [0, 2.4, -2.5], lookB: [0, 2.3, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
+  ],
+  // 16. THE DOOR — the scene drives its own camera in both modes (hand ECU,
+  // couch, peephole, doorway reveal, push through at 1:18, deadpan step-out).
+  // These fallback shots mirror that coverage if the override ever lifts.
+  16: [
+    { startBar: 0, endBar: 3, focalMm: 46, focalMmB: 54, posA: [0.68, 1.6, -0.44], posB: [0.54, 1.56, -0.52], lookA: [-0.1, 1.43, -0.07], lookB: [-0.11, 1.42, -0.07], aperture: 0.08 },
+    { startBar: 3, endBar: 7, focalMm: 22, focalMmB: 30, posA: [1.1, 1.96, 6.5], posB: [-1.75, 1.62, 2.65], lookA: [-0.05, 1.12, 2.0], lookB: [0.05, 1.12, 5.0], aperture: 0.08 },
+    { startBar: 7, endBar: 10, focalMm: 30, focalMmB: 38, posA: [-2.3, 1.68, 1.45], posB: [-1.42, 1.62, 1.62], lookA: [0, 1.2, 3.4], lookB: [0.18, 1.34, 0.25], aperture: 0.08 },
+    { startBar: 10, endBar: 16, focalMm: 24, focalMmB: 23, posA: [1.08, 1.78, 2.55], posB: [0.1, 1.76, 1.4], lookA: [-0.1, 1.32, -3], lookB: [0, 1.55, -9], aperture: 0.08 },
+    { startBar: 16, endBar: 29, focalMm: 35, focalMmB: 23, posA: [-0.28, 1.68, 1.15], posB: [0, 1.86, 1.35], lookA: [-0.1, 1.3, -3], lookB: [0, 1.75, -11], aperture: 0.08 },
+    { startBar: 29, endBar: 35, focalMm: 23, focalMmB: 26, posA: [0, 1.86, 1.35], posB: [0.14, 2.24, -0.42], lookA: [0, 1.75, -11], lookB: [0, 2.05, -14], aperture: 0.08 },
+    { startBar: 35, endBar: 52, focalMm: 37, focalMmB: 27, posA: [0.32, 1.72, 1.25], posB: [0.1, 2.28, 0.12], lookA: [-0.3, 1.32, -2.6], lookB: [0, 2.0, -13], aperture: 0.08 },
+    { startBar: 52, endBar: 72, focalMm: 33, focalMmB: 25, posA: [-1.4, 1.64, 1.85], posB: [-0.1, 1.88, 1.15], lookA: [0.3, 1.3, 0.2], lookB: [0, 1.85, -12], aperture: 0.08 },
+    { startBar: 72, endBar: 84, focalMm: 31, focalMmB: 26, posA: [-0.22, 1.72, 1.05], posB: [0.16, 2.22, -0.34], lookA: [-0.05, 1.35, -3.4], lookB: [0, 2.05, -14], aperture: 0.08 },
+    { startBar: 84, endBar: 96, focalMm: 27, focalMmB: 34, posA: [0.58, 1.74, 2.25], posB: [0.02, 1.68, 1.28], lookA: [0.1, 1.3, 0], lookB: [-0.05, 1.4, -1.4], aperture: 0.08 },
+  ],
+  // 17. WHITE COMPUTER ROOM — the scene drives its own camera in both modes
+  // (one robotic arm spinning around the one screen and the strapped chair,
+  // high orbits interwoven with zoom instances). Fallback mirror only.
+  17: [
+    { startBar: 0, endBar: 8, focalMm: 22, focalMmB: 28, posA: [-3.7, 2.8, 3.7], posB: [0.4, 1.9, 4.5], lookA: [0, 0.95, 0.35], lookB: [0, 1.0, 0.6], aperture: 0.06 },
+    { startBar: 8, endBar: 16, focalMm: 36, focalMmB: 52, posA: [2.5, 1.5, 0.5], posB: [1.8, 1.65, -0.9], lookA: [0, 1.0, 0.55], lookB: [0, 0.92, 0.95], aperture: 0.06 },
+    { startBar: 16, endBar: 24, focalMm: 42, focalMmB: 72, posA: [0.4, 1.9, -2.3], posB: [-1.2, 1.4, 1.9], lookA: [0, 1.14, 1.05], lookB: [0, 1.1, 0.16], aperture: 0.06 },
+    { startBar: 24, endBar: 35, focalMm: 23, focalMmB: 24, posA: [1.2, 3.4, 4.1], posB: [2.2, 1.15, 1.9], lookA: [0, 0.95, 0.35], lookB: [0.1, 1.02, 0.45], aperture: 0.06 },
+    { startBar: 35, endBar: 52, focalMm: 24, focalMmB: 66, posA: [-2.8, 3.9, -2.6], posB: [1.9, 1.48, 1.5], lookA: [0, 0.9, 0.35], lookB: [0.05, 1.12, 1.05], aperture: 0.06 },
+    { startBar: 52, endBar: 72, focalMm: 32, focalMmB: 64, posA: [0.2, 1.85, -2.2], posB: [-1.3, 1.45, 1.9], lookA: [0, 1.12, 1.02], lookB: [0, 1.1, 0.16], aperture: 0.06 },
+    { startBar: 72, endBar: 96, focalMm: 28, focalMmB: 23, posA: [2.4, 1.7, 0.8], posB: [1.7, 3.0, 4.9], lookA: [0, 1.0, 0.55], lookB: [0, 0.98, 0.45], aperture: 0.06 },
   ],
 };
 
@@ -274,7 +480,9 @@ export function evaluateSequenceShot(
   _lA.set(shot.lookA[0], shot.lookA[1], shot.lookA[2]);
   _lB.set(shot.lookB[0], shot.lookB[1], shot.lookB[2]);
 
-  camera.position.lerpVectors(_pA, _pB, u);
+  if (!roboticCranePosition(shot, song.isSilence ? 1 : rawU, camera.position)) {
+    camera.position.lerpVectors(_pA, _pB, u);
+  }
 
   if (shot.orbitDeg && !song.isSilence) {
     const [degA, degB] = shot.orbitDeg;
@@ -302,7 +510,7 @@ export function evaluateSequenceShot(
       camera.position.y += stepY;
       dutchRoll = (Math.sin(t * 1.35) * 0.032 + panic * Math.sin(t * 7.8) * 0.055);
       zoomHunt = Math.sin(t * 2.1) * (1.8 + panic * 5.0);
-    } else {
+    } else if (!shot.crane) {
       const breath = Math.sin(song.time * 0.85) * 0.016 + song.beatPulse * 0.01;
       camera.position.y += breath;
     }
@@ -316,7 +524,27 @@ export function evaluateSequenceShot(
     camera.position.set(dx, capY + dy, dz);
   }
 
-  _lA.lerp(_lB, u);
+  // Remote head holds the subject, reframing a touch behind the boom.
+  _lA.lerp(_lB, shot.crane && !song.isSilence ? _smoother((rawU - 0.03) / 0.97) : u);
+  if(!song.isSilence && sceneId!==2 && !shot.crane && [3,4,5,6,8,9,10,11,12,13,15].includes(sceneId)){
+    // Smooth, continuous dolly travel inside non-crane shots (4-bar push/pull,
+    // 6-bar lateral): constant motivated movement, no leg-boundary jumps,
+    // no dead drift. Amplitude scales with subject distance so closes stay put.
+    const dir=_lA.clone().sub(camera.position); const dist=dir.length(); dir.normalize();
+    const side=new THREE.Vector3(-dir.z,0,dir.x).normalize();
+    camera.position.addScaledVector(dir,Math.sin(barFloat*Math.PI/2)*Math.min(0.34,dist*0.08))
+      .addScaledVector(side,Math.sin(barFloat*Math.PI/3+1.3)*Math.min(0.18,dist*0.045));
+    camera.position.y += Math.sin(barFloat*Math.PI/2+0.7)*0.045;
+  } else if(!song.isSilence && sceneId!==2 && !shot.crane){
+    // Tighten long authored shots: a fresh 2-bar dolly leg (~4.8s) inside every shot,
+    // alternating push/pull + lateral travel, so camera never drifts slowly for 15s.
+    const leg=Math.floor(barFloat/2), legU=(barFloat-leg*2)/2, e=easeInOutCubic(legU);
+    const dir=_lA.clone().sub(camera.position); const dist=dir.length(); dir.normalize();
+    const side=new THREE.Vector3(-dir.z,0,dir.x).normalize();
+    const amt=(leg%2? -1:1)*(e-0.5)*Math.min(0.55,dist*0.14);
+    camera.position.addScaledVector(dir,amt).addScaledVector(side,(leg%3-1)*(e-0.5)*0.35);
+    camera.position.y += Math.sin(legU*Math.PI)*0.08*(leg%2?1:-1);
+  }
   if (shot.handheld === 'mk-ultra' && !song.isSilence) {
     _lA.x += Math.sin(song.time * 1.4 - 0.6) * 0.08;
     _lA.y += Math.cos(song.time * 1.9 - 0.5) * 0.04;

@@ -341,18 +341,24 @@ export class FloodSimulation implements RoomSimulation {
         breath: song.isSilence ? 0 : 0.25 + song.beatPulse * 0.35,
         headPitchDeg: 0,
         clipKind: 'standingIdle',
+        // He never flinches; this is only a calm man standing in his own
+        // weight, breathing, while the water comes up.
+        idleSeed: 897,
+        idleAmount: 0.45,
+        idleStyle: 'settled',
       },
       song.isSilence ? 0 : dt,
     );
 
     if (cameraMode === 'one-take') {
       const push = song.climaxFactor * 1.45 + song.valleyFactor * 0.7;
+      const cyc = Math.sin(t * ((Math.PI * 2) / 40) + 1.1) * 0.5 + 0.5; // robotic-crane lift cycle
       this.camera.position.set(
-        Math.sin(t * 0.2) * 0.15,
-        Math.max(1.22, waterY + 0.28),
-        4.35 - push,
+        Math.sin(t * 0.12) * 1.3,
+        Math.max(1.45, waterY + 0.25) + cyc * 2.0,
+        4.35 + cyc * 0.7 - push,
       );
-      this.camera.lookAt(0, Math.max(0.95, waterY + 0.16), 0);
+      this.camera.lookAt(0, Math.max(0.95, waterY + 0.16) - cyc * 0.1, 0);
     }
 
     return {

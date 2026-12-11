@@ -230,7 +230,8 @@ export class BaptismSimulation implements RoomSimulation {
 
     if (cameraMode === 'one-take') {
       const push = song.climaxFactor * 0.85;
-      this.camera.position.set(0, 2.35 - push * 0.35, 3.6 - push);
+      const cyc = Math.sin(t * ((Math.PI * 2) / 40) + 1.2) * 0.5 + 0.5; // robotic-crane lift cycle
+      this.camera.position.set(Math.sin(t * 0.11) * 1.2, 1.7 + cyc * 2.6 - push * 0.3, 3.9 - cyc * 1.1 - push * 0.4);
       this.camera.lookAt(0, 0.12, 0);
     }
 

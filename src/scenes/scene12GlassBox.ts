@@ -241,14 +241,21 @@ export class GlassBoxSimulation implements RoomSimulation {
         headPitchDeg: -2 + song.climaxFactor * 3,
         headYawDeg: song.isSilence ? 0 : Math.sin(t * 0.35) * 5,
         clipKind: 'standingIdle',
+        // Standing in the box looking around it; idle cuts out entirely
+        // while the hand is reaching for the glass.
+        idleSeed: 1206,
+        idleAmount: 0.75,
+        idleStyle: 'standing',
       },
       song.isSilence ? 0 : dt,
     );
 
     if (cameraMode === 'one-take') {
-      const ang = t * 0.14;
-      this.camera.position.set(Math.sin(ang) * 4.4, 1.5, Math.cos(ang) * 4.4);
-      this.camera.lookAt(0, 1.35, 0);
+      const ang = Math.sin(t * 0.09) * 1.15; // boom swing, front hemisphere
+      const cyc = Math.sin(t * ((Math.PI * 2) / 38) + 0.6) * 0.5 + 0.5; // robotic-crane lift cycle
+      const r = 4.4 + cyc * 0.35;
+      this.camera.position.set(Math.sin(ang) * r, 1.5 + cyc * 1.9, Math.cos(ang) * r);
+      this.camera.lookAt(0, 1.35 - cyc * 0.2, 0);
     }
 
     return {

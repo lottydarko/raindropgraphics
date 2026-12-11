@@ -1,0 +1,1634 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { RoomSimulation, LensSettings } from '../engine/RoomStage';
+import { SongState, clamp01, smoothstep } from '../engine/songMap';
+import { AssetStore } from '../engine/AssetStore';
+import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { ManActor } from '../engine/characterRig';
+import { createContactShadowTexture } from '../engine/proceduralTextures';
+
+/**
+ * 17. WHITE COMPUTER ROOM — Lotty, in his own words across one night:
+ * "a white computer room of just spinning around a computer table to
+ * remind the viewer of iMac nostalgia and windows XP nostalgia" …
+ * "we need his brain connected to the computer in the white room the
+ * computer will have the video playing and other images circulating to
+ * represent project monarch" … "we also want butterflies floating and
+ * flying around in this room" … "its an all white room" … "spinning
+ * around and then in other instances zoom to the computer and the dude
+ * in the chair" … "we need the wires really attached to him" … "the
+ * wires are thick", liquid literally pumped through them,
+ * "information goop" … "strapped him to the char [chair] like a crazy
+ * person" … "ponkly one computer screen for the brainwashing monarc
+ * one" [only one] … "and hands strapped in like solitary confinement."
+ *
+ * So exactly one computer, and nothing else in the world: a literally
+ * all-white seamless clinical room — walls, floor, ceiling, table,
+ * restraint chair, straps — and the only colour is Lotty, the
+ * translucent bondi all-in-one and its one screen, the thick goop
+ * hose, and the monarchs. That screen is both nostalgias at once: a
+ * candy translucent CRT shell running a rolling-green-hill desktop,
+ * blue taskbar, green pill button, no logos anywhere. The actual
+ * loaded Raindrops video plays in its player window all song while
+ * Project Monarch windows circulate through and over it — butterfly,
+ * metamorphosis, eye, checkerboard, mirror double, crown, cage and
+ * key, spiral, subject file — canvas-painted symbolism, eerie and
+ * beautiful, no text dump. They multiply and take the screen over at
+ * 1:18, then settle back to a few quiet popups.
+ *
+ * He is strapped into the chair like solitary confinement: chest and
+ * waist bands, both forearms laid on the armrests and locked there
+ * with padded cuffs, webbing and buckles, shins strapped to the leg
+ * rest. Every strap is positioned from the measured real vsplat bones
+ * each frame, so they wrap the body that is actually there. He does
+ * not type and he does not float: quiet constrained breathing, a
+ * small tremor, and a clean strain against the straps at 1:18.
+ *
+ * The hose is non-negotiable: its endpoint is the measured head/neck
+ * bone world position, read every frame after the pose, with a visible
+ * connector seated on the back of his head — no gap, no hard-coded
+ * point, no cheat. It is a thick translucent cable with real sag and
+ * weight, a glossy viscous core, and bulges of information goop
+ * pumped along the exact curve into him on the song's rhythm, faster
+ * and fatter at 1:18, bubbles and data flecks riding inside.
+ *
+ * Camera (his robotic-crane law): one expensive robotic arm spinning
+ * around the one screen and the dude for the whole 3:47 — smooth
+ * inertia, coordinated head, constant motivated movement, high and
+ * overhead orbits interwoven with low close passes — breaking the
+ * orbit in instances to zoom to the computer, the Monarch windows,
+ * the straps, the cord, and his face, then returning smoothly. No
+ * teleports, no clipping, never sluggish. Sequence plays the authored
+ * zooms at full strength; One-Take is the same continuous choreography
+ * ridden a little wider. This scene drives its own camera in both
+ * modes (cameraOverride, like 14 and 16).
+ *
+ * Known framings (Sequence): 0:10 high wide, 0:35 straps, 0:47 face
+ * across the table, 1:07 the one screen, 1:18 low climax spiral,
+ * 1:31 overhead butterflies, 1:52 Monarch windows, 2:06 cord close,
+ * 2:30 valley face, 3:47 high settle.
+ *
+ * Performance (Chromebook): one real vsplat, one computer, shared
+ * geometries and canvas textures, 28 butterflies of two wing planes
+ * and a capsule each, two preallocated dynamic tubes for the hose, no
+ * per-frame geometry building, contact shadows under everything.
+ */
+
+const lerp = THREE.MathUtils.lerp;
+const SCREEN_W = 0.36;
+const SCREEN_H = 0.27;
+const SCREEN_C = new THREE.Vector3(0, 1.1, 0.175);
+/** Video window inside the 640x480 desktop, [x, y, w, h] px. */
+const WIN: [number, number, number, number] = [134, 94, 420, 236];
+const ACTOR = new THREE.Vector3(0, -0.42, 1.1); // sunk into the chair
+
+/** Keyframe track, smoothstep between keys — robotic accel/decel. */
+function track(t: number, keys: readonly (readonly [number, number])[]): number {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [t0, v0] = keys[i];
+    const [t1, v1] = keys[i + 1];
+    if (t < t1) return lerp(v0, v1, smoothstep(t0, t1, t));
+  }
+  return keys[keys.length - 1][1];
+}
+
+/**
+ * Orbit angle: Hermite with averaged tangents, so the arm carries
+ * inertia through every key — it eases into a zoom instance and
+ * accelerates out, but it never stops and never jumps.
+ */
+function angleTrack(t: number, keys: readonly (readonly [number, number])[]): number {
+  if (t <= keys[0][0]) return keys[0][1];
+  const n = keys.length;
+  if (t >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = 0;
+  while (i < n - 2 && t >= keys[i + 1][0]) i++;
+  const [t0, v0] = keys[i];
+  const [t1, v1] = keys[i + 1];
+  const slope = (j: number) => {
+    const a = keys[Math.max(0, j - 1)];
+    const b = keys[Math.min(n - 1, j + 1)];
+    return (b[1] - a[1]) / (b[0] - a[0]);
+  };
+  const h = t1 - t0;
+  const u = (t - t0) / h;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (
+    (2 * u3 - 3 * u2 + 1) * v0 +
+    (u3 - 2 * u2 + u) * h * slope(i) +
+    (-2 * u3 + 3 * u2) * v1 +
+    (u3 - u2) * h * slope(i + 1)
+  );
+}
+
+function canvasTex(
+  w: number,
+  h: number,
+  draw: (c: CanvasRenderingContext2D) => void,
+  repeat = false,
+): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  draw(cv.getContext('2d')!);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function rr(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+}
+
+/** A monarch, painted once and reused at every size. s = half wingspan px. */
+function drawButterflyGlyph(c: CanvasRenderingContext2D, cx: number, cy: number, s: number): void {
+  for (const m of [-1, 1]) {
+    c.save();
+    c.translate(cx, cy);
+    c.scale(m, 1);
+    // Forewing and hindwing: black ground, orange fields, white spots
+    const wing = (pts: [number, number][], fields: [number, number, number, number, number][]) => {
+      c.beginPath();
+      c.moveTo(0, 0);
+      for (let i = 0; i < pts.length; i += 3) {
+        c.bezierCurveTo(
+          pts[i][0] * s, pts[i][1] * s, pts[i + 1][0] * s, pts[i + 1][1] * s,
+          pts[i + 2][0] * s, pts[i + 2][1] * s,
+        );
+      }
+      c.closePath();
+      c.fillStyle = '#16110d';
+      c.fill();
+      c.save();
+      c.clip();
+      for (const [x, y, rx, ry, rot] of fields) {
+        const g = c.createRadialGradient(x * s, y * s, 1, x * s, y * s, rx * s);
+        g.addColorStop(0, '#ffb03a');
+        g.addColorStop(0.7, '#f07d12');
+        g.addColorStop(1, '#c65308');
+        c.fillStyle = g;
+        c.beginPath();
+        c.ellipse(x * s, y * s, rx * s, ry * s, rot, 0, 7);
+        c.fill();
+      }
+      c.strokeStyle = 'rgba(18,12,8,.92)';
+      c.lineWidth = Math.max(1, s * 0.045);
+      for (let i = 0; i < 6; i++) {
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(s * (0.55 + i * 0.1), s * (-0.85 + i * 0.34));
+        c.stroke();
+      }
+      c.restore();
+    };
+    wing(
+      [[0.25, -0.55], [0.75, -0.98], [1.02, -0.82], [1.1, -0.55], [0.9, -0.18], [0.55, -0.05], [0.3, 0.02], [0.1, 0.04], [0, 0.02]],
+      [[0.42, -0.42, 0.3, 0.17, -0.7], [0.72, -0.58, 0.24, 0.13, -0.5], [0.66, -0.24, 0.26, 0.12, -0.25], [0.3, -0.14, 0.2, 0.1, -0.2]],
+    );
+    wing(
+      [[0.3, 0.08], [0.72, 0.1], [0.86, 0.38], [0.94, 0.72], [0.66, 0.96], [0.36, 0.92], [0.14, 0.86], [0.04, 0.5], [0, 0.1]],
+      [[0.4, 0.38, 0.28, 0.16, 0.5], [0.62, 0.62, 0.22, 0.13, 0.7], [0.3, 0.68, 0.18, 0.12, 0.9]],
+    );
+    c.fillStyle = '#fdf6ec';
+    const spots: [number, number, number][] = [
+      [0.98, -0.74, 0.055], [1.04, -0.52, 0.05], [0.94, -0.3, 0.045], [0.8, -0.84, 0.04],
+      [0.86, 0.42, 0.05], [0.82, 0.68, 0.05], [0.62, 0.88, 0.045], [0.38, 0.9, 0.04],
+    ];
+    for (const [x, y, r] of spots) {
+      c.beginPath(); c.arc(x * s, y * s, r * s, 0, 7); c.fill();
+    }
+    c.restore();
+  }
+  // Body and antennae
+  c.fillStyle = '#1c1410';
+  c.beginPath(); c.ellipse(cx, cy + s * 0.12, s * 0.085, s * 0.52, 0, 0, 7); c.fill();
+  c.beginPath(); c.arc(cx, cy - s * 0.42, s * 0.11, 0, 7); c.fill();
+  c.strokeStyle = '#1c1410';
+  c.lineWidth = Math.max(1, s * 0.035);
+  for (const m of [-1, 1]) {
+    c.beginPath();
+    c.moveTo(cx, cy - s * 0.48);
+    c.quadraticCurveTo(cx + m * s * 0.22, cy - s * 0.82, cx + m * s * 0.42, cy - s * 0.9);
+    c.stroke();
+    c.beginPath(); c.arc(cx + m * s * 0.44, cy - s * 0.91, s * 0.05, 0, 7); c.fill();
+  }
+  c.fillStyle = 'rgba(253,246,236,.9)';
+  for (let i = 0; i < 5; i++) {
+    c.beginPath(); c.arc(cx, cy - s * 0.2 + i * s * 0.17, s * 0.028, 0, 7); c.fill();
+  }
+}
+
+// ------------------------------------------------------------- the desktop
+// Era-evoking, brand-free: the rolling green hill, blue taskbar, green
+// pill button, icons, one player window. The candy shell around it is
+// the other nostalgia. No logos anywhere.
+
+function drawCursor(c: CanvasRenderingContext2D, x: number, y: number): void {
+  c.beginPath();
+  c.moveTo(x, y); c.lineTo(x, y + 24); c.lineTo(x + 6.5, y + 18);
+  c.lineTo(x + 10, y + 26); c.lineTo(x + 14, y + 24); c.lineTo(x + 10.5, y + 16.5);
+  c.lineTo(x + 18, y + 16.5); c.closePath();
+  c.fillStyle = '#101216'; c.fill();
+  c.strokeStyle = '#fff'; c.lineWidth = 1.6; c.stroke();
+}
+
+function windowChrome(
+  c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, title: string,
+): void {
+  c.shadowColor = 'rgba(4,20,60,.45)'; c.shadowBlur = 14; c.shadowOffsetY = 4;
+  c.fillStyle = '#ece9d8';
+  rr(c, x, y, w, h, 9); c.fill();
+  c.shadowBlur = 0; c.shadowOffsetY = 0;
+  const tb = c.createLinearGradient(0, y, 0, y + 34);
+  tb.addColorStop(0, '#3f8bf0'); tb.addColorStop(0.45, '#1660d8'); tb.addColorStop(1, '#0d47b4');
+  c.fillStyle = tb;
+  rr(c, x, y, w, 34, 9); c.fill();
+  c.fillRect(x, y + 22, w, 12);
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x + 4, y + 3, w - 8, 5);
+  c.fillStyle = '#fff';
+  c.font = '700 14px Tahoma, Verdana, sans-serif';
+  c.shadowColor = 'rgba(0,20,80,.7)'; c.shadowBlur = 2;
+  c.fillText(title, x + 14, y + 23);
+  c.shadowBlur = 0;
+  ['#3f7fe0', '#3f7fe0', '#e07a4a'].forEach((col, i) => {
+    const bx = x + w - 86 + i * 27;
+    const d = c.createLinearGradient(0, y + 7, 0, y + 28);
+    d.addColorStop(0, '#cfe2fb'); d.addColorStop(0.4, col); d.addColorStop(1, col);
+    c.fillStyle = d; rr(c, bx, y + 7, 22, 21, 4); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1; c.stroke();
+    c.fillStyle = '#fff'; c.font = '700 12px Tahoma, sans-serif'; c.textAlign = 'center';
+    c.fillText(['_', '▢', '✕'][i], bx + 11, y + 22);
+    c.textAlign = 'left';
+  });
+}
+
+function drawDesktop(c: CanvasRenderingContext2D): void {
+  const sky = c.createLinearGradient(0, 0, 0, 330);
+  sky.addColorStop(0, '#2e6fd8');
+  sky.addColorStop(0.55, '#6fa8ea');
+  sky.addColorStop(1, '#c4e2f7');
+  c.fillStyle = sky;
+  c.fillRect(0, 0, 640, 480);
+  const cloud = (x: number, y: number, s: number) => {
+    c.fillStyle = 'rgba(255,255,255,.94)';
+    for (const [dx, dy, r] of [[0, 0, 26], [-30, 6, 18], [30, 5, 20], [-8, -10, 18], [14, -8, 15]] as const) {
+      c.beginPath(); c.ellipse(x + dx * s, y + dy * s, r * s, r * 0.62 * s, 0, 0, 7); c.fill();
+    }
+    c.fillStyle = 'rgba(190,215,240,.5)';
+    c.beginPath(); c.ellipse(x, y + 13 * s, 44 * s, 8 * s, 0, 0, 7); c.fill();
+  };
+  cloud(110, 66, 1.15); cloud(330, 42, 0.8); cloud(520, 88, 1.3); cloud(440, 150, 0.62);
+  c.fillStyle = '#5d9c4e';
+  c.beginPath();
+  c.moveTo(0, 300); c.bezierCurveTo(170, 238, 330, 262, 470, 240);
+  c.bezierCurveTo(560, 226, 620, 244, 640, 252); c.lineTo(640, 480); c.lineTo(0, 480); c.fill();
+  const hill = c.createLinearGradient(0, 250, 0, 480);
+  hill.addColorStop(0, '#79c25c');
+  hill.addColorStop(0.4, '#4f9c38');
+  hill.addColorStop(1, '#2f7023');
+  c.fillStyle = hill;
+  c.beginPath();
+  c.moveTo(0, 356); c.bezierCurveTo(140, 272, 300, 252, 430, 282);
+  c.bezierCurveTo(540, 306, 600, 330, 640, 322); c.lineTo(640, 480); c.lineTo(0, 480); c.fill();
+  c.strokeStyle = 'rgba(220,255,190,.35)'; c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(0, 356); c.bezierCurveTo(140, 272, 300, 252, 430, 282);
+  c.bezierCurveTo(540, 306, 600, 330, 640, 322); c.stroke();
+  const icon = (y: number, label: string, paint: () => void) => {
+    c.save(); c.translate(48, y); paint(); c.restore();
+    c.fillStyle = '#fff';
+    c.font = '11px Tahoma, Verdana, sans-serif';
+    c.textAlign = 'center';
+    c.shadowColor = 'rgba(0,30,80,.9)'; c.shadowBlur = 3;
+    c.fillText(label, 48, y + 34);
+    c.shadowBlur = 0; c.textAlign = 'left';
+  };
+  icon(52, 'Computer', () => {
+    c.fillStyle = '#dfe6ee'; rr(c, -19, -16, 38, 30, 3); c.fill();
+    c.fillStyle = '#2e6fd8'; c.fillRect(-15, -12, 30, 20);
+    c.fillStyle = '#4f9c38';
+    c.beginPath(); c.moveTo(-15, 8); c.bezierCurveTo(-4, -2, 6, -2, 15, 4); c.lineTo(15, 8); c.fill();
+    c.fillStyle = '#aeb9c6'; c.fillRect(-8, 14, 16, 4); c.fillRect(-14, 18, 28, 3);
+  });
+  icon(126, 'Music', () => {
+    c.fillStyle = '#f6d365'; rr(c, -20, -8, 40, 28, 3); c.fill();
+    c.fillStyle = '#e8b93e'; rr(c, -20, -14, 18, 9, 3); c.fill();
+    c.fillStyle = '#2b4a8f'; c.font = '700 20px Tahoma, sans-serif';
+    c.textAlign = 'center'; c.fillText('♪', 0, 14); c.textAlign = 'left';
+  });
+  icon(200, 'MONARCH', () => {
+    c.fillStyle = '#f6d365'; rr(c, -20, -8, 40, 28, 3); c.fill();
+    c.fillStyle = '#e8b93e'; rr(c, -20, -14, 18, 9, 3); c.fill();
+    drawButterflyGlyph(c, 0, 5, 15);
+  });
+  icon(274, 'Recycle', () => {
+    c.fillStyle = 'rgba(210,230,245,.9)';
+    c.beginPath(); c.moveTo(-14, -10); c.lineTo(14, -10); c.lineTo(10, 20); c.lineTo(-10, 20); c.fill();
+    c.strokeStyle = '#7fa6c4'; c.lineWidth = 2;
+    for (const x of [-7, 0, 7]) { c.beginPath(); c.moveTo(x, -6); c.lineTo(x * 0.8, 16); c.stroke(); }
+  });
+  // The one player window; the actual video lands in WIN
+  windowChrome(c, 118, 52, 456, 342, 'raindrops.avi — Media Player');
+  c.fillStyle = '#05070c';
+  c.fillRect(WIN[0] - 3, WIN[1] - 3, WIN[2] + 6, WIN[3] + 6);
+  c.fillStyle = '#c9c4ae'; rr(c, 140, 342, 408, 7, 3); c.fill();
+  c.fillStyle = '#1660d8'; rr(c, 140, 342, 172, 7, 3); c.fill();
+  c.fillStyle = '#4a5468';
+  c.beginPath(); c.moveTo(330, 356); c.lineTo(330, 376); c.lineTo(349, 366); c.fill();
+  c.fillRect(292, 357, 5, 18); c.fillRect(302, 357, 5, 18);
+  c.font = '11px Tahoma, sans-serif';
+  c.fillText('1:18 / 3:47', 478, 371);
+  // Taskbar: blue bar, green pill, task button, tray clock
+  const bar = c.createLinearGradient(0, 442, 0, 480);
+  bar.addColorStop(0, '#3f8bf0'); bar.addColorStop(0.18, '#1c66dc');
+  bar.addColorStop(0.85, '#124fb8'); bar.addColorStop(1, '#0d3f96');
+  c.fillStyle = bar;
+  c.fillRect(0, 442, 640, 38);
+  const pill = c.createLinearGradient(0, 442, 0, 480);
+  pill.addColorStop(0, '#7ec95e'); pill.addColorStop(0.35, '#3f9c2e'); pill.addColorStop(1, '#2a7020');
+  c.fillStyle = pill;
+  c.beginPath();
+  c.moveTo(0, 442); c.lineTo(86, 442);
+  c.bezierCurveTo(108, 448, 108, 474, 86, 480);
+  c.lineTo(0, 480); c.closePath(); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.4)';
+  c.beginPath(); c.ellipse(42, 449, 38, 5, 0, 0, 7); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.95)';
+  c.beginPath(); c.arc(30, 461, 9, 0, 7); c.fill();
+  c.fillStyle = '#2a7020';
+  c.beginPath(); c.moveTo(27, 455); c.lineTo(27, 467); c.lineTo(36, 461); c.fill();
+  c.fillStyle = 'rgba(10,50,140,.55)';
+  rr(c, 122, 448, 190, 27, 5); c.fill();
+  c.strokeStyle = 'rgba(160,200,255,.6)'; c.lineWidth = 1; c.stroke();
+  c.fillStyle = '#fff';
+  c.font = '12px Tahoma, Verdana, sans-serif';
+  c.fillText('raindrops.avi', 140, 466);
+  const tray = c.createLinearGradient(0, 442, 0, 480);
+  tray.addColorStop(0, '#2b8fe8'); tray.addColorStop(1, '#1565c4');
+  c.fillStyle = tray;
+  c.fillRect(536, 442, 104, 38);
+  c.fillStyle = '#fff';
+  c.textAlign = 'center';
+  c.fillText('3:47 PM', 592, 466);
+  c.textAlign = 'left';
+  drawCursor(c, 92, 392);
+}
+
+// ------------------------------------------------------- Monarch imagery
+// Nine canvas-painted windows that circulate over the one screen.
+// Visual symbolism only — eerie, beautiful, no graphic abuse.
+
+function monarchTexture(kind: number): THREE.CanvasTexture {
+  const titles = [
+    'monarch.bmp', 'metamorphosis.bmp', 'eye.bmp', 'floor.bmp',
+    'mirror.bmp', 'crown.bmp', 'cage.bmp', 'spiral.bmp', 'SUBJECT 07',
+  ];
+  return canvasTex(384, 288, (c) => {
+    windowChrome(c, 2, 2, 380, 284, titles[kind]);
+    const x = 12, y = 44, w = 360, h = 232;
+    c.save();
+    c.beginPath(); c.rect(x, y, w, h); c.clip();
+    const cx = x + w / 2, cy = y + h / 2;
+    if (kind === 0) { // the butterfly, pinned in clinical white
+      c.fillStyle = '#f2f0ea'; c.fillRect(x, y, w, h);
+      c.strokeStyle = 'rgba(120,120,115,.35)'; c.lineWidth = 1;
+      for (let i = 1; i < 9; i++) {
+        c.beginPath(); c.moveTo(x + i * 40, y); c.lineTo(x + i * 40, y + h); c.stroke();
+        c.beginPath(); c.moveTo(x, y + i * 29); c.lineTo(x + w, y + i * 29); c.stroke();
+      }
+      c.shadowColor = 'rgba(40,30,20,.35)'; c.shadowBlur = 10; c.shadowOffsetY = 6;
+      drawButterflyGlyph(c, cx, cy, 104);
+      c.shadowBlur = 0; c.shadowOffsetY = 0;
+      c.strokeStyle = '#8a8d92'; c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(cx, cy - 74); c.lineTo(cx, cy + 6); c.stroke();
+      c.fillStyle = '#c8ccd2'; c.beginPath(); c.arc(cx, cy - 78, 6, 0, 7); c.fill();
+    } else if (kind === 1) { // metamorphosis, three frames
+      c.fillStyle = '#101820'; c.fillRect(x, y, w, h);
+      for (let i = 0; i < 3; i++) {
+        c.strokeStyle = 'rgba(200,220,240,.5)'; c.lineWidth = 2;
+        c.strokeRect(x + 14 + i * 118, y + 22, 104, 188);
+      }
+      // caterpillar
+      for (let i = 0; i < 8; i++) {
+        c.fillStyle = i % 2 ? '#f2e6c8' : '#1c1c1c';
+        c.beginPath();
+        c.ellipse(x + 34 + i * 9.5, cy + 34 - Math.sin(i * 0.7) * 22, 10, 13, i * 0.2, 0, 7);
+        c.fill();
+        c.fillStyle = '#e8b93e';
+        c.beginPath(); c.arc(x + 34 + i * 9.5, cy + 26 - Math.sin(i * 0.7) * 22, 3, 0, 7); c.fill();
+      }
+      // chrysalis
+      c.strokeStyle = '#7fae7a'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(cx, y + 24); c.lineTo(cx, y + 58); c.stroke();
+      const g = c.createLinearGradient(cx - 26, 0, cx + 26, 0);
+      g.addColorStop(0, '#3f7a4a'); g.addColorStop(0.45, '#8fd0a0'); g.addColorStop(1, '#2c5c38');
+      c.fillStyle = g;
+      c.beginPath();
+      c.moveTo(cx, y + 56);
+      c.bezierCurveTo(cx + 30, y + 78, cx + 26, y + 150, cx, y + 186);
+      c.bezierCurveTo(cx - 26, y + 150, cx - 30, y + 78, cx, y + 56);
+      c.fill();
+      c.fillStyle = '#ffd94d';
+      for (let i = 0; i < 7; i++) {
+        c.beginPath(); c.arc(cx - 18 + i * 6, y + 92 + Math.abs(i - 3) * 3, 2.6, 0, 7); c.fill();
+      }
+      drawButterflyGlyph(c, x + 302, cy, 46);
+    } else if (kind === 2) { // the eye
+      c.fillStyle = '#0b0e14'; c.fillRect(x, y, w, h);
+      const g = c.createRadialGradient(cx, cy, 8, cx, cy, 170);
+      g.addColorStop(0, 'rgba(90,140,200,.5)'); g.addColorStop(1, 'rgba(10,14,24,0)');
+      c.fillStyle = g; c.fillRect(x, y, w, h);
+      c.fillStyle = '#e9e4da';
+      c.beginPath();
+      c.moveTo(cx - 158, cy);
+      c.bezierCurveTo(cx - 70, cy - 96, cx + 70, cy - 96, cx + 158, cy);
+      c.bezierCurveTo(cx + 70, cy + 88, cx - 70, cy + 88, cx - 158, cy);
+      c.fill();
+      c.save(); c.clip();
+      c.strokeStyle = 'rgba(190,90,80,.4)'; c.lineWidth = 1.6;
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * 62, cy + Math.sin(a) * 58);
+        c.quadraticCurveTo(cx + Math.cos(a + 0.2) * 110, cy + Math.sin(a + 0.2) * 74,
+          cx + Math.cos(a) * 160, cy + Math.sin(a) * 60);
+        c.stroke();
+      }
+      const iris = c.createRadialGradient(cx, cy, 6, cx, cy, 66);
+      iris.addColorStop(0, '#6a3d16'); iris.addColorStop(0.55, '#3a2008'); iris.addColorStop(1, '#140a02');
+      c.fillStyle = iris; c.beginPath(); c.arc(cx, cy, 66, 0, 7); c.fill();
+      c.strokeStyle = 'rgba(230,170,80,.55)'; c.lineWidth = 1.4;
+      for (let i = 0; i < 40; i++) {
+        const a = (i / 40) * Math.PI * 2;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26);
+        c.lineTo(cx + Math.cos(a + 0.06) * 62, cy + Math.sin(a + 0.06) * 62);
+        c.stroke();
+      }
+      c.fillStyle = '#050505'; c.beginPath(); c.arc(cx, cy, 27, 0, 7); c.fill();
+      drawButterflyGlyph(c, cx, cy + 2, 17); // reflected in the pupil
+      c.fillStyle = 'rgba(255,255,255,.9)';
+      c.beginPath(); c.arc(cx - 20, cy - 24, 8, 0, 7); c.fill();
+      c.restore();
+    } else if (kind === 3) { // checkerboard floor, one butterfly
+      c.fillStyle = '#171a20'; c.fillRect(x, y, w, h);
+      const horizon = y + 74;
+      for (let r2 = 0; r2 < 9; r2++) {
+        const y0 = horizon + Math.pow(r2 / 9, 1.7) * (h - 74);
+        const y1 = horizon + Math.pow((r2 + 1) / 9, 1.7) * (h - 74);
+        for (let col = -6; col < 6; col++) {
+          const spread = (yy: number) => 26 + ((yy - horizon) / (h - 74)) * 150;
+          c.fillStyle = (r2 + col) % 2 ? '#e8e6e0' : '#14161c';
+          c.beginPath();
+          c.moveTo(cx + col * spread(y0) / 3, y0);
+          c.lineTo(cx + (col + 1) * spread(y0) / 3, y0);
+          c.lineTo(cx + (col + 1) * spread(y1) / 3, y1);
+          c.lineTo(cx + col * spread(y1) / 3, y1);
+          c.fill();
+        }
+      }
+      const g = c.createRadialGradient(cx, horizon - 10, 4, cx, horizon - 10, 150);
+      g.addColorStop(0, 'rgba(255,230,190,.75)'); g.addColorStop(1, 'rgba(255,230,190,0)');
+      c.fillStyle = g; c.fillRect(x, y, w, h);
+      drawButterflyGlyph(c, cx, y + 66, 42);
+    } else if (kind === 4) { // mirror double
+      c.fillStyle = '#20242e'; c.fillRect(x, y, w, h);
+      c.fillStyle = '#2c3444'; c.fillRect(cx, y, w / 2, h);
+      const profile = (m: number, col: string) => {
+        c.save(); c.translate(cx, cy); c.scale(m, 1);
+        c.fillStyle = col;
+        c.beginPath();
+        c.moveTo(-128, 116);
+        c.bezierCurveTo(-124, 58, -104, 44, -88, 30);   // shoulder
+        c.bezierCurveTo(-92, 6, -96, -6, -94, -26);    // neck
+        c.bezierCurveTo(-104, -66, -88, -104, -52, -108); // skull back
+        c.bezierCurveTo(-24, -112, -12, -92, -14, -72); // forehead
+        c.lineTo(-6, -58); c.lineTo(-15, -50);          // nose
+        c.lineTo(-10, -38); c.lineTo(-16, -30);         // lips
+        c.bezierCurveTo(-12, -16, -20, -8, -34, -4);   // chin, jaw
+        c.bezierCurveTo(-40, 14, -38, 26, -30, 38);
+        c.bezierCurveTo(-8, 52, 2, 78, 4, 116);
+        c.closePath(); c.fill();
+        c.restore();
+      };
+      profile(1, '#0d0f14');
+      profile(-1, '#d8dde6');
+      c.strokeStyle = 'rgba(220,235,255,.85)'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(cx, y + 6); c.lineTo(cx, y + h - 6); c.stroke();
+      drawButterflyGlyph(c, cx, y + 44, 26);
+    } else if (kind === 5) { // crown
+      c.fillStyle = '#141021'; c.fillRect(x, y, w, h);
+      const g = c.createRadialGradient(cx, cy - 10, 6, cx, cy, 180);
+      g.addColorStop(0, 'rgba(255,214,120,.55)'); g.addColorStop(1, 'rgba(255,214,120,0)');
+      c.fillStyle = g; c.fillRect(x, y, w, h);
+      const gold = c.createLinearGradient(cx - 110, 0, cx + 110, 0);
+      gold.addColorStop(0, '#8a5c10'); gold.addColorStop(0.35, '#f4c95c');
+      gold.addColorStop(0.6, '#ffe9a8'); gold.addColorStop(1, '#9a6a14');
+      c.fillStyle = gold;
+      c.beginPath();
+      c.moveTo(cx - 108, cy + 62);
+      c.lineTo(cx - 118, cy - 52); c.lineTo(cx - 58, cy - 8);
+      c.lineTo(cx, cy - 82); c.lineTo(cx + 58, cy - 8);
+      c.lineTo(cx + 118, cy - 52); c.lineTo(cx + 108, cy + 62);
+      c.closePath(); c.fill();
+      c.fillStyle = '#5c1a2e';
+      c.beginPath();
+      c.moveTo(cx - 92, cy + 54);
+      c.bezierCurveTo(cx - 60, cy - 6, cx + 60, cy - 6, cx + 92, cy + 54);
+      c.closePath(); c.fill();
+      c.fillStyle = gold; c.fillRect(cx - 110, cy + 56, 220, 20);
+      for (const [dx, dy] of [[-118, -60], [0, -92], [118, -60]] as const) {
+        c.beginPath(); c.arc(cx + dx, cy + dy, 10, 0, 7); c.fill();
+      }
+      ['#e45d7a', '#37c8c0', '#7d5fd0', '#37c8c0', '#e45d7a'].forEach((col, i) => {
+        c.fillStyle = col;
+        c.beginPath(); c.ellipse(cx - 76 + i * 38, cy + 66, 8, 6.5, 0, 0, 7); c.fill();
+      });
+      drawButterflyGlyph(c, cx, cy - 108, 24);
+    } else if (kind === 6) { // cage and key
+      c.fillStyle = '#1a1e26'; c.fillRect(x, y, w, h);
+      c.strokeStyle = '#c8ccd4'; c.lineWidth = 4;
+      c.beginPath(); c.arc(cx - 40, y + 30, 13, 0, 7); c.stroke();
+      c.beginPath(); c.moveTo(cx - 40, y + 43); c.lineTo(cx - 40, y + 62); c.stroke();
+      for (let i = -5; i <= 5; i++) {
+        const bx = cx - 40 + i * 19;
+        c.lineWidth = 3.4;
+        c.beginPath();
+        c.moveTo(cx - 40 + i * 6, y + 60);
+        c.quadraticCurveTo(bx, y + 74, bx, y + 108);
+        c.lineTo(bx, y + 196);
+        c.stroke();
+      }
+      c.lineWidth = 5;
+      for (const yy of [108, 152, 196]) {
+        c.beginPath(); c.moveTo(cx - 140, y + yy); c.lineTo(cx + 60, y + yy); c.stroke();
+      }
+      c.fillStyle = '#2a2f3a'; c.fillRect(cx - 146, y + 196, 212, 12);
+      drawButterflyGlyph(c, cx - 40, cy + 16, 44);
+      // The key, outside, hanging
+      c.strokeStyle = '#f4c95c'; c.lineWidth = 6;
+      c.beginPath(); c.arc(cx + 122, y + 78, 24, 0, 7); c.stroke();
+      c.beginPath(); c.moveTo(cx + 122, y + 102); c.lineTo(cx + 122, y + 196); c.stroke();
+      c.lineWidth = 7;
+      c.beginPath(); c.moveTo(cx + 122, y + 172); c.lineTo(cx + 148, y + 172); c.stroke();
+      c.beginPath(); c.moveTo(cx + 122, y + 194); c.lineTo(cx + 142, y + 194); c.stroke();
+    } else if (kind === 7) { // spiral
+      c.fillStyle = '#0c0c10'; c.fillRect(x, y, w, h);
+      for (let arm = 0; arm < 2; arm++) {
+        c.fillStyle = arm ? '#0c0c10' : '#eceae4';
+        c.beginPath();
+        for (let i = 0; i <= 220; i++) {
+          const u = i / 220;
+          const a = arm * Math.PI + u * Math.PI * 7.5;
+          const r2 = 4 + u * 128;
+          const px = cx + Math.cos(a) * r2 * 1.35, py = cy + Math.sin(a) * r2 * 0.88;
+          if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+        }
+        for (let i = 220; i >= 0; i--) {
+          const u = i / 220;
+          const a = arm * Math.PI + Math.PI * 0.92 + u * Math.PI * 7.5;
+          const r2 = 4 + u * 128;
+          c.lineTo(cx + Math.cos(a) * r2 * 1.35, cy + Math.sin(a) * r2 * 0.88);
+        }
+        c.closePath(); c.fill();
+      }
+      drawButterflyGlyph(c, cx, cy, 30);
+    } else { // subject file
+      c.fillStyle = '#e6e2d4'; c.fillRect(x, y, w, h);
+      c.fillStyle = '#b8322a'; c.fillRect(x, y, w, 12);
+      c.fillStyle = '#20242c'; c.fillRect(x + 22, y + 30, 118, 150);
+      c.fillStyle = '#39424f';
+      c.beginPath(); c.arc(x + 81, y + 92, 30, 0, 7); c.fill();
+      c.beginPath(); c.ellipse(x + 81, y + 178, 46, 34, 0, Math.PI, 0); c.fill();
+      drawButterflyGlyph(c, x + 81, y + 88, 20);
+      c.fillStyle = '#2a2e36';
+      c.font = '700 17px Courier New, monospace';
+      c.fillText('SUBJECT 07', x + 162, y + 52);
+      c.font = '12px Courier New, monospace';
+      c.fillText('MONARCH // WHITE ROOM', x + 162, y + 76);
+      for (let i = 0; i < 6; i++) {
+        c.fillStyle = i % 3 === 1 ? '#20242c' : 'rgba(60,64,74,.55)';
+        c.fillRect(x + 162, y + 96 + i * 17, i % 3 === 1 ? 120 : 158 - (i % 4) * 22, 8);
+      }
+      c.save();
+      c.translate(cx + 66, cy + 66); c.rotate(-0.22);
+      c.strokeStyle = 'rgba(184,50,42,.85)'; c.lineWidth = 3;
+      c.strokeRect(-72, -18, 144, 36);
+      c.fillStyle = 'rgba(184,50,42,.85)';
+      c.font = '700 19px Courier New, monospace'; c.textAlign = 'center';
+      c.fillText('PROGRAMMED', 0, 7);
+      c.restore();
+      c.textAlign = 'left';
+    }
+    c.restore();
+  });
+}
+
+// ---------------------------------------------------------- dynamic tube
+// Preallocated hose geometry: the curve is re-solved from the measured
+// head bone every frame and the rings rewritten in place, radius and
+// all, so goop bulges genuinely swell the cable as they pass.
+
+class DynamicTube {
+  readonly mesh: THREE.Mesh;
+  private geo: THREE.BufferGeometry;
+  private pos: Float32Array;
+  private nor: Float32Array;
+  private readonly seg = 72;
+  private readonly rad = 12;
+  private _p = new THREE.Vector3();
+  private _n = new THREE.Vector3();
+
+  constructor(mat: THREE.Material) {
+    const rings = this.seg + 1;
+    this.pos = new Float32Array(rings * this.rad * 3);
+    this.nor = new Float32Array(rings * this.rad * 3);
+    const idx: number[] = [];
+    for (let i = 0; i < this.seg; i++) {
+      for (let j = 0; j < this.rad; j++) {
+        const a = i * this.rad + j;
+        const b = i * this.rad + ((j + 1) % this.rad);
+        const c2 = a + this.rad;
+        const d = b + this.rad;
+        idx.push(a, c2, b, b, c2, d);
+      }
+    }
+    this.geo = new THREE.BufferGeometry();
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.geo.setAttribute('normal', new THREE.BufferAttribute(this.nor, 3));
+    this.geo.setIndex(idx);
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.frustumCulled = false;
+  }
+
+  update(curve: THREE.CatmullRomCurve3, radiusAt: (u: number) => number): void {
+    const frames = curve.computeFrenetFrames(this.seg, false);
+    for (let i = 0; i <= this.seg; i++) {
+      const u = i / this.seg;
+      curve.getPoint(u, this._p);
+      const r = radiusAt(u);
+      const N = frames.normals[i];
+      const B = frames.binormals[i];
+      for (let j = 0; j < this.rad; j++) {
+        const a = (j / this.rad) * Math.PI * 2;
+        const sin = Math.sin(a), cos = Math.cos(a);
+        this._n.set(
+          cos * N.x + sin * B.x,
+          cos * N.y + sin * B.y,
+          cos * N.z + sin * B.z,
+        ).normalize();
+        const k = (i * this.rad + j) * 3;
+        this.pos[k] = this._p.x + this._n.x * r;
+        this.pos[k + 1] = this._p.y + this._n.y * r;
+        this.pos[k + 2] = this._p.z + this._n.z * r;
+        this.nor[k] = this._n.x;
+        this.nor[k + 1] = this._n.y;
+        this.nor[k + 2] = this._n.z;
+      }
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.normal.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.geo.dispose();
+  }
+}
+
+// --------------------------------------------------------------- camera
+// [t, orbitDeg, radius, height, lookX, lookY, lookZ, mm] — one robotic
+// arm spinning around the table and chair (0deg = behind him, 90 = his
+// cord side, 180 = across the table into his face), zooming in
+// instances to the computer and the dude, always returning smoothly.
+const KEYS: readonly (readonly number[])[] = [
+  [0, -130, 5.6, 3.4, 0, 0.95, 0.35, 22],
+  [10, -48, 3.95, 2.35, 0, 0.95, 0.35, 26],          // high wide
+  [17, 6, 4.2, 1.9, 0, 1.0, 0.6, 28],              // behind the chair
+  [24, 58, 3.0, 1.7, 0.1, 1.02, 0.3, 34],
+  [29, 88, 2.55, 1.45, 0, 1.0, 0.55, 44],          // profile: cord, chair
+  [35, 126, 2.8, 1.75, 0, 0.95, 0.9, 46],        // straps
+  [41, 166, 3.1, 2.5, 0, 1.0, 0.5, 30],
+  [47, 192, 2.95, 2.0, 0, 1.16, 1.05, 70],          // face across the table
+  [54, 234, 3.4, 2.9, 0, 0.95, 0.35, 26],
+  [61, 284, 2.8, 1.7, 0, 1.05, 0.2, 36],
+  [67, 322, 2.0, 1.38, 0, 1.1, 0.16, 72],          // the one screen
+  [71, 348, 3.2, 2.2, 0, 1.02, 0.5, 30],
+  [75, 382, 3.9, 3.4, 0, 0.95, 0.35, 23],          // climb…
+  [78.5, 418, 2.6, 1.15, 0.1, 1.02, 0.45, 24],     // …1:18 low spiral in
+  [83, 462, 3.2, 2.5, 0, 0.98, 0.4, 27],
+  [91, 524, 4.0, 3.7, 0, 0.9, 0.35, 23],           // overhead, butterflies
+  [99, 584, 3.2, 2.2, 0, 1.0, 0.4, 30],
+  [106, 638, 2.6, 1.6, 0, 1.05, 0.3, 40],
+  [112, 680, 2.05, 1.42, 0, 1.1, 0.16, 68],        // Monarch windows
+  [119, 726, 3.4, 2.0, 0, 1.02, 0.6, 30],
+  [126, 774, 2.65, 1.6, 0.05, 1.14, 1.02, 54],     // cord close
+  [134, 830, 3.6, 3.2, 0, 0.95, 0.4, 25],
+  [143, 890, 3.0, 2.2, 0, 1.0, 0.5, 32],
+  [150, 924, 2.9, 1.95, 0, 1.14, 1.02, 66],        // valley face
+  [158, 978, 3.6, 3.1, 0, 0.95, 0.35, 25],
+  [167, 1038, 2.2, 1.45, 0, 1.1, 0.16, 64],        // screen again, quieter
+  [175, 1090, 3.8, 2.6, 0, 0.98, 0.45, 27],
+  [183, 1150, 2.7, 1.7, 0, 1.0, 0.55, 38],
+  [190, 1204, 3.5, 3.0, 0, 0.95, 0.4, 25],
+  [195, 1248, 2.85, 2.0, 0, 1.08, 0.8, 42],        // surge push
+  [200, 1294, 3.2, 1.6, 0, 1.0, 0.4, 30],
+  [208, 1354, 3.8, 3.3, 0, 0.95, 0.35, 24],
+  [217, 1410, 4.2, 2.7, 0, 0.97, 0.4, 25],
+  [227.8, 1462, 4.9, 3.0, 0, 0.98, 0.45, 23],      // settle, still moving
+];
+const col = (i: number) => KEYS.map((k) => [k[0], k[i]] as const);
+
+interface Butterfly {
+  group: THREE.Group;
+  wingL: THREE.Group;
+  wingR: THREE.Group;
+  seed: number;
+  center: THREE.Vector3;
+  radius: number;
+  height: number;
+  speed: number;
+  phase: number;
+  flapHz: number;
+  perched: boolean;
+  perchPos: THREE.Vector3;
+  perchYaw: number;
+}
+
+interface H {
+  add: (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => THREE.Mesh;
+  box: (parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, r?: number) => THREE.Mesh;
+  mat: (color: number, roughness?: number, extra?: object) => THREE.MeshStandardMaterial;
+  white?: THREE.Material; whiteGloss?: THREE.Material; whiteSoft?: THREE.Material; chrome?: THREE.Material;
+  contact?: (x: number, y: number, z: number, w: number, d: number, op?: number) => THREE.Mesh;
+}
+
+export class WhiteComputerRoomSimulation implements RoomSimulation {
+  public readonly id = 17;
+
+  private camera!: THREE.PerspectiveCamera;
+  private lotty!: ManActor;
+  private videoMat!: THREE.MeshBasicMaterial;
+  private fallbackTex!: THREE.CanvasTexture;
+  private monarchTex: THREE.CanvasTexture[] = [];
+  private popups: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  private hemi!: THREE.HemisphereLight;
+  private screenLight!: THREE.PointLight;
+  private hoseOuter!: DynamicTube;
+  private hoseCore!: DynamicTube;
+  private connector = new THREE.Group();
+  private flecks: THREE.Mesh[] = [];
+  private chestStrap = new THREE.Group();
+  private waistStrap = new THREE.Group();
+  private frontStrap!: THREE.Mesh;
+  private cuffs: THREE.Group[] = [];
+  private forearmStraps: THREE.Group[] = [];
+  private shinStraps: THREE.Group[] = [];
+  private butterflies: Butterfly[] = [];
+  private maxAniso = 1;
+  private disposables: { dispose(): void }[] = [];
+  private _v = new THREE.Vector3();
+  private _v2 = new THREE.Vector3();
+  private _v3 = new THREE.Vector3();
+  private _look = new THREE.Vector3();
+  private _nape = new THREE.Vector3(0, 1.16, 1.2);
+  private curvePts = Array.from({ length: 7 }, () => new THREE.Vector3());
+  private curve = new THREE.CatmullRomCurve3(this.curvePts, false, 'centripetal');
+
+  init(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, assets: AssetStore): void {
+    this.camera = camera;
+    this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+    scene.background = new THREE.Color(0xe6e6e3);
+    scene.fog = null;
+
+    // Clinical white light: bright and even, with just enough key for
+    // the soft shadows that keep all-white geometry readable.
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0xc9c9c4, 0.58);
+    scene.add(this.hemi);
+    const key = new THREE.DirectionalLight(0xffffff, 1.05);
+    key.position.set(3.2, 5.5, 2.4);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.left = -4; key.shadow.camera.right = 4;
+    key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
+    key.shadow.bias = -0.0004;
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.28);
+    fill.position.set(-3.5, 3.5, -2);
+    scene.add(fill);
+    this.screenLight = new THREE.PointLight(0x9fd4ff, 1.6, 3.2, 1.8);
+    this.screenLight.position.set(0, 1.12, 0.45);
+    scene.add(this.screenLight);
+
+    const D = this.disposables;
+    const mat = (color: number, roughness = 0.85, extra: object = {}) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+      D.push(m);
+      return m;
+    };
+    const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material,
+      x: number, y: number, z: number) => {
+      D.push(geo);
+      const o = new THREE.Mesh(geo, m);
+      o.position.set(x, y, z);
+      o.castShadow = true;
+      o.receiveShadow = true;
+      parent.add(o);
+      return o;
+    };
+    const box = (parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material,
+      x: number, y: number, z: number, r = 0) =>
+      add(parent, r > 0 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), m, x, y, z);
+
+    const white = mat(0xe8e8e5, 0.82);
+    const whiteGloss = mat(0xf0f0ee, 0.32);
+    const whiteSoft = mat(0xdfdfdc, 0.96);
+    const chrome = mat(0xd9dbde, 0.25, { metalness: 0.85 });
+
+    // ---- the all-white room: seamless cylinder, cove, ceiling rings
+    const floorTex = canvasTex(512, 512, (c) => {
+      c.fillStyle = '#e4e4e1'; c.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2600; i++) {
+        c.fillStyle = i % 2 ? 'rgba(210,210,206,.25)' : 'rgba(255,255,255,.5)';
+        c.fillRect((i * 137) % 512, (i * 251) % 512, 2, 2);
+      }
+      c.strokeStyle = 'rgba(196,196,192,.8)'; c.lineWidth = 2;
+      c.strokeRect(1, 1, 510, 510);
+      c.beginPath(); c.moveTo(256, 0); c.lineTo(256, 512); c.stroke();
+      c.beginPath(); c.moveTo(0, 256); c.lineTo(512, 256); c.stroke();
+    }, true);
+    floorTex.repeat.set(7, 7);
+    D.push(floorTex);
+    const floor = add(scene, new THREE.CircleGeometry(7.2, 64),
+      mat(0xffffff, 0.38, { map: floorTex }), 0, 0, 0.35);
+    floor.rotation.x = -Math.PI / 2;
+    floor.castShadow = false;
+
+    const wallTex = canvasTex(512, 256, (c) => {
+      const g = c.createLinearGradient(0, 0, 0, 256);
+      g.addColorStop(0, '#ededeb'); g.addColorStop(0.8, '#e0e0dd'); g.addColorStop(1, '#cfcfcb');
+      c.fillStyle = g; c.fillRect(0, 0, 512, 256);
+      c.strokeStyle = 'rgba(198,198,194,.75)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(1, 0); c.lineTo(1, 256); c.stroke();
+      c.beginPath(); c.moveTo(0, 200); c.lineTo(512, 200); c.stroke();
+    }, true);
+    wallTex.repeat.set(14, 1);
+    D.push(wallTex);
+    const wall = add(scene, new THREE.CylinderGeometry(7.2, 7.2, 5.2, 72, 1, true),
+      mat(0xffffff, 0.94, { map: wallTex, side: THREE.BackSide }), 0, 2.6, 0.35);
+    wall.castShadow = false;
+    const cove = add(scene, new THREE.TorusGeometry(7.05, 0.16, 10, 72), whiteSoft, 0, 0.02, 0.35);
+    cove.rotation.x = Math.PI / 2;
+    cove.castShadow = false;
+    const ceiling = add(scene, new THREE.CircleGeometry(7.2, 64), whiteSoft, 0, 5.2, 0.35);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.castShadow = false;
+    const lampMat = mat(0xffffff, 0.4, { emissive: 0xffffff, emissiveIntensity: 1.5 });
+    for (const [r, tube] of [[1.5, 0.045], [2.9, 0.035], [4.6, 0.03]] as const) {
+      const ring = add(scene, new THREE.TorusGeometry(r, tube, 8, 72), lampMat, 0, 5.14, 0.35);
+      ring.rotation.x = Math.PI / 2;
+      ring.castShadow = false;
+    }
+
+    const shadowTex = createContactShadowTexture();
+    D.push(shadowTex);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex, transparent: true, depthWrite: false, opacity: 0.62,
+    });
+    D.push(shadowMat);
+    const contact = (x: number, y: number, z: number, w: number, d: number, op = 0.62) => {
+      const g = new THREE.PlaneGeometry(w, d);
+      D.push(g);
+      const m = op === 0.62 ? shadowMat : shadowMat.clone();
+      if (op !== 0.62) { (m as THREE.MeshBasicMaterial).opacity = op; D.push(m); }
+      const o = new THREE.Mesh(g, m);
+      o.rotation.x = -Math.PI / 2;
+      o.position.set(x, y, z);
+      o.renderOrder = 1;
+      scene.add(o);
+      return o;
+    };
+    contact(0, 0.006, 0.45, 4.6, 4.2, 0.34); // the pool of shade they sit in
+    contact(0, 0.01, 0, 2.3, 1.5);
+    contact(0, 0.012, 1.12, 1.5, 1.5);
+
+    // ---- the white table
+    box(scene, 1.78, 0.055, 0.92, whiteGloss, 0, 0.752, -0.02, 0.02);
+    box(scene, 1.66, 0.04, 0.8, white, 0, 0.705, -0.02);
+    for (const s of [-1, 1]) {
+      box(scene, 0.055, 0.69, 0.78, white, s * 0.8, 0.345, -0.02, 0.015);
+      box(scene, 0.2, 0.03, 0.86, whiteSoft, s * 0.8, 0.015, -0.02, 0.012);
+    }
+    box(scene, 1.56, 0.3, 0.035, whiteSoft, 0, 0.52, -0.42); // modesty panel
+
+    this.buildComputer(scene, assets, { add, box, mat, white, whiteGloss, chrome, contact });
+    this.buildChair(scene, { add, box, mat, white, whiteGloss, whiteSoft, chrome });
+    this.buildStraps(scene, { add, box, mat, chrome });
+    this.buildHose(scene, { add, box, mat, chrome });
+    this.buildButterflies(scene);
+
+    // ---- him, sunk into the chair, facing the one screen
+    this.lotty = new ManActor(assets, this.maxAniso, {
+      lotty: true, modelSlot: 'lotty', cloneMaterials: true,
+    });
+    this.lotty.root.position.copy(ACTOR);
+    this.lotty.root.rotation.y = Math.PI;
+    scene.add(this.lotty.root);
+
+    camera.position.set(-3.4, 2.8, 3.4);
+    camera.lookAt(0, 0.95, 0.35);
+  }
+
+  // ------------------------------------------------------ the one computer
+  private buildComputer(scene: THREE.Scene, assets: AssetStore, h: H): void {
+    const D = this.disposables;
+    const bondi = new THREE.MeshPhysicalMaterial({
+      color: 0x0b93b4, roughness: 0.13, transparent: true, opacity: 0.82,
+      clearcoat: 1, clearcoatRoughness: 0.12,
+    });
+    D.push(bondi);
+    const dark = h.mat(0x23272c, 0.6);
+    h.contact!(0, 0.786, -0.05, 0.78, 0.66, 0.5);
+
+    // Innards first, so the translucent shell has something to reveal
+    const tube = h.add(scene, new THREE.CylinderGeometry(0.055, 0.165, 0.3, 24), dark, 0, 1.1, -0.1);
+    tube.rotation.x = Math.PI / 2;
+    h.box(scene, 0.34, 0.15, 0.3, h.mat(0x3a4148, 0.7), 0, 0.9, -0.1, 0.02);
+    h.box(scene, 0.2, 0.05, 0.2, h.mat(0x1d5c46, 0.6), 0.02, 0.99, -0.16); // board
+    // The candy shell
+    const shell = h.add(scene, new THREE.SphereGeometry(1, 44, 30), bondi, 0, 1.065, -0.105);
+    shell.scale.set(0.252, 0.236, 0.262);
+    const foot = h.add(scene, new THREE.CylinderGeometry(0.15, 0.18, 0.035, 32), bondi, 0, 0.797, -0.06);
+    foot.scale.z = 0.82;
+    // White face, recess, the one screen
+    h.box(scene, 0.478, 0.448, 0.082, h.whiteGloss!, 0, 1.065, 0.112, 0.072);
+    h.box(scene, 0.392, 0.302, 0.028, dark, 0, SCREEN_C.y, 0.156, 0.03);
+    const desktopTex = canvasTex(640, 480, drawDesktop);
+    D.push(desktopTex);
+    const desktopMat = new THREE.MeshBasicMaterial({ map: desktopTex });
+    D.push(desktopMat);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), desktopMat);
+    D.push(screen.geometry);
+    screen.position.copy(SCREEN_C);
+    scene.add(screen);
+
+    this.fallbackTex = canvasTex(512, 288, (c) => {
+      const g = c.createLinearGradient(0, 0, 0, 288);
+      g.addColorStop(0, '#16283e'); g.addColorStop(1, '#060a12');
+      c.fillStyle = g; c.fillRect(0, 0, 512, 288);
+      c.strokeStyle = 'rgba(180,220,255,.65)'; c.lineWidth = 1.6;
+      for (let i = 0; i < 130; i++) {
+        const x = (i * 167) % 512, y = (i * 97) % 288;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x - 3, y + 15 + (i % 5) * 4); c.stroke();
+      }
+      c.fillStyle = 'rgba(230,244,255,.95)';
+      c.font = '300 34px Helvetica, Arial, sans-serif';
+      c.textAlign = 'center';
+      c.fillText('R A I N D R O P S', 256, 156);
+      c.textAlign = 'left';
+    });
+    D.push(this.fallbackTex);
+    this.videoMat = new THREE.MeshBasicMaterial({ map: assets.videoTexture ?? this.fallbackTex });
+    D.push(this.videoMat);
+    const vw = (WIN[2] / 640) * SCREEN_W;
+    const vh = (WIN[3] / 480) * SCREEN_H;
+    const video = new THREE.Mesh(new THREE.PlaneGeometry(vw, vh), this.videoMat);
+    D.push(video.geometry);
+    video.position.set(
+      SCREEN_C.x + ((WIN[0] + WIN[2] / 2) / 640 - 0.5) * SCREEN_W,
+      SCREEN_C.y + (0.5 - (WIN[1] + WIN[3] / 2) / 480) * SCREEN_H,
+      SCREEN_C.z + 0.0016,
+    );
+    scene.add(video);
+
+    // Monarch windows, layered over the video on the same one screen
+    this.monarchTex = Array.from({ length: 9 }, (_, i) => monarchTexture(i));
+    this.monarchTex.forEach((t) => D.push(t));
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.MeshBasicMaterial({ map: this.monarchTex[i], transparent: true });
+      D.push(m);
+      const g = new THREE.PlaneGeometry(1, 0.75);
+      D.push(g);
+      const mesh = new THREE.Mesh(g, m);
+      mesh.position.z = SCREEN_C.z + 0.0032 + i * 0.0013;
+      scene.add(mesh);
+      this.popups.push({ mesh, mat: m });
+    }
+    // CRT glass sheen over everything
+    const sheenTex = canvasTex(256, 192, (c) => {
+      c.clearRect(0, 0, 256, 192);
+      const g = c.createLinearGradient(0, 0, 256, 192);
+      g.addColorStop(0, 'rgba(255,255,255,.20)');
+      g.addColorStop(0.32, 'rgba(255,255,255,.05)');
+      g.addColorStop(0.55, 'rgba(255,255,255,0)');
+      g.addColorStop(1, 'rgba(10,16,30,.10)');
+      c.fillStyle = g; c.fillRect(0, 0, 256, 192);
+    });
+    D.push(sheenTex);
+    const sheenMat = new THREE.MeshBasicMaterial({ map: sheenTex, transparent: true, depthWrite: false });
+    D.push(sheenMat);
+    const sheen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), sheenMat);
+    D.push(sheen.geometry);
+    sheen.position.set(SCREEN_C.x, SCREEN_C.y, SCREEN_C.z + 0.011);
+    scene.add(sheen);
+
+    // Slot drive, speakers, power — and no logo, ever
+    h.box(scene, 0.2, 0.013, 0.012, dark, 0, 0.918, 0.156, 0.006);
+    for (const s of [-1, 1]) {
+      const sp = h.add(scene, new THREE.CylinderGeometry(0.026, 0.026, 0.008, 20),
+        h.mat(0xd6d6d2, 0.7), s * 0.185, 0.9, 0.154);
+      sp.rotation.x = Math.PI / 2;
+    }
+    const pwr = h.add(scene, new THREE.CylinderGeometry(0.013, 0.013, 0.008, 16), bondi, 0.185, 0.862, 0.152);
+    pwr.rotation.x = Math.PI / 2;
+    const led = h.add(scene, new THREE.SphereGeometry(0.006, 10, 8),
+      h.mat(0x39d353, 0.4, { emissive: 0x1fae3c, emissiveIntensity: 2 }), -0.185, 0.862, 0.156);
+    led.castShadow = false;
+
+    // White keyboard he will never touch, bondi puck mouse
+    const keysTex = canvasTex(512, 176, (c) => {
+      c.fillStyle = '#e9e9e6'; c.fillRect(0, 0, 512, 176);
+      for (let r2 = 0; r2 < 5; r2++) {
+        for (let i = 0; i < 15; i++) {
+          const w = r2 === 4 && i === 5 ? 150 : 28;
+          if (r2 === 4 && i > 5 && i < 10) continue;
+          const x = 12 + i * 33 + (r2 % 2) * 6, y = 10 + r2 * 33;
+          c.fillStyle = 'rgba(160,160,156,.9)';
+          rr(c, x, y + 3, w, 27, 5); c.fill();
+          const g = c.createLinearGradient(0, y, 0, y + 27);
+          g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#dededb');
+          c.fillStyle = g;
+          rr(c, x, y, w, 27, 5); c.fill();
+          c.fillStyle = 'rgba(90,95,105,.75)';
+          c.fillRect(x + 6, y + 6, 7, 2.4);
+        }
+      }
+    });
+    D.push(keysTex);
+    const kb = new THREE.Group();
+    kb.position.set(-0.03, 0.795, 0.315);
+    kb.rotation.x = 0.055;
+    scene.add(kb);
+    h.box(kb, 0.47, 0.022, 0.175, h.whiteGloss!, 0, 0, 0, 0.01);
+    const keysMat = h.mat(0xffffff, 0.55, { map: keysTex });
+    const keys = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.155), keysMat);
+    D.push(keys.geometry);
+    keys.rotation.x = -Math.PI / 2;
+    keys.position.y = 0.0125;
+    keys.receiveShadow = true;
+    kb.add(keys);
+    const puck = h.add(scene, new THREE.SphereGeometry(1, 24, 16), bondi, 0.36, 0.8, 0.32);
+    puck.scale.set(0.037, 0.02, 0.037);
+    // White cords, neatly asleep on the table
+    const cordMat = h.mat(0xededeb, 0.7);
+    for (const pts of [
+      [new THREE.Vector3(-0.03, 0.8, 0.24), new THREE.Vector3(-0.14, 0.788, 0.14),
+       new THREE.Vector3(-0.05, 0.788, 0.05), new THREE.Vector3(-0.1, 0.82, -0.02)],
+      [new THREE.Vector3(0.36, 0.805, 0.29), new THREE.Vector3(0.3, 0.788, 0.16),
+       new THREE.Vector3(0.36, 0.788, 0.06), new THREE.Vector3(0.22, 0.82, -0.02)],
+    ]) {
+      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.0035, 6);
+      D.push(g);
+      const o = new THREE.Mesh(g, cordMat);
+      o.castShadow = true;
+      scene.add(o);
+    }
+  }
+
+  // ------------------------------------------------- solitary restraint chair
+  private buildChair(scene: THREE.Scene, h: H): void {
+    const base = h.add(scene, new THREE.CylinderGeometry(0.36, 0.4, 0.045, 40), h.white!, 0, 0.023, 1.14);
+    base.scale.z = 1.12;
+    h.add(scene, new THREE.CylinderGeometry(0.075, 0.11, 0.34, 24), h.whiteGloss!, 0, 0.22, 1.16);
+    h.box(scene, 0.46, 0.07, 0.42, h.white!, 0, 0.425, 1.12, 0.02);
+    // Seat and back: molded, padded, all white
+    h.box(scene, 0.6, 0.12, 0.56, h.whiteSoft!, 0, 0.5, 1.1, 0.05);
+    const back = h.box(scene, 0.58, 0.62, 0.11, h.whiteSoft!, 0, 0.83, 1.42, 0.055);
+    back.rotation.x = 0.07;
+    const backShell = h.box(scene, 0.62, 0.66, 0.045, h.whiteGloss!, 0, 0.83, 1.485, 0.05);
+    backShell.rotation.x = 0.07;
+    for (const s of [-1, 1]) {
+      // Armrest pads his forearms are locked to, on solid supports
+      const padM = h.box(scene, 0.17, 0.06, 0.58, h.whiteSoft!, s * 0.315, 0.885, 0.97, 0.028);
+      padM.rotation.x = 0.06;
+      h.box(scene, 0.05, 0.42, 0.09, h.whiteGloss!, s * 0.315, 0.66, 1.2, 0.015);
+      h.box(scene, 0.05, 0.38, 0.07, h.whiteGloss!, s * 0.315, 0.68, 0.78, 0.015);
+      // Strap anchor rails and bolts
+      h.box(scene, 0.025, 0.025, 0.5, h.chrome!, s * 0.315, 0.835, 0.97);
+      for (const z of [0.78, 0.97, 1.16]) {
+        const bolt = h.add(scene, new THREE.CylinderGeometry(0.013, 0.013, 0.02, 12), h.chrome!, s * 0.405, 0.885, z);
+        bolt.rotation.z = Math.PI / 2;
+      }
+    }
+    // Leg rest and foot plate
+    const leg = h.box(scene, 0.52, 0.5, 0.055, h.whiteSoft!, 0, 0.27, 0.8, 0.03);
+    leg.rotation.x = -0.06;
+    h.box(scene, 0.5, 0.03, 0.3, h.white!, 0, 0.135, 0.66, 0.012);
+    for (const s of [-1, 1]) {
+      h.box(scene, 0.04, 0.04, 0.34, h.chrome!, s * 0.24, 0.1, 0.92);
+    }
+  }
+
+  // ---------------------------------------------------------------- straps
+  private buildStraps(scene: THREE.Scene, h: H): void {
+    const D = this.disposables;
+    const webTex = canvasTex(256, 64, (c) => {
+      c.fillStyle = '#f6f6f3'; c.fillRect(0, 0, 256, 64);
+      c.fillStyle = 'rgba(205,205,200,.9)';
+      c.fillRect(0, 24, 256, 16);
+      c.strokeStyle = 'rgba(150,150,146,.95)'; c.lineWidth = 2;
+      c.setLineDash([7, 5]);
+      for (const y of [7, 57]) {
+        c.beginPath(); c.moveTo(0, y); c.lineTo(256, y); c.stroke();
+      }
+      c.setLineDash([]);
+      c.fillStyle = 'rgba(170,170,166,.8)';
+      c.fillRect(0, 0, 256, 3); c.fillRect(0, 61, 256, 3);
+    }, true);
+    D.push(webTex);
+    const web = h.mat(0xffffff, 0.92, { map: webTex, side: THREE.DoubleSide });
+    const pad = h.mat(0xf3f3f0, 0.98);
+    const buckle = (parent: THREE.Object3D, x: number, y: number, z: number, w = 0.075) => {
+      const g = new THREE.Group();
+      g.position.set(x, y, z);
+      parent.add(g);
+      h.box(g, w, 0.055, 0.016, h.chrome!, 0, 0, 0, 0.006);
+      h.box(g, w * 0.72, 0.032, 0.02, h.mat(0xb9bcbf, 0.35, { metalness: 0.8 }), 0, 0, 0);
+      h.box(g, 0.012, 0.05, 0.024, h.chrome!, 0, 0, 0);
+      return g;
+    };
+    const band = (group: THREE.Group, radius: number, height: number, zScale: number) => {
+      const b = h.add(group, new THREE.CylinderGeometry(radius, radius, height, 36, 1, true), web, 0, 0, 0);
+      b.scale.z = zScale;
+      for (const s of [-1, 1]) {
+        const rim = h.add(group, new THREE.TorusGeometry(radius, 0.007, 8, 36), pad, 0, s * height / 2, 0);
+        rim.rotation.x = Math.PI / 2;
+        rim.scale.y = zScale;
+      }
+      buckle(group, 0, 0, -radius * zScale - 0.006);
+      // Anchor webbing running back into the chair
+      for (const s of [-1, 1]) {
+        const a = h.box(group, 0.055, height * 0.8, 0.3, web, s * radius * 0.92, 0, 0.16);
+        a.rotation.y = -s * 0.18;
+      }
+      scene.add(group);
+    };
+    band(this.chestStrap, 0.205, 0.09, 0.74);
+    band(this.waistStrap, 0.196, 0.085, 0.78);
+    this.frontStrap = h.box(scene, 0.068, 0.34, 0.014, web, 0, 0.85, 0.92);
+
+    // Padded cuffs: cuff, webbing over it, buckle on top, tether down
+    // to the armrest rail. Built around the forearm axis (-Z forward).
+    const cuff = (radius: number, len: number) => {
+      const g = new THREE.Group();
+      const p = h.add(g, new THREE.CylinderGeometry(radius, radius, len, 24, 1, true), pad, 0, 0, 0);
+      p.rotation.x = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        const rim = h.add(g, new THREE.TorusGeometry(radius, 0.009, 8, 24), pad, 0, 0, s * len / 2);
+        rim.castShadow = true;
+      }
+      const w = h.add(g, new THREE.CylinderGeometry(radius + 0.007, radius + 0.007, 0.04, 24, 1, true), web, 0, 0, 0);
+      w.rotation.x = Math.PI / 2;
+      const b = buckle(g, 0, radius + 0.014, 0, 0.06);
+      b.rotation.x = Math.PI / 2;
+      h.box(g, 0.045, 0.14, 0.012, web, 0, -radius - 0.055, 0); // tether to the rail
+      scene.add(g);
+      return g;
+    };
+    this.cuffs = [cuff(0.062, 0.115), cuff(0.062, 0.115)];
+    this.forearmStraps = [cuff(0.07, 0.08), cuff(0.07, 0.08)];
+    // Shin straps, axis vertical, buckles facing the room
+    this.shinStraps = [0, 1].map(() => {
+      const g = new THREE.Group();
+      const b = h.add(g, new THREE.CylinderGeometry(0.092, 0.092, 0.075, 24, 1, true), web, 0, 0, 0);
+      b.scale.z = 0.88;
+      buckle(g, 0, 0, -0.088, 0.065);
+      h.box(g, 0.05, 0.06, 0.16, web, 0, 0, 0.12);
+      scene.add(g);
+      return g;
+    });
+  }
+
+  // ------------------------------------------------------------- goop hose
+  private buildHose(scene: THREE.Scene, h: H): void {
+    const D = this.disposables;
+    const outer = new THREE.MeshPhysicalMaterial({
+      color: 0xd6f2f2, roughness: 0.18, transparent: true, opacity: 0.14,
+      clearcoat: 1, clearcoatRoughness: 0.08, depthWrite: false,
+    });
+    const core = new THREE.MeshPhysicalMaterial({
+      color: 0x14b6c4, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25,
+      emissive: 0x08707e, emissiveIntensity: 0.7, envMapIntensity: 0.08,
+    });
+    D.push(outer, core);
+    this.hoseCore = new DynamicTube(core);
+    this.hoseOuter = new DynamicTube(outer);
+    this.hoseCore.mesh.castShadow = true;
+    this.hoseOuter.mesh.renderOrder = 4;
+    scene.add(this.hoseCore.mesh, this.hoseOuter.mesh);
+
+    // Bubbles and data flecks riding inside the goop
+    const fleckGeo = new THREE.SphereGeometry(1, 10, 8);
+    D.push(fleckGeo);
+    const fleckMats = [
+      new THREE.MeshBasicMaterial({ color: 0xd8fbff }),
+      new THREE.MeshBasicMaterial({ color: 0xffc46b }),
+      new THREE.MeshBasicMaterial({ color: 0x7df0d4 }),
+    ];
+    fleckMats.forEach((m) => D.push(m));
+    for (let i = 0; i < 30; i++) {
+      const o = new THREE.Mesh(fleckGeo, fleckMats[i % 3]);
+      o.frustumCulled = false;
+      scene.add(o);
+      this.flecks.push(o);
+    }
+
+    // Connector seated on the back of his head: padded cap, chrome
+    // locking ring, bondi housing, strain relief into the hose
+    const bondiDark = h.mat(0x0a6d84, 0.25);
+    const cap = h.add(this.connector, new THREE.CylinderGeometry(0.052, 0.058, 0.028, 24),
+      h.mat(0xf3f3f0, 0.95), 0, 0, 0.012);
+    cap.rotation.x = Math.PI / 2;
+    const housing = h.add(this.connector, new THREE.CylinderGeometry(0.047, 0.052, 0.075, 24),
+      bondiDark, 0, 0, 0.062);
+    housing.rotation.x = Math.PI / 2;
+    const ring = h.add(this.connector, new THREE.TorusGeometry(0.052, 0.009, 10, 28), h.chrome!, 0, 0, 0.038);
+    ring.castShadow = true;
+    const relief = h.add(this.connector, new THREE.CylinderGeometry(0.037, 0.046, 0.07, 20),
+      h.mat(0x2a3138, 0.55), 0, 0, 0.13);
+    relief.rotation.x = Math.PI / 2;
+    for (let i = 0; i < 4; i++) {
+      h.add(this.connector, new THREE.TorusGeometry(0.043 - i * 0.002, 0.005, 8, 20),
+        h.mat(0x2a3138, 0.55), 0, 0, 0.105 + i * 0.018);
+    }
+    const led = h.add(this.connector, new THREE.SphereGeometry(0.007, 10, 8),
+      h.mat(0x39d353, 0.4, { emissive: 0x1fae3c, emissiveIntensity: 2.4 }), 0, 0.052, 0.062);
+    led.castShadow = false;
+    scene.add(this.connector);
+
+    // The other end: a real port in the side of the one computer
+    const port = h.add(scene, new THREE.CylinderGeometry(0.055, 0.06, 0.05, 24), bondiDark, 0.245, 1.0, -0.04);
+    port.rotation.z = Math.PI / 2;
+    const portRing = h.add(scene, new THREE.TorusGeometry(0.055, 0.008, 10, 28), h.chrome!, 0.27, 1.0, -0.04);
+    portRing.rotation.y = Math.PI / 2;
+  }
+
+  // ------------------------------------------------------------ butterflies
+  private buildButterflies(scene: THREE.Scene): void {
+    const D = this.disposables;
+    // One alpha-shaped monarch wing: orange fields, black veins and
+    // borders, white spots, transparent everywhere else (alphaTest,
+    // so there is never a visible rectangle)
+    const wingTex = canvasTex(160, 256, (c) => {
+      c.clearRect(0, 0, 160, 256);
+      drawButterflyGlyph(c, 3, 128, 122);
+    });
+    D.push(wingTex);
+    const wingMat = new THREE.MeshStandardMaterial({
+      map: wingTex, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.65,
+    });
+    D.push(wingMat);
+    const wingGeo = new THREE.PlaneGeometry(0.084, 0.134);
+    wingGeo.rotateX(-Math.PI / 2);
+    wingGeo.translate(0.042, 0, 0);
+    D.push(wingGeo);
+    const bodyGeo = new THREE.CapsuleGeometry(0.0062, 0.058, 4, 10);
+    bodyGeo.rotateX(Math.PI / 2);
+    D.push(bodyGeo);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.7 });
+    D.push(bodyMat);
+
+    let seed = 1707;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const perches: [THREE.Vector3, number][] = [
+      [new THREE.Vector3(0.13, 1.325, -0.1), 0.7],    // on the computer
+      [new THREE.Vector3(-0.62, 0.795, 0.28), -0.5],  // table corner
+      [new THREE.Vector3(0.66, 0.795, 0.2), 2.4],
+      [new THREE.Vector3(-0.2, 1.155, 1.42), 3.4],    // chair back
+    ];
+    for (let i = 0; i < 28; i++) {
+      const group = new THREE.Group();
+      const wingL = new THREE.Group();
+      const wingR = new THREE.Group();
+      const mr = new THREE.Mesh(wingGeo, wingMat);
+      const ml = new THREE.Mesh(wingGeo, wingMat);
+      ml.scale.x = -1;
+      mr.castShadow = ml.castShadow = true;
+      wingR.add(mr);
+      wingL.add(ml);
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      body.castShadow = true;
+      group.add(wingL, wingR, body);
+      const perched = i >= 24;
+      // Three families of flight: around him and the cord, around the
+      // screen and table, and wide slow circuits of the white room
+      const family = i % 3;
+      const center = family === 0
+        ? new THREE.Vector3(0.15, 1.35, 0.95)
+        : family === 1
+          ? new THREE.Vector3(0, 1.25, 0.1)
+          : new THREE.Vector3(0, 1.7, 0.35);
+      const b: Butterfly = {
+        group, wingL, wingR,
+        seed: rand() * 100,
+        center,
+        radius: family === 0 ? 0.55 + rand() * 0.6 : family === 1 ? 0.7 + rand() * 0.9 : 1.9 + rand() * 1.7,
+        height: 0.22 + rand() * 0.55,
+        speed: (0.24 + rand() * 0.3) * (i % 2 ? 1 : -1),
+        phase: rand() * Math.PI * 2,
+        flapHz: 2.6 + rand() * 2.2,
+        perched,
+        perchPos: perched ? perches[i - 24][0] : new THREE.Vector3(),
+        perchYaw: perched ? perches[i - 24][1] : 0,
+      };
+      group.scale.setScalar(perched ? 1.05 : 0.82 + rand() * 0.5);
+      scene.add(group);
+      this.butterflies.push(b);
+    }
+  }
+
+  onAssetsChanged(assets: AssetStore): void {
+    this.videoMat.map = assets.videoTexture ?? this.fallbackTex;
+    this.videoMat.needsUpdate = true;
+    this.lotty.rebuildVisual(this.maxAniso);
+  }
+
+  update(song: SongState, dt: number, assets: AssetStore, cameraMode: CameraMode = 'sequence'): LensSettings {
+    const t = song.time;
+    const targetTex = assets.videoTexture ?? this.fallbackTex;
+    if (this.videoMat.map !== targetTex) {
+      this.videoMat.map = targetTex;
+      this.videoMat.needsUpdate = true;
+    }
+    const climax = song.climaxFactor;
+    const strain = climax + song.surgeFactor * 0.6;
+    const tremor = song.isSilence ? 0 : Math.sin(t * 23) * (0.25 + strain * 0.9);
+
+    // Quiet, constrained: breathing, a small tremor, eyes on the one
+    // screen, and a clean strain against the straps at 1:18. The arms
+    // and legs are posed by the rig's measured armrest/seated factors;
+    // nothing here can type, reach or float.
+    this.lotty.root.position.copy(ACTOR);
+    this.lotty.root.rotation.y = Math.PI;
+    this.lotty.setPose(
+      {
+        clipKind: 'standingIdle',
+        clipPhaseOffset: 0.001,
+        stripHorizontalRootMotion: true,
+        seatedFactor: 1,
+        armrestFactor: 1,
+        torsoLeanDeg: 3 + strain * 5 + tremor * 0.4,
+        torsoYawDeg: Math.sin(t * 0.21) * 2.5 * (1 - climax * 0.7),
+        headPitchDeg: 4 - strain * 3 + song.valleyFactor * 5 + tremor * 0.5,
+        headYawDeg: Math.sin(t * 0.27) * 5 * (1 - climax * 0.85),
+        headRollDeg: song.valleyFactor * 3.5 + tremor * 0.4,
+        eyeClosed: song.valleyFactor * 0.3 - climax * 0.25,
+        browExpr: clamp01(0.18 + strain * 0.75),
+        jawDeg: song.peakWindowFactor * 4,
+        screenReflect: clamp01(0.35 + song.intensity * 0.5),
+        breath: song.isSilence ? 0 : 0.3 + song.beatPulse * 0.25 + strain * 0.3,
+        shoulderBounce: strain * song.rawBeatPulse * 0.35,
+      },
+      song.isSilence ? 0 : dt,
+    );
+
+    this.updateBodyAttachments(song);
+    this.updateScreen(song);
+    this.updateButterflies(song);
+
+    this.hemi.intensity = 0.58 - climax * 0.08;
+    this.screenLight.intensity = 1.3 + song.intensity * 1.8 + climax * 2.2;
+
+    // ---- the robotic arm
+    const a = THREE.MathUtils.degToRad(angleTrack(t, col(1)));
+    let radius = track(t, col(2));
+    const height = track(t, col(3));
+    this._look.set(track(t, col(4)), track(t, col(5)), track(t, col(6)));
+    let mm = track(t, col(7));
+    if (cameraMode === 'one-take') {
+      // Same continuous choreography, ridden a little wider
+      radius += 0.32;
+      mm = lerp(mm, 30, 0.38);
+    }
+    this.camera.position.set(
+      Math.sin(a) * radius,
+      height,
+      0.35 + Math.cos(a) * radius,
+    );
+    this.camera.lookAt(this._look);
+    const fov = focalMmToFovDeg(mm);
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    return {
+      cameraOverride: true,
+      focusDistance: this.camera.position.distanceTo(this._look),
+      aperture: 0.06,
+      exposure: 0.89,
+    };
+  }
+
+  /**
+   * Straps and hose, solved from the measured bones after the pose.
+   * If the vsplat is not loaded the same points are estimated from the
+   * seated procedural body, so the chair never reads empty or broken.
+   */
+  private updateBodyAttachments(song: SongState): void {
+    const t = song.time;
+    const bone = (name: string, fallback: THREE.Vector3, out: THREE.Vector3) =>
+      this.lotty.getBoneWorldPosition(name, out) ?? out.copy(fallback);
+
+    const head = bone('head', this._v3.set(0, 1.16, 1.1), new THREE.Vector3());
+    const neck = bone('neck_01', this._v3.set(0, 1.08, 1.1), new THREE.Vector3());
+    const spine = bone('spine_03', this._v3.set(0, 0.94, 1.1), new THREE.Vector3());
+    const pelvis = bone('pelvis', this._v3.set(0, 0.58, 1.1), new THREE.Vector3());
+
+    // Chest and waist bands wrap the torso that is actually there
+    this.chestStrap.position.set(spine.x, lerp(spine.y, neck.y, 0.42), spine.z + 0.01);
+    this.waistStrap.position.set(pelvis.x, pelvis.y + 0.1, pelvis.z + 0.01);
+    this.frontStrap.position.set(
+      spine.x,
+      (this.chestStrap.position.y + this.waistStrap.position.y) / 2,
+      spine.z - 0.152,
+    );
+    this.frontStrap.scale.y = Math.max(
+      0.4,
+      Math.abs(this.chestStrap.position.y - this.waistStrap.position.y) / 0.34,
+    );
+
+    // Hands locked down: cuffs on the measured wrists, second straps
+    // mid-forearm, tethers dropping to the armrest rails
+    const sides = [
+      { hand: 'hand_l', elbow: 'lowerarm_l', calf: 'calf_l', x: 0.375 },
+      { hand: 'hand_r', elbow: 'lowerarm_r', calf: 'calf_r', x: -0.375 },
+    ];
+    sides.forEach((s, i) => {
+      const hand = bone(s.hand, this._v3.set(s.x, 0.76, 0.78), new THREE.Vector3());
+      const elbow = bone(s.elbow, this._v3.set(s.x, 0.78, 1.08), new THREE.Vector3());
+      const calf = bone(s.calf, this._v3.set(s.x * 0.42, 0.5, 0.7), new THREE.Vector3());
+      this.cuffs[i].position.set(hand.x, hand.y, hand.z + 0.045);
+      this.forearmStraps[i].position.lerpVectors(elbow, hand, 0.42);
+      this.forearmStraps[i].position.y += 0.004;
+      // Shin strap below the measured knee, against the leg rest
+      this.shinStraps[i].position.set(calf.x, Math.max(0.2, calf.y - 0.2), calf.z + 0.015);
+      if (i === 0) {
+        (window as unknown as { __white17?: object }).__white17 = {
+          head: head.toArray(), neck: neck.toArray(), spine: spine.toArray(),
+          pelvis: pelvis.toArray(), handL: hand.toArray(), elbowL: elbow.toArray(),
+          calfL: calf.toArray(), splat: this.lotty.isSplat,
+          thighL: this.lotty.getBoneWorldPosition('thigh_l', new THREE.Vector3())?.toArray(),
+          footL: this.lotty.getBoneWorldPosition('foot_l', new THREE.Vector3())?.toArray(),
+        };
+      } else {
+        const d = (window as unknown as { __white17?: Record<string, unknown> }).__white17;
+        if (d) { d.handR = hand.toArray(); d.elbowR = elbow.toArray(); d.calfR = calf.toArray(); }
+      }
+    });
+
+    // ---- the hose, really attached to him
+    // Nape = measured head bone, eased toward the neck, on the skull's
+    // back surface (he faces -Z, so the back of his head is +Z)
+    this._nape.lerpVectors(head, neck, 0.22);
+    this._nape.y += 0.018;
+    this._nape.z += 0.098;
+    this.connector.position.copy(this._nape);
+
+    const sway = song.isSilence ? 0 : Math.sin(t * 0.7) * 0.012 * (1 + song.climaxFactor);
+    const p = this.curvePts;
+    p[0].set(this._nape.x, this._nape.y, this._nape.z + 0.145);
+    p[1].set(this._nape.x + 0.12, this._nape.y + 0.035, this._nape.z + 0.4);
+    p[2].set(0.5, 1.1 + sway, 1.82);
+    p[3].set(0.87, 0.68 + sway * 1.6, 1.44);   // heavy sag, real weight
+    p[4].set(0.94, 0.53 + sway, 0.72);
+    p[5].set(0.68, 0.76, 0.12);
+    p[6].set(0.29, 1.0, -0.04);                // the computer's port
+
+    // Information goop, pumped from the computer into him: bulges ride
+    // the exact curve on the song's rhythm, fatter and faster at 1:18
+    const pump = t / 6.2 + 1.5 * smoothstep(71, 83, t) + 0.8 * smoothstep(190, 200, t);
+    const amp = (0.72 + song.beatPulse * 0.45 + song.climaxFactor * 0.75 + song.surgeFactor * 0.4);
+    const pulses = [0, 1, 2, 3].map((i) => 1 - ((pump + i / 4) % 1));
+    const swell = (u: number) => {
+      let s = 0;
+      for (const q of pulses) {
+        const d = (u - q) / 0.058;
+        s += Math.exp(-d * d);
+      }
+      return s * amp * smoothstep(0, 0.05, u) * smoothstep(1, 0.95, u);
+    };
+    this.hoseCore.update(this.curve, (u) => 0.0245 + swell(u) * 0.016);
+    this.hoseOuter.update(this.curve, (u) => 0.036 + swell(u) * 0.0105);
+
+    // Bubbles and flecks in the goop, between core and hose wall
+    this.flecks.forEach((f, i) => {
+      const u = 1 - ((t / 7.4 + i / 30 + 1.5 * smoothstep(71, 83, t)) % 1);
+      this.curve.getPoint(u, this._v);
+      const a = i * 2.4 + t * 0.6;
+      f.position.set(
+        this._v.x + Math.cos(a) * 0.026,
+        this._v.y + Math.sin(a) * 0.026,
+        this._v.z + Math.sin(a * 1.7) * 0.014,
+      );
+      f.scale.setScalar(0.0045 + (i % 4) * 0.0016 + song.climaxFactor * 0.002);
+    });
+  }
+
+  /** Monarch windows circulating through and over the one screen. */
+  private updateScreen(song: SongState): void {
+    const t = song.time;
+    const clock = t / 7 + 2.6 * smoothstep(71, 83, t) + 1.3 * smoothstep(190, 200, t);
+    const active = 3.2 + song.firstLiftFactor * 0.8 + song.climaxFactor * 2.7
+      + song.surgeFactor * 1.6 - song.valleyFactor * 0.7;
+    const slots: [number, number, number][] = [
+      [-0.112, 0.072, 0.138], [0.118, 0.078, 0.128], [-0.118, -0.068, 0.124],
+      [0.122, -0.062, 0.142], [-0.02, 0.092, 0.112], [-0.045, -0.092, 0.118],
+      [0.075, 0.012, 0.152], [-0.082, 0.004, 0.134],
+    ];
+    this.popups.forEach((pop, i) => {
+      if (i === 4) {
+        // The 1:18 takeover: the butterfly itself, centre screen
+        const k = clamp01(song.climaxFactor * 1.15 + song.surgeFactor * 0.55);
+        pop.mat.map = this.monarchTex[0];
+        pop.mat.opacity = k;
+        pop.mesh.visible = k > 0.02;
+        const s = lerp(0.15, 0.215, k);
+        pop.mesh.scale.set(s, s, 1);
+        pop.mesh.position.x = SCREEN_C.x + 0.02;
+        pop.mesh.position.y = SCREEN_C.y + 0.008;
+        return;
+      }
+      const local = clock + i * 0.41;
+      const step = Math.floor(local);
+      const frac = local - step;
+      const image = ((step * 3 + i * 2 + 1) % 9 + 9) % 9;
+      if (pop.mat.map !== this.monarchTex[image]) pop.mat.map = this.monarchTex[image];
+      const slot = slots[((step + i * 3) % 8 + 8) % 8];
+      const fade = smoothstep(0, 0.1, frac) * (1 - smoothstep(0.9, 1, frac));
+      pop.mat.opacity = fade * clamp01(active - i);
+      pop.mesh.visible = pop.mat.opacity > 0.02;
+      const s = slot[2] * (1 + song.climaxFactor * 0.22) * (0.92 + fade * 0.08);
+      pop.mesh.scale.set(s, s, 1);
+      pop.mesh.position.x = SCREEN_C.x + slot[0] + Math.sin(t * 0.4 + i * 2.1) * 0.004;
+      pop.mesh.position.y = SCREEN_C.y + slot[1] + Math.cos(t * 0.33 + i * 1.7) * 0.003;
+    });
+    const g = 0.94 + song.intensity * 0.1;
+    this.videoMat.color.setScalar(g);
+  }
+
+  private butterflyPos(b: Butterfly, t: number, out: THREE.Vector3): void {
+    const a = b.phase + t * b.speed;
+    const r = b.radius * (1 + Math.sin(t * 0.37 + b.seed) * 0.2);
+    out.set(
+      b.center.x + Math.sin(a) * r + Math.sin(t * 0.9 + b.seed * 3) * 0.09,
+      b.center.y + Math.sin(t * 0.53 + b.seed * 2) * b.height
+        + Math.sin(t * b.flapHz * Math.PI * 2 + b.seed) * 0.018,
+      b.center.z + Math.cos(a) * r * 0.86 + Math.cos(t * 0.77 + b.seed) * 0.09,
+    );
+  }
+
+  private updateButterflies(song: SongState): void {
+    const t = song.time;
+    // More alive at 1:18 without a step in the paths: time itself
+    // runs a little faster through the climax and the surge
+    const te = t + 3.2 * smoothstep(72, 83, t) + 1.4 * smoothstep(190, 200, t);
+    for (const b of this.butterflies) {
+      if (b.perched) {
+        b.group.position.copy(b.perchPos);
+        b.group.rotation.set(0, b.perchYaw, 0);
+        const open = 0.92 + Math.sin(t * 0.8 + b.seed) * 0.22
+          - song.climaxFactor * Math.abs(Math.sin(t * 6 + b.seed)) * 0.4;
+        b.wingR.rotation.z = open;
+        b.wingL.rotation.z = -open;
+        continue;
+      }
+      this.butterflyPos(b, te, this._v);
+      this.butterflyPos(b, te + 0.14, this._v2);
+      b.group.position.copy(this._v);
+      this._v2.sub(this._v);
+      b.group.rotation.order = 'YXZ';
+      b.group.rotation.y = Math.atan2(-this._v2.x, -this._v2.z);
+      b.group.rotation.x = THREE.MathUtils.clamp(-this._v2.y * 3.2, -0.55, 0.55);
+      b.group.rotation.z = Math.sin(te * 0.6 + b.seed) * 0.22;
+      const glide = 0.5 + 0.5 * Math.sin(te * 0.31 + b.seed * 2);
+      const flap = Math.sin(te * b.flapHz * Math.PI * 2 + b.seed)
+        * (0.3 + glide * 0.85 + song.climaxFactor * 0.25);
+      b.wingR.rotation.z = flap + 0.1;
+      b.wingL.rotation.z = -flap - 0.1;
+    }
+  }
+
+  dispose(): void {
+    this.hoseOuter.dispose();
+    this.hoseCore.dispose();
+    this.disposables.forEach((d) => d.dispose());
+    this.disposables = [];
+  }
+}

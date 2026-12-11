@@ -3,7 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
-import { ManActor } from '../engine/characterRig';
+import { ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
@@ -208,6 +208,8 @@ export class CloneRoomSimulation implements RoomSimulation {
         usePerfTier: idx >= 6,
       });
       actor.root.position.set(pt.x, 0, pt.z);
+      // Uncanny grid, but nobody squared to the exact same degree
+      actor.root.rotation.y = idleRootYawRad(300 + idx, 4);
       actor.root.visible = idx === 0;
       scene.add(actor.root);
 
@@ -258,12 +260,13 @@ export class CloneRoomSimulation implements RoomSimulation {
       const climaxZoom = song.climaxFactor * 1.58;
       const surgeZoom = song.surgeFactor * 0.48;
       const beatMicro = song.isSilence ? 0 : song.beatPulse * 0.018;
+      const cyc = Math.sin(t * ((Math.PI * 2) / 40) + 1) * 0.5 + 0.5; // robotic-crane lift cycle
       this.camera.position.set(
-        0,
-        1.56 - climaxZoom * 0.04,
-        3.45 + introPull - climaxZoom - surgeZoom - beatMicro,
+        Math.sin(t * 0.13) * 1.25 * (1 - song.climaxFactor * 0.5),
+        1.56 + cyc * 1.38 - climaxZoom * 0.04,
+        3.45 + introPull + cyc * 1.25 - climaxZoom - surgeZoom - beatMicro,
       );
-      this.camera.lookAt(0, 1.46 - climaxZoom * 0.02, -2.0);
+      this.camera.lookAt(0, 1.46 - cyc * 0.55 - climaxZoom * 0.02, -2.0 - cyc);
     }
 
     // Back-to-front fluorescent tubes dim out during the quiet valley, stay low into surge
@@ -340,6 +343,11 @@ export class CloneRoomSimulation implements RoomSimulation {
           breath: asyncBreath,
           clipKind: 'standingIdle',
           clipPhaseOffset: slot.phaseOffset,
+          // Each clone his own posture; it pulls back while the whole room
+          // does the synchronized head turn, then the people come back.
+          idleSeed: 300 + i,
+          idleAmount: 0.78 - 0.45 * clamp01(Math.abs(headYaw) / 54),
+          idleStyle: 'standing',
         },
         song.isSilence ? 0 : dt,
       );

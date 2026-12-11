@@ -2,12 +2,84 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
-import { CameraMode } from '../engine/cinematicDirector';
+import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDarkWoodPlankTextures,
 } from '../engine/proceduralTextures';
+
+
+/**
+ * 2. POSSESSED LEVITATION coverage (Lotty, Dec 10: "lets fix the framing of
+ * the possession over the bed" + "a little faster rotation on the bed scene
+ * so we can see faster what's going on").
+ *
+ * The bed/body run along Z (head -Z), so the old +Z sequence cameras shot
+ * him feet-first and foreshortened. This scene now drives its own camera
+ * (cameraOverride, same convention as scene14) from the +X side hemisphere
+ * only: angle 0 = pure side profile (full horizontal body, bed and air gap
+ * in one read), positive swings toward the feet, negative toward the head.
+ * The opening arcs 38deg -> side in 7s so the room/bed/body read is complete
+ * almost immediately, and every shot keeps rotating/tracking at that brisker
+ * pace -- but it always returns to, and lingers in, the wide/medium side
+ * silhouette. Close shots are brief head/torso details, never cropped torsos.
+ * lookY is a base height; `follow` is how much of the live lift the frame
+ * rises with, so the gap stays in frame instead of the body leaving it.
+ */
+interface LevShot {
+  t0: number; t1: number;
+  angA: number; angB: number;   // degrees off pure side (+X), + = feet side
+  radA: number; radB: number;   // metres from bed centre (0, -0.35)
+  hA: number; hB: number;       // camera height
+  mmA: number; mmB: number;
+  lookY: number; lookZ?: number; follow?: number;
+}
+const LEV_SHOTS: LevShot[] = [
+  // Fast opening reveal: foot-side three-quarter arcs to pure side in 7s
+  { t0: 0,    t1: 7,    angA: 38,  angB: 5,   radA: 3.45, radB: 3.15, hA: 1.7,  hB: 1.34, mmA: 29, mmB: 33, lookY: 0.84 },
+  { t0: 7,    t1: 16,   angA: 5,   angB: -19, radA: 3.15, radB: 2.95, hA: 1.34, hB: 1.52, mmA: 33, mmB: 35, lookY: 0.86 },
+  // Brief head/torso detail while he is still on the bed
+  { t0: 16,   t1: 26,   angA: -30, angB: -13, radA: 2.3, radB: 2.12, hA: 1.42, hB: 1.3, mmA: 39, mmB: 43, lookY: 0.82, lookZ: -0.68, follow: 0.85 },
+  { t0: 26,   t1: 38,   angA: 22,  angB: -6,  radA: 3.25, radB: 3.05, hA: 1.22, hB: 1.3,  mmA: 31, mmB: 34, lookY: 0.88, follow: 0.4 },
+  // First lift (43.6s) held in the hero side wide
+  { t0: 38,   t1: 52,   angA: -8,  angB: 15,  radA: 3.1,  radB: 2.92, hA: 1.18, hB: 1.42, mmA: 32, mmB: 35, lookY: 0.9, follow: 0.5 },
+  { t0: 52,   t1: 64,   angA: 26,  angB: -17, radA: 2.78, radB: 2.7,  hA: 1.5,  hB: 1.34, mmA: 36, mmB: 38, lookY: 0.94, follow: 0.55 },
+  { t0: 64,   t1: 72.7, angA: -17, angB: 12,  radA: 3.05, radB: 3.12, hA: 1.02, hB: 1.16, mmA: 31, mmB: 32, lookY: 0.96, follow: 0.5 },
+  // 1:18 climax: one continuous hero arc, pure side right at the peak
+  { t0: 72.7, t1: 84,   angA: 17,  angB: -15, radA: 3.32, radB: 3.14, hA: 1.24, hB: 1.54, mmA: 31, mmB: 33, lookY: 0.96, follow: 0.46 },
+  { t0: 84,   t1: 98,   angA: -32, angB: -8,  radA: 2.95, radB: 2.85, hA: 1.92, hB: 1.6,  mmA: 33, mmB: 36, lookY: 0.94, follow: 0.55 },
+  // Suspended face/torso detail, then straight back to the silhouette
+  { t0: 98,   t1: 110,  angA: -14, angB: -34, radA: 2.28, radB: 2.1,  hA: 1.56, hB: 1.48, mmA: 40, mmB: 44, lookY: 0.84, lookZ: -0.68, follow: 0.9 },
+  { t0: 110,  t1: 126,  angA: 20,  angB: -5,  radA: 3.2,  radB: 3.05, hA: 1.26, hB: 1.38, mmA: 31, mmB: 34, lookY: 0.92, follow: 0.5 },
+  { t0: 126,  t1: 140,  angA: -6,  angB: 18,  radA: 2.95, radB: 2.85, hA: 1.2,  hB: 1.44, mmA: 34, mmB: 36, lookY: 0.92, follow: 0.5 },
+  { t0: 140,  t1: 152,  angA: -32, angB: -14, radA: 2.25, radB: 2.08, hA: 1.62, hB: 1.52, mmA: 40, mmB: 44, lookY: 0.84, lookZ: -0.68, follow: 0.9 },
+  { t0: 152,  t1: 170,  angA: 16,  angB: -14, radA: 3.1,  radB: 2.95, hA: 1.3,  hB: 1.5,  mmA: 32, mmB: 35, lookY: 0.92, follow: 0.5 },
+  { t0: 170,  t1: 186,  angA: -24, angB: 10,  radA: 3.2,  radB: 3.05, hA: 1.62, hB: 1.24, mmA: 31, mmB: 33, lookY: 0.92, follow: 0.5 },
+  // Final surge back in the low hero side
+  { t0: 186,  t1: 202,  angA: 14,  angB: -13, radA: 3.12, radB: 2.95, hA: 1.16, hB: 1.46, mmA: 32, mmB: 34, lookY: 0.96, follow: 0.48 },
+  { t0: 202,  t1: 214,  angA: -20, angB: 4,   radA: 2.9,  radB: 3.0,  hA: 1.55, hB: 1.36, mmA: 35, mmB: 33, lookY: 0.9, follow: 0.5 },
+  // Settle/end: readable wide side, never a fade to black or a cropped torso
+  { t0: 214,  t1: 228,  angA: -10, angB: 9,   radA: 3.15, radB: 3.25, hA: 1.32, hB: 1.42, mmA: 32, mmB: 30, lookY: 0.86, follow: 0.4 },
+];
+// One-take: same side hemisphere, continuous -- fast opening reveal, then
+// breathing arcs that keep returning through pure side at every lift.
+const LEV_ONE_TAKE: { t: number; ang: number; rad: number; h: number; mm: number; lookY: number; follow: number }[] = [
+  { t: 0,    ang: 40,  rad: 3.5,  h: 1.72, mm: 29, lookY: 0.84, follow: 0.4 },
+  { t: 7,    ang: 4,   rad: 3.12, h: 1.32, mm: 33, lookY: 0.86, follow: 0.45 },
+  { t: 20,   ang: -24, rad: 2.7,  h: 1.5,  mm: 37, lookY: 0.88, follow: 0.5 },
+  { t: 34,   ang: 12,  rad: 3.1,  h: 1.22, mm: 32, lookY: 0.9,  follow: 0.5 },
+  { t: 47,   ang: -4,  rad: 2.95, h: 1.3,  mm: 34, lookY: 0.92, follow: 0.5 },
+  { t: 62,   ang: 22,  rad: 2.8,  h: 1.48, mm: 36, lookY: 0.94, follow: 0.55 },
+  { t: 78,   ang: 0,   rad: 3.08, h: 1.3,  mm: 33, lookY: 0.98, follow: 0.48 },
+  { t: 92,   ang: -26, rad: 2.75, h: 1.72, mm: 36, lookY: 0.94, follow: 0.55 },
+  { t: 112,  ang: 14,  rad: 3.1,  h: 1.3,  mm: 32, lookY: 0.92, follow: 0.5 },
+  { t: 140,  ang: -16, rad: 2.85, h: 1.44, mm: 35, lookY: 0.92, follow: 0.5 },
+  { t: 168,  ang: 16,  rad: 3.05, h: 1.3,  mm: 33, lookY: 0.92, follow: 0.5 },
+  { t: 195,  ang: -2,  rad: 3.0,  h: 1.28, mm: 33, lookY: 0.96, follow: 0.48 },
+  { t: 214,  ang: -18, rad: 3.0,  h: 1.48, mm: 33, lookY: 0.88, follow: 0.45 },
+  { t: 228,  ang: 8,   rad: 3.25, h: 1.42, mm: 30, lookY: 0.86, follow: 0.4 },
+];
 
 export class PossessedLevitationSimulation implements RoomSimulation {
   public readonly id = 2;
@@ -49,8 +121,8 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.currentAssets = assets;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x141821);
-    scene.fog = new THREE.FogExp2(0x141821, 0.03);
+    scene.background = new THREE.Color(0x1d232e);
+    scene.fog = new THREE.FogExp2(0x1d232e, 0.022);
 
     const woodTex = createDarkWoodPlankTextures(this.maxAniso, 4, 4);
     const shadowTex = createContactShadowTexture();
@@ -60,7 +132,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight(0xf3ece0, 1.6);
-    this.keyLight.position.set(2.2, 3.8, 3.2);
+    this.keyLight.position.set(3.4, 3.6, 0.8);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.bias = -0.0005;
@@ -72,7 +144,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     scene.add(this.moonLight);
 
     this.fillLight = new THREE.DirectionalLight(0xdce6f6, 0.85);
-    this.fillLight.position.set(0.5, 2.2, 3.6);
+    this.fillLight.position.set(3.2, 1.9, -1.4);
     scene.add(this.fillLight);
 
     this.lampLight = new THREE.PointLight(0xffdca8, 2.25, 8.5, 1.7);
@@ -139,12 +211,12 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     shadowTex: THREE.CanvasTexture,
   ): void {
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x282b32,
+      color: 0x454c5a,
       roughness: 0.86,
       metalness: 0.04,
     });
     const darkWoodMat = new THREE.MeshStandardMaterial({
-      color: 0x261d17,
+      color: 0x6b5340,
       map: woodTex.map,
       bumpMap: woodTex.bumpMap,
       bumpScale: 0.014,
@@ -152,16 +224,16 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       metalness: 0.06,
     });
     const velvetMat = new THREE.MeshStandardMaterial({
-      color: 0x14171d,
+      color: 0x2c3242,
       roughness: 0.94,
     });
     const darkSheetMat = new THREE.MeshStandardMaterial({
-      color: 0x2a2c31,
+      color: 0x434a58,
       roughness: 0.86,
       side: THREE.DoubleSide,
     });
     const pillowMat = new THREE.MeshStandardMaterial({
-      color: 0x3b3d42,
+      color: 0x6d727e,
       roughness: 0.88,
     });
     const brassMat = new THREE.MeshStandardMaterial({
@@ -204,7 +276,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
 
     // Tall recessed gothic window with moonlight panes & dark drapes behind bed left
     const paneGeo = new THREE.PlaneGeometry(1.15, 2.35);
-    const paneMat = new THREE.MeshBasicMaterial({ color: 0x263244 });
+    const paneMat = new THREE.MeshBasicMaterial({ color: 0x4d6484 });
     const pane = new THREE.Mesh(paneGeo, paneMat);
     pane.position.set(-1.75, 2.15, -2.52);
     this.fallbackRoomGroup.add(pane);
@@ -269,7 +341,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       new THREE.Vector3(0.75, 0.14, -0.25),
     ]);
     const cordGeo = new THREE.TubeGeometry(cordCurve, 16, 0.008, 6, false);
-    const cordMat = new THREE.MeshStandardMaterial({ color: 0xe6e7eb, roughness: 0.4 });
+    const cordMat = new THREE.MeshStandardMaterial({ color: 0x767c88, roughness: 0.5 });
     this.headphoneCord = new THREE.Mesh(cordGeo, cordMat);
     this.bedGroup.add(this.headphoneCord);
 
@@ -322,8 +394,8 @@ export class PossessedLevitationSimulation implements RoomSimulation {
 
     // Wooden armchair in corner
     this.chairGroup = new THREE.Group();
-    this.chairGroup.position.set(1.55, 0, -1.1);
-    this.chairGroup.rotation.y = -0.52;
+    this.chairGroup.position.set(-2.45, 0, 0.9); // background wall: never between side camera and his head
+    this.chairGroup.rotation.y = 0.65;
     const seatGeo = new THREE.BoxGeometry(0.48, 0.05, 0.48);
     const backGeo = new THREE.BoxGeometry(0.48, 0.56, 0.045);
     const chairLegGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.44, 10);
@@ -414,7 +486,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       this.scene.fog = null;
     } else {
       this.fallbackRoomGroup.visible = true;
-      this.scene.fog = new THREE.FogExp2(0x101319, 0.036);
+      this.scene.fog = new THREE.FogExp2(0x1d232e, 0.022);
     }
   }
 
@@ -456,15 +528,25 @@ export class PossessedLevitationSimulation implements RoomSimulation {
           settleMask +
         twitch * 0.04;
 
+    // Stomach-up possessed arch (Lotty, Dec 10: "hands back more stomach
+    // arch if u can without fucking it up"). Spine arch is distributed over
+    // five spine bones by the rig; ~74deg total at 1:18 was the strongest
+    // clean value in side stills -- chest/stomach highest, head thrown back,
+    // knees bent and feet trailing, no snapped spine or stretched splats.
     const archDeg = song.isSilence
       ? 0
-      : twitch * 12 +
-        preLiftCreep * 60 +
-        song.firstLiftFactor * 20 +
-        secondBuild * 28 +
-        song.climaxFactor * 44 +
-        song.valleyFactor * 18 +
-        song.surgeFactor * 30;
+      : twitch * 14 +
+        preLiftCreep * 70 +
+        song.firstLiftFactor * 30 +
+        secondBuild * 38 +
+        song.climaxFactor * 68 +
+        song.valleyFactor * 28 +
+        song.surgeFactor * 48;
+    // Hands BACK, not up: armHangFactor is abduction on the measured splat
+    // axes (positive = arms out toward a T, the old hands-up read), so it is
+    // kept small -- just enough to clear the torso -- and negative handReach
+    // pitches both arms backward/down toward the bed as he rises.
+    const handsBack = song.isSilence ? 0 : clamp01(liftHeight / 0.85);
 
     // Very slow ominous yaw + final surge head turn toward camera
     const slowFloatTurn = song.isSilence ? 0 : Math.sin(t * 0.32) * 0.14 * clamp01(liftHeight);
@@ -477,12 +559,13 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       {
         supineAmount: 0,
         spineArchDeg: archDeg,
-        kneeBendDeg: clamp01(archDeg / 60) * 42,
-        armHangFactor: clamp01(liftHeight / 1.3) * 0.85,
-        headPitchDeg: -archDeg * 0.42,
+        kneeBendDeg: clamp01(archDeg / 78) * 54,
+        armHangFactor: 0.02 + handsBack * 0.28,
+        handReach: -0.18 * handsBack, // probed-safe: stronger values hang the far arm past its shoulder range
+        headPitchDeg: -archDeg * 0.24,
         headYawDeg: finalHeadTurn,
         breath: song.isSilence ? 0 : 0.35 + song.beatPulse * 0.5,
-        brightness: 0.88 + 0.12 * (1 - song.peakWindowFactor),
+        brightness: 1, // never crush the real capture toward black at the peak
         clipKind: 'none',
       },
       song.isSilence ? 0 : dt,
@@ -496,7 +579,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
 
     // Quiet impossible detail before lift: sheet edge & headphone cord drift upward gradually
     const floatDetail = song.isSilence ? 0 : clamp01(smoothstep(6, 44, t) + liftHeight);
-    this.sheetCorner.position.y = 0.602 + floatDetail * 0.14;
+    this.sheetCorner.position.y = 0.602 + floatDetail * 0.07;
     this.sheetCorner.rotation.z = floatDetail * 0.08;
     this.headphoneCord.position.y = floatDetail * 0.22;
     this.headphoneCord.rotation.x = -floatDetail * 0.15;
@@ -513,7 +596,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.nightstandGroup.position.y = furnLift * 0.58 + shudder;
     this.nightstandGroup.rotation.z = furnLift * 0.12;
     this.chairGroup.position.y = furnLift * 0.72 + shudder;
-    this.chairGroup.rotation.set(-furnLift * 0.1, -0.52, -furnLift * 0.14);
+    this.chairGroup.rotation.set(-furnLift * 0.1, 0.65, -furnLift * 0.14);
 
     for (let i = 0; i < this.orbitProps.length; i++) {
       const op = this.orbitProps[i];
@@ -531,14 +614,14 @@ export class PossessedLevitationSimulation implements RoomSimulation {
 
     // Lamp dying at 1:18 — moonlight immediately replaces warm lamp so room & body stay readable
     const lightLevel = song.isSilence
-      ? 0.52
-      : clamp01(1 - song.firstLiftFactor * 0.45 - song.peakWindowFactor * 0.95 - song.surgeFactor * 0.5);
+      ? 0.8 // the end stays a readable room, never a fade to black
+      : clamp01(1 - song.firstLiftFactor * 0.35 - song.peakWindowFactor * 0.8 - song.surgeFactor * 0.4);
 
-    this.lampLight.intensity = 2.25 * lightLevel;
-    this.keyLight.intensity = 1.55 * (0.42 + 0.58 * lightLevel);
-    this.hemiLight.intensity = 0.78 * (0.55 + 0.45 * lightLevel);
-    this.moonLight.intensity = 1.15 + (1 - lightLevel) * 1.1;
-    this.fillLight.intensity = 0.65 + (1 - lightLevel) * 0.35;
+    this.lampLight.intensity = 3.2 * lightLevel;
+    this.keyLight.intensity = 2.3 * (0.55 + 0.45 * lightLevel);
+    this.hemiLight.intensity = 1.25 * (0.7 + 0.3 * lightLevel);
+    this.moonLight.intensity = 1.7 + (1 - lightLevel) * 1.5;
+    this.fillLight.intensity = 1.15 + (1 - lightLevel) * 0.5;
     this.lampShadeMat.emissiveIntensity = 0.85 * lightLevel;
 
     if (assets.roomSplat) {
@@ -552,32 +635,74 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       this.dustMesh.position.y = Math.sin(t * 0.5) * 0.06;
     }
 
-    // One-Take camera: if SPZ loaded, stay strictly near capture point (0, captureHeight, 0) with slow small moves
-    if (cameraMode === 'one-take') {
-      const shake = song.isSilence ? 0 : song.beatPulse * 0.014;
-      if (hasSpz) {
-        const capY = assets.status.roomCaptureHeight;
-        const swayX = Math.sin(t * 0.22) * 0.18;
-        const swayY = Math.cos(t * 0.18) * 0.08 + liftHeight * 0.08;
-        const swayZ = 0.18 - song.climaxFactor * 0.22;
-        this.camera.position.set(swayX + shake, capY + swayY, swayZ);
-        this.camera.lookAt(0, 0.82 + liftHeight * 0.45, -0.45);
-      } else {
-        const push = song.climaxFactor * 0.42 + song.surgeFactor * 0.2;
-        this.camera.position.set(
-          1.62 - push * 0.32 + shake,
-          1.55 + liftHeight * 0.26,
-          2.95 - push,
-        );
-        this.camera.lookAt(0, 0.82 + liftHeight * 0.46, -0.35);
-      }
+    const mm = this.driveCamera(t, liftHeight, cameraMode, hasSpz, assets, song);
+    const fov = focalMmToFovDeg(mm);
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
     }
 
     return {
-      focusDistance: this.camera.position.distanceTo(this.supineOuter.position),
-      aperture: 0.18,
-      exposure: 1.08 + lightLevel * 0.24,
+      cameraOverride: true,
+      focusDistance: this.camera.position.distanceTo(this._levLook),
+      aperture: 0.08,
+      exposure: 1.22 + lightLevel * 0.14,
     };
+  }
+
+  private _levLook = new THREE.Vector3(0, 0.9, -0.35);
+
+  /** Side-hemisphere coverage for both modes; returns the lens in mm. */
+  private driveCamera(
+    t: number,
+    lift: number,
+    mode: CameraMode,
+    hasSpz: boolean,
+    assets: AssetStore,
+    song: SongState,
+  ): number {
+    const lerp = THREE.MathUtils.lerp;
+    let ang: number, rad: number, h: number, mm: number, lookY: number, lookZ = -0.35, follow: number;
+    if (mode === 'one-take') {
+      let a = LEV_ONE_TAKE[0], b = LEV_ONE_TAKE[LEV_ONE_TAKE.length - 1];
+      for (let i = 0; i < LEV_ONE_TAKE.length - 1; i++)
+        if (t >= LEV_ONE_TAKE[i].t && t <= LEV_ONE_TAKE[i + 1].t) { a = LEV_ONE_TAKE[i]; b = LEV_ONE_TAKE[i + 1]; break; }
+      const u = clamp01((t - a.t) / Math.max(0.001, b.t - a.t));
+      const e = u * u * (3 - 2 * u);
+      ang = lerp(a.ang, b.ang, e); rad = lerp(a.rad, b.rad, e); h = lerp(a.h, b.h, e);
+      mm = lerp(a.mm, b.mm, e); lookY = lerp(a.lookY, b.lookY, e); follow = lerp(a.follow, b.follow, e);
+    } else {
+      const s = LEV_SHOTS.find((x) => t >= x.t0 && t < x.t1) ?? LEV_SHOTS[LEV_SHOTS.length - 1];
+      const u = clamp01((t - s.t0) / (s.t1 - s.t0));
+      const e = u * u * (3 - 2 * u);
+      ang = lerp(s.angA, s.angB, e); rad = lerp(s.radA, s.radB, e); h = lerp(s.hA, s.hB, e);
+      mm = lerp(s.mmA, s.mmB, e); lookY = s.lookY; lookZ = s.lookZ ?? -0.35; follow = s.follow ?? 0.45;
+    }
+    const a = THREE.MathUtils.degToRad(ang);
+    this.camera.position.set(Math.cos(a) * rad, h, -0.35 + Math.sin(a) * rad);
+    this._levLook.set(0, lookY + lift * follow, lookZ);
+
+    if (hasSpz) {
+      // SPZ bedroom, honest support: the splat was captured at (0, capY, 0),
+      // so the same side coverage is compressed toward that point (never
+      // more than 1.7m from it) and the lens widened to keep the whole body
+      // in frame. The old +-0.4m clamp sat inside his torso; this trades
+      // some splat solidity at the room edges for a readable levitation.
+      const cap = new THREE.Vector3(0, assets.status.roomCaptureHeight, 0);
+      const off = this.camera.position.clone().sub(cap);
+      const d = off.length();
+      if (d > 1.7) {
+        this.camera.position.copy(cap).addScaledVector(off, 1.7 / d);
+        mm = Math.max(20, mm * (1.7 / d) * 1.18);
+      }
+    }
+    if (!song.isSilence) {
+      // Quiet operator breathing, a touch of beat at the peaks
+      this.camera.position.y += Math.sin(t * 0.85) * 0.014 + song.beatPulse * song.climaxFactor * 0.012;
+      this.camera.position.x += Math.sin(t * 0.57) * 0.012;
+    }
+    this.camera.lookAt(this._levLook);
+    return mm;
   }
 
   dispose(): void {

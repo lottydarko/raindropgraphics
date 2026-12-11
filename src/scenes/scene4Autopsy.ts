@@ -3,7 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { BAR_INTERVAL, SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
-import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
+import { CENTERED_SUPINE_HALF_LEN, ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
@@ -398,7 +398,7 @@ export class AutopsySimulation implements RoomSimulation {
     watcherSpecs.forEach((ws, idx) => {
       const w = new ManActor(assets, this.maxAniso, { usePerfTier: true });
       w.root.position.set(ws.x, 0, ws.z);
-      w.root.rotation.y = ws.yaw;
+      w.root.rotation.y = ws.yaw + idleRootYawRad(400 + idx, 5);
       scene.add(w.root);
 
       const shadow = new THREE.Mesh(wShGeo, shMat);
@@ -560,6 +560,9 @@ export class AutopsySimulation implements RoomSimulation {
           breath: song.isSilence ? 0 : song.beatPulse * 0.25,
           clipKind: 'standingIdle',
           clipPhaseOffset: i * 1.1,
+          idleSeed: 400 + i,
+          idleAmount: 0.85,
+          idleStyle: 'standing',
         },
         song.isSilence ? 0 : dt,
       );
@@ -592,8 +595,9 @@ export class AutopsySimulation implements RoomSimulation {
 
     if (cameraMode === 'one-take') {
       const push = song.climaxFactor * 0.95 + song.surgeFactor * 0.35;
-      this.camera.position.set(0.35 - push * 0.25, 1.78 - push * 0.12, 3.45 - push);
-      this.camera.lookAt(-0.1, 1.15 + song.climaxFactor * 0.38, 0);
+      const cyc = Math.sin(t * ((Math.PI * 2) / 38) + 0.5) * 0.5 + 0.5; // robotic-crane lift cycle
+      this.camera.position.set(0.35 + Math.sin(t * 0.11) * 1.5 - push * 0.25, 1.72 + cyc * 1.95 - push * 0.12, 3.45 + cyc * 0.7 - push);
+      this.camera.lookAt(-0.1, 1.12 - cyc * 0.15 + song.climaxFactor * 0.38, 0);
     }
 
     return {

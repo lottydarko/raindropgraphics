@@ -3,7 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
-import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
+import { CENTERED_SUPINE_HALF_LEN, ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
@@ -350,10 +350,10 @@ export class FuneralSimulation implements RoomSimulation {
       { x: 1.52, z: -0.25, yaw: -Math.PI * 0.38 },
       { x: 1.9, z: 0.48, yaw: -Math.PI * 0.44 },
     ];
-    mournerSpecs.forEach((ms) => {
+    mournerSpecs.forEach((ms, idx) => {
       const m = new ManActor(assets, this.maxAniso, { usePerfTier: true });
       m.root.position.set(ms.x, 0, ms.z);
-      m.root.rotation.y = ms.yaw;
+      m.root.rotation.y = ms.yaw + idleRootYawRad(500 + idx, 4);
       scene.add(m.root);
       this.mourners.push(m);
 
@@ -447,6 +447,10 @@ export class FuneralSimulation implements RoomSimulation {
           breath: song.isSilence ? 0 : song.beatPulse * 0.24,
           clipKind: 'standingIdle',
           clipPhaseOffset: idx * 0.85,
+          // Still never reacting -- just six men grieving in six postures
+          idleSeed: 500 + idx,
+          idleAmount: 0.8,
+          idleStyle: 'settled',
         },
         song.isSilence ? 0 : dt,
       );
@@ -469,8 +473,9 @@ export class FuneralSimulation implements RoomSimulation {
 
     if (cameraMode === 'one-take') {
       const push = song.climaxFactor * 0.52 + song.surgeFactor * 0.22;
-      this.camera.position.set(0, 1.3 + song.climaxFactor * 0.14, 4.45 - push);
-      this.camera.lookAt(0, 1.05 + song.climaxFactor * 0.34, 0);
+      const cyc = Math.sin(t * ((Math.PI * 2) / 44) + 1.4) * 0.5 + 0.5; // robotic-crane lift cycle
+      this.camera.position.set(Math.sin(t * 0.1) * 1.5, 1.3 + cyc * 2.3 + song.climaxFactor * 0.14, 4.45 + cyc * 0.8 - push);
+      this.camera.lookAt(0, 1.05 - cyc * 0.12 + song.climaxFactor * 0.34, 0);
     }
 
     return {
