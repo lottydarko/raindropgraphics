@@ -329,6 +329,12 @@ export class RoomStage {
         aperture = Math.max(evaluated.aperture, simLens.aperture ?? 0);
         exposureBoost = (simLens.exposure ?? 1.05) * evaluated.exposureBoost;
       }
+    } else if (cameraMode === 'one-take' && !simLens.cameraOverride) {
+      this.camera.rotation.z = 0;
+      if (Math.abs(this.camera.fov - 42) > 0.01) {
+        this.camera.fov = 42;
+        this.camera.updateProjectionMatrix();
+      }
     }
 
     const globalBlur = simLens.globalBlur ?? this.activeSim.blurAmount ?? 0;

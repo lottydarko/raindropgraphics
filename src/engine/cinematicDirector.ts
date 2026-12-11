@@ -448,6 +448,23 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 52, endBar: 72, focalMm: 32, focalMmB: 64, posA: [0.2, 1.85, -2.2], posB: [-1.3, 1.45, 1.9], lookA: [0, 1.12, 1.02], lookB: [0, 1.1, 0.16], aperture: 0.06 },
     { startBar: 72, endBar: 96, focalMm: 28, focalMmB: 23, posA: [2.4, 1.7, 0.8], posB: [1.7, 3.0, 4.9], lookA: [0, 1.0, 0.55], lookB: [0, 0.98, 0.45], aperture: 0.06 },
   ],
+  // 18-21 drive their own cameras in both modes (cameraOverride); fallback mirrors only.
+  18: [
+    { startBar: 0, endBar: 32, focalMm: 26, focalMmB: 36, posA: [-2.8, 3.2, 4.6], posB: [1.5, 1.5, 2.5], lookA: [0.3, 0.92, 0], lookB: [0.5, 0.96, 0], aperture: 0.08 },
+    { startBar: 32, endBar: 96, focalMm: 28, focalMmB: 25, posA: [-2.2, 3.1, 3.9], posB: [-3.2, 2.35, 4.4], lookA: [0.2, 0.94, 0], lookB: [0, 0.92, 0], aperture: 0.08 },
+  ],
+  19: [
+    { startBar: 0, endBar: 32, focalMm: 24, focalMmB: 38, posA: [-3.2, 5.2, 7.6], posB: [1.35, 2.9, 2.1], lookA: [0, 2.9, -0.3], lookB: [-0.35, 3.1, -0.2], aperture: 0.07 },
+    { startBar: 32, endBar: 96, focalMm: 32, focalMmB: 25, posA: [1.25, 1.35, 3.05], posB: [-3.1, 3.6, 7.2], lookA: [-0.35, 1.15, 0.3], lookB: [-0.1, 2.6, -0.1], aperture: 0.07 },
+  ],
+  20: [
+    { startBar: 0, endBar: 32, focalMm: 21, focalMmB: 26, posA: [-1.06, 2.38, 1.08], posB: [1.06, 2.38, 1.08], lookA: [0, 1.35, -0.2], lookB: [0, 1.4, -0.15], aperture: 0.06 },
+    { startBar: 32, endBar: 96, focalMm: 22, focalMmB: 25, posA: [1.08, 2.42, 1.08], posB: [-0.55, 1.65, 4.35], lookA: [0, 1.35, -0.15], lookB: [0, 1.38, 0], aperture: 0.06 },
+  ],
+  21: [
+    { startBar: 0, endBar: 32, focalMm: 26, focalMmB: 34, posA: [-2.4, 2.75, 4.1], posB: [0.85, 1.72, 1.45], lookA: [0, 1.55, -0.2], lookB: [0, 1.6, -0.1], aperture: 0.07 },
+    { startBar: 32, endBar: 96, focalMm: 30, focalMmB: 26, posA: [-1.35, 2.15, 2.15], posB: [-2.2, 2.45, 4.15], lookA: [0.1, 2.25, -0.45], lookB: [0, 1.52, -0.25], aperture: 0.07 },
+  ],
 };
 
 const _pA = new THREE.Vector3();

@@ -45,6 +45,8 @@ export type IdleStyle = 'standing' | 'settled' | 'alert' | 'sleep';
 
 export interface ManPoseParams {
   spineArchDeg?: number;
+  /** 0..1 full-body opisthotonus arch (pelvis apex, spine bow, head back, trailing legs, arms swept back). */
+  opisthotonus?: number;
   torsoLeanDeg?: number;
   torsoYawDeg?: number;
   headPitchDeg?: number;
@@ -651,30 +653,31 @@ class ProceduralManRig {
     const gMode = p.gestureMode ?? 'none';
     const gPhase = p.gesturePhase ?? 0;
     const gAmp = p.gestureIntensity ?? 1;
+    const opis = clamp01Range(p.opisthotonus ?? 0);
 
     if (dt > 0) {
       this.idleClock += dt;
     }
 
     const phase = p.clipPhaseOffset ?? 0;
-    const isStanding = supine < 0.1 && gMode !== 'crawl' && gMode !== 'swim';
+    const isStanding = supine < 0.1 && opis < 0.05 && gMode !== 'crawl' && gMode !== 'swim';
     const sway = isStanding ? Math.sin((this.idleClock + phase) * 1.15) : 0;
     const shoulderRelax = isStanding ? Math.cos((this.idleClock + phase) * 0.85) * 0.014 : 0;
 
-    let bodyY = supine * 0.14;
+    let bodyY = supine * 0.14 + opis * 0.08;
     let bodyZ = 0;
-    let pelvisPitch = -supine * (Math.PI * 0.5);
-    let extraLegL = 0;
-    let extraLegR = 0;
-    let extraKneeL = 0;
-    let extraKneeR = 0;
+    let pelvisPitch = -supine * (Math.PI * 0.5) + opis * 0.24;
+    let extraLegL = opis * 0.42;
+    let extraLegR = opis * 0.42;
+    let extraKneeL = opis * 0.56;
+    let extraKneeR = opis * 0.56;
 
-    let armLX = armHang * 1.15;
-    let armLZ = -0.032 - shoulderRelax - armHang * 0.18;
-    let foreLX = -0.14 - armHang * 0.16;
-    let armRX = armHang * 1.15 - handReach * 0.78;
-    let armRZ = 0.032 + shoulderRelax + armHang * 0.18 - handReach * 0.12;
-    let foreRX = -0.14 - armHang * 0.16 - handReach * 0.65;
+    let armLX = armHang * 1.15 + opis * 0.78;
+    let armLZ = -0.032 - shoulderRelax - armHang * 0.18 - opis * 0.24;
+    let foreLX = -0.14 - armHang * 0.16 - opis * 0.12;
+    let armRX = armHang * 1.15 - handReach * 0.78 + opis * 0.78;
+    let armRZ = 0.032 + shoulderRelax + armHang * 0.18 - handReach * 0.12 + opis * 0.24;
+    let foreRX = -0.14 - armHang * 0.16 - handReach * 0.65 - opis * 0.12;
 
     if (gMode === 'point') {
       const punch = 0.5 + 0.5 * Math.sin(gPhase * 2.0);
@@ -833,7 +836,7 @@ class ProceduralManRig {
       isStanding ? sway * 0.014 : 0,
     );
 
-    const safeArch = Math.min(54, arch);
+    const safeArch = Math.min(opis > 0.01 ? 82 : 54, arch);
     const archRad = deg(safeArch);
     const leanRad = deg(torsoLean);
     this.spineLower.rotation.set(-archRad * 0.36 + leanRad * 0.45, deg(torsoYaw) * 0.35, 0);
@@ -1128,6 +1131,7 @@ function idleAllowed(p: ManPoseParams): boolean {
     (p.supineAmount ?? 0) <= 0.2 &&
     (p.handReach ?? 0) <= 0.02 &&
     (p.armHangFactor ?? 0) <= 0.02 &&
+    (p.opisthotonus ?? 0) <= 0.02 &&
     Math.abs(p.spineArchDeg ?? 0) <= 4
   );
 }
@@ -1418,6 +1422,7 @@ export class ManActor {
     }
 
     const arch = p.spineArchDeg ?? 0;
+    const opis = clamp01Range(p.opisthotonus ?? 0);
     const torsoLean = p.torsoLeanDeg ?? 0;
     const torsoYaw = p.torsoYawDeg ?? 0;
     const headPitch = p.headPitchDeg ?? 0;
@@ -1436,13 +1441,18 @@ export class ManActor {
       this.rotateBoneEuler(pose, this.boneMap.pelvis, -supine * 90, 0, 0);
     }
 
+    if (opis > 0.005 && this.boneMap.pelvis >= 0) {
+      // Tilt pelvis so stomach/pelvis forms the high apex while legs angle down toward the bed
+      this.rotateBoneEuler(pose, this.boneMap.pelvis, opis * 16, 0, 0);
+    }
+
     const netArch = arch - torsoLean;
     if (Math.abs(netArch) > 0.01 || Math.abs(torsoYaw) > 0.01) {
-      this.rotateBoneEuler(pose, this.boneMap.spine01, -netArch * 0.22, torsoYaw * 0.35, 0);
-      this.rotateBoneEuler(pose, this.boneMap.spine02, -netArch * 0.24, torsoYaw * 0.3, 0);
-      this.rotateBoneEuler(pose, this.boneMap.spine03, -netArch * 0.26, torsoYaw * 0.2, 0);
-      this.rotateBoneEuler(pose, this.boneMap.spine04, -netArch * 0.16, 0, 0);
-      this.rotateBoneEuler(pose, this.boneMap.spine05, -netArch * 0.12, 0, 0);
+      this.rotateBoneEuler(pose, this.boneMap.spine01, -netArch * 0.2, torsoYaw * 0.35, 0);
+      this.rotateBoneEuler(pose, this.boneMap.spine02, -netArch * 0.22, torsoYaw * 0.3, 0);
+      this.rotateBoneEuler(pose, this.boneMap.spine03, -netArch * 0.24, torsoYaw * 0.2, 0);
+      this.rotateBoneEuler(pose, this.boneMap.spine04, -netArch * 0.2, 0, 0);
+      this.rotateBoneEuler(pose, this.boneMap.spine05, -netArch * 0.14, 0, 0);
     }
 
     if (Math.abs(headPitch) > 0.01 || Math.abs(headYaw) > 0.01 || Math.abs(headRoll) > 0.01) {
@@ -1459,6 +1469,20 @@ export class ManActor {
       this.rotateBoneEuler(pose, this.boneMap.thighR, -kneeBend * 0.25, 0, 0);
       this.rotateBoneEuler(pose, this.boneMap.calfL, kneeBend, 0, 0);
       this.rotateBoneEuler(pose, this.boneMap.calfR, kneeBend, 0, 0);
+    }
+
+    if (opis > 0.005) {
+      // Measured vsplat leg pitch axis is local Y (+Y = forward/up, -Y = backward/down toward bed)
+      this.rotateBoneEuler(pose, this.boneMap.thighL, 0, -24 * opis, 0);
+      this.rotateBoneEuler(pose, this.boneMap.thighR, 0, -24 * opis, 0);
+      this.rotateBoneEuler(pose, this.boneMap.calfL, 0, -34 * opis, 0);
+      this.rotateBoneEuler(pose, this.boneMap.calfR, 0, -34 * opis, 0);
+
+      // Symmetrically sweep arms behind/below the arched torso toward the bed (local Y + sweeps back, X + abducts slightly)
+      this.rotateBoneEuler(pose, this.boneMap.upperArmL, 20 * opis, 40 * opis, 0);
+      this.rotateBoneEuler(pose, this.boneMap.upperArmR, 20 * opis, 40 * opis, 0);
+      this.rotateBoneEuler(pose, this.boneMap.lowerArmL, 0, 16 * opis, 0);
+      this.rotateBoneEuler(pose, this.boneMap.lowerArmR, 0, 16 * opis, 0);
     }
 
     const seated = p.seatedFactor ?? 0;

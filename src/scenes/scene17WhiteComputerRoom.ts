@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { SplatCharacter, SplatColorModifier } from '@viggle/splat-engine-three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
@@ -610,7 +611,7 @@ function monarchTexture(kind: number): THREE.CanvasTexture {
       c.font = '700 17px Courier New, monospace';
       c.fillText('SUBJECT 07', x + 162, y + 52);
       c.font = '12px Courier New, monospace';
-      c.fillText('MONARCH // WHITE ROOM', x + 162, y + 76);
+      c.fillText('MONARCH // RED ROOM', x + 162, y + 76);
       for (let i = 0; i < 6; i++) {
         c.fillStyle = i % 3 === 1 ? '#20242c' : 'rgba(60,64,74,.55)';
         c.fillRect(x + 162, y + 96 + i * 17, i % 3 === 1 ? 120 : 158 - (i % 4) * 22, 8);
@@ -759,25 +760,116 @@ interface Butterfly {
   perchYaw: number;
 }
 
+interface EnvScaledMat {
+  mat: THREE.MeshStandardMaterial;
+  baseEnv: number;
+}
+
+interface RoomFadeMat {
+  mat: THREE.MeshStandardMaterial;
+  startColor: THREE.Color;
+  endColor: THREE.Color;
+  startEmissive?: THREE.Color;
+  startEmissiveInt?: number;
+  startEnv: number;
+  endEnv: number;
+}
+
 interface H {
   add: (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => THREE.Mesh;
   box: (parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, r?: number) => THREE.Mesh;
   mat: (color: number, roughness?: number, extra?: object) => THREE.MeshStandardMaterial;
-  white?: THREE.Material; whiteGloss?: THREE.Material; whiteSoft?: THREE.Material; chrome?: THREE.Material;
+  redRoom?: THREE.Material; redGloss?: THREE.Material; redSoft?: THREE.Material;
+  bezelMat?: THREE.Material; chrome?: THREE.Material;
   contact?: (x: number, y: number, z: number, w: number, d: number, op?: number) => THREE.Mesh;
+  trackFade?: (mat: THREE.MeshStandardMaterial, endColor: number, startEnv: number, endEnv?: number, startEmissiveInt?: number) => void;
+  trackEnv?: (mat: THREE.MeshStandardMaterial, baseEnv: number) => void;
 }
 
 export class WhiteComputerRoomSimulation implements RoomSimulation {
   public readonly id = 17;
 
+  private sceneRef!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private lotty!: ManActor;
   private videoMat!: THREE.MeshBasicMaterial;
   private fallbackTex!: THREE.CanvasTexture;
+  private desktopTex!: THREE.CanvasTexture;
   private monarchTex: THREE.CanvasTexture[] = [];
   private popups: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+
   private hemi!: THREE.HemisphereLight;
-  private screenLight!: THREE.PointLight;
+  private keyLight!: THREE.DirectionalLight;
+  private fillLight!: THREE.DirectionalLight;
+  private screenSpot!: THREE.SpotLight;
+  private screenBounce!: THREE.PointLight;
+  private fogRef!: THREE.FogExp2;
+
+  private roomFadeMats: RoomFadeMat[] = [];
+  private envScaledMats: EnvScaledMat[] = [];
+  private shadowMats: { mat: THREE.MeshBasicMaterial; baseOp: number }[] = [];
+  private wingMat!: THREE.MeshPhysicalMaterial;
+  private bodyMat!: THREE.MeshStandardMaterial;
+  private hoseCoreMat!: THREE.MeshPhysicalMaterial;
+  private hoseOuterMat!: THREE.MeshPhysicalMaterial;
+  private bondiMat!: THREE.MeshPhysicalMaterial;
+
+  // Throttled live screen sampler (desktop + active Raindrops video + Monarch popups)
+  private desktopSampleCanvas!: HTMLCanvasElement;
+  private sampleCanvas!: HTMLCanvasElement;
+  private sampleCtx!: CanvasRenderingContext2D;
+  private lastSampleTime = -999;
+  private lastUpdateT = -999;
+  private targetScreenCol = new THREE.Color(0x4c88cc);
+  private targetScreenLuma = 0.45;
+  private smoothScreenCol = new THREE.Color(0x4c88cc);
+  private smoothScreenLuma = 0.45;
+
+  // Per-splat directional + distance screen reflection modifier
+  private attachedSplat: SplatCharacter | null = null;
+  private splatUniforms = {
+    uRoomAmbient: { value: new THREE.Vector3(0.42, 0.1, 0.11) },
+    uScreenColor: { value: new THREE.Vector3(0.28, 0.54, 0.88) },
+    uScreenIntensity: { value: 1.0 },
+    uScreenPos: { value: new THREE.Vector3(SCREEN_C.x, SCREEN_C.y, SCREEN_C.z + 0.01) },
+    uFacePos: { value: new THREE.Vector3(0, 1.16, 1.1) },
+    uSpinePos: { value: new THREE.Vector3(0, 0.94, 1.1) },
+    uPelvisPos: { value: new THREE.Vector3(0, 0.58, 1.1) },
+  };
+  private splatModifier: SplatColorModifier = {
+    uniforms: this.splatUniforms,
+    glsl: `
+void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splatIndex, inout vec4 color) {
+  float h = clamp((center.y - uPelvisPos.y) / max(0.08, uFacePos.y - uPelvisPos.y), 0.0, 1.0);
+  vec3 axisPos = mix(uPelvisPos, uSpinePos, smoothstep(0.0, 0.55, h));
+  axisPos = mix(axisPos, uFacePos, smoothstep(0.55, 1.0, h));
+
+  vec3 radial = vec3(center.x - axisPos.x, (center.y - axisPos.y) * 0.35, center.z - axisPos.z);
+  float rLen = length(radial);
+  vec3 outDir = rLen > 0.002 ? radial / rLen : vec3(0.0, 0.0, -1.0);
+
+  vec3 toScreen = uScreenPos - center;
+  float dist = length(toScreen);
+  vec3 dirToScreen = toScreen / max(dist, 0.001);
+
+  float screenCone = smoothstep(0.25, 0.92, dot(-dirToScreen, vec3(0.0, 0.0, 1.0)));
+  float frontFacing = smoothstep(-0.18, 0.72, dot(outDir, dirToScreen));
+  float distAtten = 1.0 / (1.0 + 0.62 * dist * dist);
+
+  float faceDist = length(center - uFacePos);
+  float faceFocus = exp(-faceDist * faceDist * 13.5);
+  float chestFocus = exp(-length(center - uSpinePos) * length(center - uSpinePos) * 4.5);
+
+  float bounceWeight = screenCone * frontFacing * distAtten * (0.38 + 1.25 * faceFocus + 0.35 * chestFocus);
+  vec3 screenLight = uScreenColor * (uScreenIntensity * bounceWeight);
+
+  vec3 totalLit = uRoomAmbient + screenLight;
+  // Preserve natural skin tones and likeness while letting strong screen highlights catch forehead, cheeks, eyes
+  color.rgb = color.rgb * totalLit + color.rgb * screenLight * (0.28 * faceFocus);
+  color.rgb = min(color.rgb, vec3(2.2));
+}`,
+  };
+
   private hoseOuter!: DynamicTube;
   private hoseCore!: DynamicTube;
   private connector = new THREE.Group();
@@ -794,41 +886,91 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
   private _v = new THREE.Vector3();
   private _v2 = new THREE.Vector3();
   private _v3 = new THREE.Vector3();
+  private _bgRed = new THREE.Color(0x160203);
+  private _bgBlack = new THREE.Color(0x000000);
   private _look = new THREE.Vector3();
   private _nape = new THREE.Vector3(0, 1.16, 1.2);
+  private _headPos = new THREE.Vector3(0, 1.16, 1.1);
+  private _neckPos = new THREE.Vector3(0, 1.08, 1.1);
+  private _spinePos = new THREE.Vector3(0, 0.94, 1.1);
+  private _pelvisPos = new THREE.Vector3(0, 0.58, 1.1);
   private curvePts = Array.from({ length: 7 }, () => new THREE.Vector3());
   private curve = new THREE.CatmullRomCurve3(this.curvePts, false, 'centripetal');
 
   init(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, assets: AssetStore): void {
+    this.sceneRef = scene;
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
-    scene.background = new THREE.Color(0xe6e6e3);
-    scene.fog = null;
+    this.roomFadeMats = [];
+    this.envScaledMats = [];
+    this.shadowMats = [];
+    this.butterflies = [];
+    this.popups = [];
+    this.flecks = [];
+    this.cuffs = [];
+    this.forearmStraps = [];
+    this.shinStraps = [];
+    this.lastSampleTime = -999;
+    this.lastUpdateT = -999;
 
-    // Clinical white light: bright and even, with just enough key for
-    // the soft shadows that keep all-white geometry readable.
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0xc9c9c4, 0.58);
+    scene.background = new THREE.Color(0x160203);
+    this.fogRef = new THREE.FogExp2(0x140203, 0.032);
+    scene.fog = this.fogRef;
+
+    // Deep crimson ambient + key/fill at start; smoothly fades to zero by 1:18 (78s)
+    // so the room becomes pitch black and the CRT screen becomes the sole light source.
+    this.hemi = new THREE.HemisphereLight(0x88151d, 0x200305, 0.56);
     scene.add(this.hemi);
-    const key = new THREE.DirectionalLight(0xffffff, 1.05);
-    key.position.set(3.2, 5.5, 2.4);
-    key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
-    key.shadow.camera.left = -4; key.shadow.camera.right = 4;
-    key.shadow.camera.top = 4; key.shadow.camera.bottom = -4;
-    key.shadow.bias = -0.0004;
-    scene.add(key);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.28);
-    fill.position.set(-3.5, 3.5, -2);
-    scene.add(fill);
-    this.screenLight = new THREE.PointLight(0x9fd4ff, 1.6, 3.2, 1.8);
-    this.screenLight.position.set(0, 1.12, 0.45);
-    scene.add(this.screenLight);
+    this.keyLight = new THREE.DirectionalLight(0xc2353d, 0.92);
+    this.keyLight.position.set(3.2, 5.5, 2.4);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.camera.left = -4; this.keyLight.shadow.camera.right = 4;
+    this.keyLight.shadow.camera.top = 4; this.keyLight.shadow.camera.bottom = -4;
+    this.keyLight.shadow.bias = -0.0004;
+    scene.add(this.keyLight);
+    this.fillLight = new THREE.DirectionalLight(0x6c0f15, 0.34);
+    this.fillLight.position.set(-3.5, 3.5, -2);
+    scene.add(this.fillLight);
+
+    // Live screen-positioned illumination aimed at the patient and swirling monarchs
+    this.screenSpot = new THREE.SpotLight(0x7fb4ff, 2.4, 4.6, 1.02, 0.82, 1.45);
+    this.screenSpot.position.set(SCREEN_C.x, SCREEN_C.y + 0.01, SCREEN_C.z + 0.03);
+    this.screenSpot.target.position.set(0, 1.12, 1.12);
+    scene.add(this.screenSpot);
+    scene.add(this.screenSpot.target);
+
+    this.screenBounce = new THREE.PointLight(0x7fb4ff, 0.9, 2.8, 1.65);
+    this.screenBounce.position.set(SCREEN_C.x, SCREEN_C.y, SCREEN_C.z + 0.08);
+    scene.add(this.screenBounce);
 
     const D = this.disposables;
     const mat = (color: number, roughness = 0.85, extra: object = {}) => {
       const m = new THREE.MeshStandardMaterial({ color, roughness, ...extra });
       D.push(m);
       return m;
+    };
+    const trackFade = (
+      m: THREE.MeshStandardMaterial,
+      endColor: number,
+      startEnv: number,
+      endEnv = 0,
+      startEmissiveInt = 0,
+    ) => {
+      m.envMapIntensity = startEnv;
+      this.roomFadeMats.push({
+        mat: m,
+        startColor: m.color.clone(),
+        endColor: new THREE.Color(endColor),
+        startEmissive: m.emissive ? m.emissive.clone() : undefined,
+        startEmissiveInt,
+        startEnv,
+        endEnv,
+      });
+    };
+    const trackEnv = (m: THREE.MeshStandardMaterial, baseEnv: number) => {
+      m.envMapIntensity = baseEnv;
+      this.envScaledMats.push({ mat: m, baseEnv });
     };
     const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material,
       x: number, y: number, z: number) => {
@@ -844,50 +986,68 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       x: number, y: number, z: number, r = 0) =>
       add(parent, r > 0 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), m, x, y, z);
 
-    const white = mat(0xe8e8e5, 0.82);
-    const whiteGloss = mat(0xf0f0ee, 0.32);
-    const whiteSoft = mat(0xdfdfdc, 0.96);
-    const chrome = mat(0xd9dbde, 0.25, { metalness: 0.85 });
+    // Dark red room surfaces & dark crimson-oxblood furniture (no white room, no gray wash)
+    const redRoom = mat(0x52090f, 0.86);
+    trackFade(redRoom, 0x0b0203, 0.14, 0.015);
+    const redGloss = mat(0x46070c, 0.34);
+    trackFade(redGloss, 0x100204, 0.18, 0.025);
+    const redSoft = mat(0x3a060a, 0.95);
+    trackFade(redSoft, 0x050102, 0.12, 0.0);
+    const bezelMat = mat(0xc4c4be, 0.38);
+    trackEnv(bezelMat, 0.18);
+    const chrome = mat(0x52565e, 0.28, { metalness: 0.85 });
+    trackEnv(chrome, 0.2);
 
-    // ---- the all-white room: seamless cylinder, cove, ceiling rings
+    // ---- the dark red room: curved walls, dark crimson tiled floor, ceiling, cove & rings
+    // Walls, floor, ceiling, and cove themselves deepen to pitch black (0x000000) by 1:18 (78s).
     const floorTex = canvasTex(512, 512, (c) => {
-      c.fillStyle = '#e4e4e1'; c.fillRect(0, 0, 512, 512);
+      c.fillStyle = '#5c0c13'; c.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 2600; i++) {
-        c.fillStyle = i % 2 ? 'rgba(210,210,206,.25)' : 'rgba(255,255,255,.5)';
+        c.fillStyle = i % 2 ? 'rgba(30,2,5,.32)' : 'rgba(130,24,32,.26)';
         c.fillRect((i * 137) % 512, (i * 251) % 512, 2, 2);
       }
-      c.strokeStyle = 'rgba(196,196,192,.8)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(28,3,6,.85)'; c.lineWidth = 2;
       c.strokeRect(1, 1, 510, 510);
       c.beginPath(); c.moveTo(256, 0); c.lineTo(256, 512); c.stroke();
       c.beginPath(); c.moveTo(0, 256); c.lineTo(512, 256); c.stroke();
     }, true);
     floorTex.repeat.set(7, 7);
     D.push(floorTex);
-    const floor = add(scene, new THREE.CircleGeometry(7.2, 64),
-      mat(0xffffff, 0.38, { map: floorTex }), 0, 0, 0.35);
+    const floorMat = mat(0xc4202a, 0.36, { map: floorTex });
+    trackFade(floorMat, 0x000000, 0.2, 0);
+    const floor = add(scene, new THREE.CircleGeometry(7.2, 64), floorMat, 0, 0, 0.35);
     floor.rotation.x = -Math.PI / 2;
     floor.castShadow = false;
 
     const wallTex = canvasTex(512, 256, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0, '#ededeb'); g.addColorStop(0.8, '#e0e0dd'); g.addColorStop(1, '#cfcfcb');
+      g.addColorStop(0, '#6a0d15'); g.addColorStop(0.76, '#48070d'); g.addColorStop(1, '#260306');
       c.fillStyle = g; c.fillRect(0, 0, 512, 256);
-      c.strokeStyle = 'rgba(198,198,194,.75)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(26,3,5,.82)'; c.lineWidth = 2;
       c.beginPath(); c.moveTo(1, 0); c.lineTo(1, 256); c.stroke();
       c.beginPath(); c.moveTo(0, 200); c.lineTo(512, 200); c.stroke();
     }, true);
     wallTex.repeat.set(14, 1);
     D.push(wallTex);
-    const wall = add(scene, new THREE.CylinderGeometry(7.2, 7.2, 5.2, 72, 1, true),
-      mat(0xffffff, 0.94, { map: wallTex, side: THREE.BackSide }), 0, 2.6, 0.35);
+    const wallMat = mat(0xc8222c, 0.92, { map: wallTex, side: THREE.BackSide });
+    trackFade(wallMat, 0x000000, 0.14, 0);
+    const wall = add(scene, new THREE.CylinderGeometry(7.2, 7.2, 5.2, 72, 1, true), wallMat, 0, 2.6, 0.35);
     wall.castShadow = false;
-    const cove = add(scene, new THREE.TorusGeometry(7.05, 0.16, 10, 72), whiteSoft, 0, 0.02, 0.35);
+
+    const coveMat = mat(0x3a0509, 0.96);
+    trackFade(coveMat, 0x000000, 0.1, 0);
+    const cove = add(scene, new THREE.TorusGeometry(7.05, 0.16, 10, 72), coveMat, 0, 0.02, 0.35);
     cove.rotation.x = Math.PI / 2;
     cove.castShadow = false;
-    const ceiling = add(scene, new THREE.CircleGeometry(7.2, 64), whiteSoft, 0, 5.2, 0.35);
+
+    const ceilingMat = mat(0x3f060a, 0.96);
+    trackFade(ceilingMat, 0x000000, 0.1, 0);
+    const ceiling = add(scene, new THREE.CircleGeometry(7.2, 64), ceilingMat, 0, 5.2, 0.35);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.castShadow = false;
-    const lampMat = mat(0xffffff, 0.4, { emissive: 0xffffff, emissiveIntensity: 1.5 });
+
+    const lampMat = mat(0x52090e, 0.45, { emissive: 0x720c14, emissiveIntensity: 0.72 });
+    trackFade(lampMat, 0x000000, 0.08, 0, 0.72);
     for (const [r, tube] of [[1.5, 0.045], [2.9, 0.035], [4.6, 0.03]] as const) {
       const ring = add(scene, new THREE.TorusGeometry(r, tube, 8, 72), lampMat, 0, 5.14, 0.35);
       ring.rotation.x = Math.PI / 2;
@@ -896,15 +1056,14 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
 
     const shadowTex = createContactShadowTexture();
     D.push(shadowTex);
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex, transparent: true, depthWrite: false, opacity: 0.62,
-    });
-    D.push(shadowMat);
     const contact = (x: number, y: number, z: number, w: number, d: number, op = 0.62) => {
       const g = new THREE.PlaneGeometry(w, d);
       D.push(g);
-      const m = op === 0.62 ? shadowMat : shadowMat.clone();
-      if (op !== 0.62) { (m as THREE.MeshBasicMaterial).opacity = op; D.push(m); }
+      const m = new THREE.MeshBasicMaterial({
+        map: shadowTex, transparent: true, depthWrite: false, opacity: op,
+      });
+      D.push(m);
+      this.shadowMats.push({ mat: m, baseOp: op });
       const o = new THREE.Mesh(g, m);
       o.rotation.x = -Math.PI / 2;
       o.position.set(x, y, z);
@@ -912,24 +1071,40 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       scene.add(o);
       return o;
     };
-    contact(0, 0.006, 0.45, 4.6, 4.2, 0.34); // the pool of shade they sit in
-    contact(0, 0.01, 0, 2.3, 1.5);
-    contact(0, 0.012, 1.12, 1.5, 1.5);
+    contact(0, 0.006, 0.45, 4.6, 4.2, 0.36);
+    contact(0, 0.01, 0, 2.3, 1.5, 0.58);
+    contact(0, 0.012, 1.12, 1.5, 1.5, 0.58);
 
-    // ---- the white table
-    box(scene, 1.78, 0.055, 0.92, whiteGloss, 0, 0.752, -0.02, 0.02);
-    box(scene, 1.66, 0.04, 0.8, white, 0, 0.705, -0.02);
+    // ---- the dark oxblood table
+    box(scene, 1.78, 0.055, 0.92, redGloss, 0, 0.752, -0.02, 0.02);
+    box(scene, 1.66, 0.04, 0.8, redRoom, 0, 0.705, -0.02);
     for (const s of [-1, 1]) {
-      box(scene, 0.055, 0.69, 0.78, white, s * 0.8, 0.345, -0.02, 0.015);
-      box(scene, 0.2, 0.03, 0.86, whiteSoft, s * 0.8, 0.015, -0.02, 0.012);
+      box(scene, 0.055, 0.69, 0.78, redRoom, s * 0.8, 0.345, -0.02, 0.015);
+      box(scene, 0.2, 0.03, 0.86, redSoft, s * 0.8, 0.015, -0.02, 0.012);
     }
-    box(scene, 1.56, 0.3, 0.035, whiteSoft, 0, 0.52, -0.42); // modesty panel
+    box(scene, 1.56, 0.3, 0.035, redSoft, 0, 0.52, -0.42);
 
-    this.buildComputer(scene, assets, { add, box, mat, white, whiteGloss, chrome, contact });
-    this.buildChair(scene, { add, box, mat, white, whiteGloss, whiteSoft, chrome });
-    this.buildStraps(scene, { add, box, mat, chrome });
-    this.buildHose(scene, { add, box, mat, chrome });
+    const h: H = {
+      add, box, mat, redRoom, redGloss, redSoft, bezelMat, chrome, contact, trackFade, trackEnv,
+    };
+    this.buildComputer(scene, assets, h);
+    this.buildChair(scene, h);
+    this.buildStraps(scene, h);
+    this.buildHose(scene, h);
     this.buildButterflies(scene);
+
+    // Prepare throttled screen-sampling buffers (desktop cached once)
+    this.desktopSampleCanvas = document.createElement('canvas');
+    this.desktopSampleCanvas.width = 32;
+    this.desktopSampleCanvas.height = 24;
+    const dCtx = this.desktopSampleCanvas.getContext('2d');
+    if (dCtx) {
+      dCtx.drawImage(this.desktopTex.image as HTMLCanvasElement, 0, 0, 32, 24);
+    }
+    this.sampleCanvas = document.createElement('canvas');
+    this.sampleCanvas.width = 32;
+    this.sampleCanvas.height = 24;
+    this.sampleCtx = this.sampleCanvas.getContext('2d', { willReadFrequently: true })!;
 
     // ---- him, sunk into the chair, facing the one screen
     this.lotty = new ManActor(assets, this.maxAniso, {
@@ -938,38 +1113,58 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     this.lotty.root.position.copy(ACTOR);
     this.lotty.root.rotation.y = Math.PI;
     scene.add(this.lotty.root);
+    this.attachSplatModifier();
 
     camera.position.set(-3.4, 2.8, 3.4);
     camera.lookAt(0, 0.95, 0.35);
+  }
+
+  private attachSplatModifier(): void {
+    const splatChar = this.lotty.root.children.find(
+      (c): c is SplatCharacter => c instanceof SplatCharacter,
+    ) ?? null;
+    if (splatChar !== this.attachedSplat) {
+      this.attachedSplat?.setColorModifier(null);
+      this.attachedSplat = splatChar;
+      if (splatChar) {
+        splatChar.setColorModifier(this.splatModifier);
+      }
+    }
   }
 
   // ------------------------------------------------------ the one computer
   private buildComputer(scene: THREE.Scene, assets: AssetStore, h: H): void {
     const D = this.disposables;
     const bondi = new THREE.MeshPhysicalMaterial({
-      color: 0x0b93b4, roughness: 0.13, transparent: true, opacity: 0.82,
-      clearcoat: 1, clearcoatRoughness: 0.12,
+      color: 0x0b93b4, roughness: 0.14, transparent: true, opacity: 0.82,
+      clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.35,
     });
+    this.bondiMat = bondi;
     D.push(bondi);
-    const dark = h.mat(0x23272c, 0.6);
-    h.contact!(0, 0.786, -0.05, 0.78, 0.66, 0.5);
+    const dark = h.mat(0x181a1e, 0.6);
+    h.trackEnv!(dark, 0.12);
+    h.contact!(0, 0.786, -0.05, 0.78, 0.66, 0.52);
 
     // Innards first, so the translucent shell has something to reveal
     const tube = h.add(scene, new THREE.CylinderGeometry(0.055, 0.165, 0.3, 24), dark, 0, 1.1, -0.1);
     tube.rotation.x = Math.PI / 2;
-    h.box(scene, 0.34, 0.15, 0.3, h.mat(0x3a4148, 0.7), 0, 0.9, -0.1, 0.02);
-    h.box(scene, 0.2, 0.05, 0.2, h.mat(0x1d5c46, 0.6), 0.02, 0.99, -0.16); // board
+    const chassis = h.mat(0x2e343a, 0.7);
+    h.trackEnv!(chassis, 0.12);
+    h.box(scene, 0.34, 0.15, 0.3, chassis, 0, 0.9, -0.1, 0.02);
+    const board = h.mat(0x164a38, 0.6);
+    h.trackEnv!(board, 0.1);
+    h.box(scene, 0.2, 0.05, 0.2, board, 0.02, 0.99, -0.16);
     // The candy shell
     const shell = h.add(scene, new THREE.SphereGeometry(1, 44, 30), bondi, 0, 1.065, -0.105);
     shell.scale.set(0.252, 0.236, 0.262);
     const foot = h.add(scene, new THREE.CylinderGeometry(0.15, 0.18, 0.035, 32), bondi, 0, 0.797, -0.06);
     foot.scale.z = 0.82;
-    // White face, recess, the one screen
-    h.box(scene, 0.478, 0.448, 0.082, h.whiteGloss!, 0, 1.065, 0.112, 0.072);
+    // Nostalgic CRT face bezel, recess, and the one screen
+    h.box(scene, 0.478, 0.448, 0.082, h.bezelMat!, 0, 1.065, 0.112, 0.072);
     h.box(scene, 0.392, 0.302, 0.028, dark, 0, SCREEN_C.y, 0.156, 0.03);
-    const desktopTex = canvasTex(640, 480, drawDesktop);
-    D.push(desktopTex);
-    const desktopMat = new THREE.MeshBasicMaterial({ map: desktopTex });
+    this.desktopTex = canvasTex(640, 480, drawDesktop);
+    D.push(this.desktopTex);
+    const desktopMat = new THREE.MeshBasicMaterial({ map: this.desktopTex });
     D.push(desktopMat);
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W, SCREEN_H), desktopMat);
     D.push(screen.geometry);
@@ -1038,9 +1233,11 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
 
     // Slot drive, speakers, power — and no logo, ever
     h.box(scene, 0.2, 0.013, 0.012, dark, 0, 0.918, 0.156, 0.006);
+    const speakerMat = h.mat(0xb0b0aa, 0.7);
+    h.trackEnv!(speakerMat, 0.14);
     for (const s of [-1, 1]) {
       const sp = h.add(scene, new THREE.CylinderGeometry(0.026, 0.026, 0.008, 20),
-        h.mat(0xd6d6d2, 0.7), s * 0.185, 0.9, 0.154);
+        speakerMat, s * 0.185, 0.9, 0.154);
       sp.rotation.x = Math.PI / 2;
     }
     const pwr = h.add(scene, new THREE.CylinderGeometry(0.013, 0.013, 0.008, 16), bondi, 0.185, 0.862, 0.152);
@@ -1049,21 +1246,21 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       h.mat(0x39d353, 0.4, { emissive: 0x1fae3c, emissiveIntensity: 2 }), -0.185, 0.862, 0.156);
     led.castShadow = false;
 
-    // White keyboard he will never touch, bondi puck mouse
+    // Classic keyboard he will never touch, bondi puck mouse
     const keysTex = canvasTex(512, 176, (c) => {
-      c.fillStyle = '#e9e9e6'; c.fillRect(0, 0, 512, 176);
+      c.fillStyle = '#cfcfc9'; c.fillRect(0, 0, 512, 176);
       for (let r2 = 0; r2 < 5; r2++) {
         for (let i = 0; i < 15; i++) {
           const w = r2 === 4 && i === 5 ? 150 : 28;
           if (r2 === 4 && i > 5 && i < 10) continue;
           const x = 12 + i * 33 + (r2 % 2) * 6, y = 10 + r2 * 33;
-          c.fillStyle = 'rgba(160,160,156,.9)';
+          c.fillStyle = 'rgba(120,120,116,.9)';
           rr(c, x, y + 3, w, 27, 5); c.fill();
           const g = c.createLinearGradient(0, y, 0, y + 27);
-          g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#dededb');
+          g.addColorStop(0, '#deded8'); g.addColorStop(1, '#bcbcb6');
           c.fillStyle = g;
           rr(c, x, y, w, 27, 5); c.fill();
-          c.fillStyle = 'rgba(90,95,105,.75)';
+          c.fillStyle = 'rgba(70,75,85,.75)';
           c.fillRect(x + 6, y + 6, 7, 2.4);
         }
       }
@@ -1073,8 +1270,9 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     kb.position.set(-0.03, 0.795, 0.315);
     kb.rotation.x = 0.055;
     scene.add(kb);
-    h.box(kb, 0.47, 0.022, 0.175, h.whiteGloss!, 0, 0, 0, 0.01);
-    const keysMat = h.mat(0xffffff, 0.55, { map: keysTex });
+    h.box(kb, 0.47, 0.022, 0.175, h.bezelMat!, 0, 0, 0, 0.01);
+    const keysMat = h.mat(0xdadcd6, 0.55, { map: keysTex });
+    h.trackEnv!(keysMat, 0.15);
     const keys = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.155), keysMat);
     D.push(keys.geometry);
     keys.rotation.x = -Math.PI / 2;
@@ -1083,8 +1281,8 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     kb.add(keys);
     const puck = h.add(scene, new THREE.SphereGeometry(1, 24, 16), bondi, 0.36, 0.8, 0.32);
     puck.scale.set(0.037, 0.02, 0.037);
-    // White cords, neatly asleep on the table
-    const cordMat = h.mat(0xededeb, 0.7);
+    const cordMat = h.mat(0x5a4a4c, 0.7);
+    h.trackEnv!(cordMat, 0.08);
     for (const pts of [
       [new THREE.Vector3(-0.03, 0.8, 0.24), new THREE.Vector3(-0.14, 0.788, 0.14),
        new THREE.Vector3(-0.05, 0.788, 0.05), new THREE.Vector3(-0.1, 0.82, -0.02)],
@@ -1101,33 +1299,30 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
 
   // ------------------------------------------------- solitary restraint chair
   private buildChair(scene: THREE.Scene, h: H): void {
-    const base = h.add(scene, new THREE.CylinderGeometry(0.36, 0.4, 0.045, 40), h.white!, 0, 0.023, 1.14);
+    const base = h.add(scene, new THREE.CylinderGeometry(0.36, 0.4, 0.045, 40), h.redRoom!, 0, 0.023, 1.14);
     base.scale.z = 1.12;
-    h.add(scene, new THREE.CylinderGeometry(0.075, 0.11, 0.34, 24), h.whiteGloss!, 0, 0.22, 1.16);
-    h.box(scene, 0.46, 0.07, 0.42, h.white!, 0, 0.425, 1.12, 0.02);
-    // Seat and back: molded, padded, all white
-    h.box(scene, 0.6, 0.12, 0.56, h.whiteSoft!, 0, 0.5, 1.1, 0.05);
-    const back = h.box(scene, 0.58, 0.62, 0.11, h.whiteSoft!, 0, 0.83, 1.42, 0.055);
+    h.add(scene, new THREE.CylinderGeometry(0.075, 0.11, 0.34, 24), h.redGloss!, 0, 0.22, 1.16);
+    h.box(scene, 0.46, 0.07, 0.42, h.redRoom!, 0, 0.425, 1.12, 0.02);
+    // Seat and back: molded, padded dark crimson
+    h.box(scene, 0.6, 0.12, 0.56, h.redSoft!, 0, 0.5, 1.1, 0.05);
+    const back = h.box(scene, 0.58, 0.62, 0.11, h.redSoft!, 0, 0.83, 1.42, 0.055);
     back.rotation.x = 0.07;
-    const backShell = h.box(scene, 0.62, 0.66, 0.045, h.whiteGloss!, 0, 0.83, 1.485, 0.05);
+    const backShell = h.box(scene, 0.62, 0.66, 0.045, h.redGloss!, 0, 0.83, 1.485, 0.05);
     backShell.rotation.x = 0.07;
     for (const s of [-1, 1]) {
-      // Armrest pads his forearms are locked to, on solid supports
-      const padM = h.box(scene, 0.17, 0.06, 0.58, h.whiteSoft!, s * 0.315, 0.885, 0.97, 0.028);
+      const padM = h.box(scene, 0.17, 0.06, 0.58, h.redSoft!, s * 0.315, 0.885, 0.97, 0.028);
       padM.rotation.x = 0.06;
-      h.box(scene, 0.05, 0.42, 0.09, h.whiteGloss!, s * 0.315, 0.66, 1.2, 0.015);
-      h.box(scene, 0.05, 0.38, 0.07, h.whiteGloss!, s * 0.315, 0.68, 0.78, 0.015);
-      // Strap anchor rails and bolts
+      h.box(scene, 0.05, 0.42, 0.09, h.redGloss!, s * 0.315, 0.66, 1.2, 0.015);
+      h.box(scene, 0.05, 0.38, 0.07, h.redGloss!, s * 0.315, 0.68, 0.78, 0.015);
       h.box(scene, 0.025, 0.025, 0.5, h.chrome!, s * 0.315, 0.835, 0.97);
       for (const z of [0.78, 0.97, 1.16]) {
         const bolt = h.add(scene, new THREE.CylinderGeometry(0.013, 0.013, 0.02, 12), h.chrome!, s * 0.405, 0.885, z);
         bolt.rotation.z = Math.PI / 2;
       }
     }
-    // Leg rest and foot plate
-    const leg = h.box(scene, 0.52, 0.5, 0.055, h.whiteSoft!, 0, 0.27, 0.8, 0.03);
+    const leg = h.box(scene, 0.52, 0.5, 0.055, h.redSoft!, 0, 0.27, 0.8, 0.03);
     leg.rotation.x = -0.06;
-    h.box(scene, 0.5, 0.03, 0.3, h.white!, 0, 0.135, 0.66, 0.012);
+    h.box(scene, 0.5, 0.03, 0.3, h.redRoom!, 0, 0.135, 0.66, 0.012);
     for (const s of [-1, 1]) {
       h.box(scene, 0.04, 0.04, 0.34, h.chrome!, s * 0.24, 0.1, 0.92);
     }
@@ -1137,27 +1332,31 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
   private buildStraps(scene: THREE.Scene, h: H): void {
     const D = this.disposables;
     const webTex = canvasTex(256, 64, (c) => {
-      c.fillStyle = '#f6f6f3'; c.fillRect(0, 0, 256, 64);
-      c.fillStyle = 'rgba(205,205,200,.9)';
+      c.fillStyle = '#330a0f'; c.fillRect(0, 0, 256, 64);
+      c.fillStyle = 'rgba(22,4,7,.92)';
       c.fillRect(0, 24, 256, 16);
-      c.strokeStyle = 'rgba(150,150,146,.95)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(110,28,34,.9)'; c.lineWidth = 2;
       c.setLineDash([7, 5]);
       for (const y of [7, 57]) {
         c.beginPath(); c.moveTo(0, y); c.lineTo(256, y); c.stroke();
       }
       c.setLineDash([]);
-      c.fillStyle = 'rgba(170,170,166,.8)';
+      c.fillStyle = 'rgba(72,14,20,.85)';
       c.fillRect(0, 0, 256, 3); c.fillRect(0, 61, 256, 3);
     }, true);
     D.push(webTex);
-    const web = h.mat(0xffffff, 0.92, { map: webTex, side: THREE.DoubleSide });
-    const pad = h.mat(0xf3f3f0, 0.98);
+    const web = h.mat(0xffffff, 0.9, { map: webTex, side: THREE.DoubleSide });
+    h.trackEnv!(web, 0.1);
+    const pad = h.mat(0x2c070b, 0.95);
+    h.trackEnv!(pad, 0.1);
+    const buckleMetal = h.mat(0x4b4e56, 0.35, { metalness: 0.82 });
+    h.trackEnv!(buckleMetal, 0.18);
     const buckle = (parent: THREE.Object3D, x: number, y: number, z: number, w = 0.075) => {
       const g = new THREE.Group();
       g.position.set(x, y, z);
       parent.add(g);
       h.box(g, w, 0.055, 0.016, h.chrome!, 0, 0, 0, 0.006);
-      h.box(g, w * 0.72, 0.032, 0.02, h.mat(0xb9bcbf, 0.35, { metalness: 0.8 }), 0, 0, 0);
+      h.box(g, w * 0.72, 0.032, 0.02, buckleMetal, 0, 0, 0);
       h.box(g, 0.012, 0.05, 0.024, h.chrome!, 0, 0, 0);
       return g;
     };
@@ -1170,7 +1369,6 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
         rim.scale.y = zScale;
       }
       buckle(group, 0, 0, -radius * zScale - 0.006);
-      // Anchor webbing running back into the chair
       for (const s of [-1, 1]) {
         const a = h.box(group, 0.055, height * 0.8, 0.3, web, s * radius * 0.92, 0, 0.16);
         a.rotation.y = -s * 0.18;
@@ -1181,8 +1379,6 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     band(this.waistStrap, 0.196, 0.085, 0.78);
     this.frontStrap = h.box(scene, 0.068, 0.34, 0.014, web, 0, 0.85, 0.92);
 
-    // Padded cuffs: cuff, webbing over it, buckle on top, tether down
-    // to the armrest rail. Built around the forearm axis (-Z forward).
     const cuff = (radius: number, len: number) => {
       const g = new THREE.Group();
       const p = h.add(g, new THREE.CylinderGeometry(radius, radius, len, 24, 1, true), pad, 0, 0, 0);
@@ -1195,13 +1391,12 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       w.rotation.x = Math.PI / 2;
       const b = buckle(g, 0, radius + 0.014, 0, 0.06);
       b.rotation.x = Math.PI / 2;
-      h.box(g, 0.045, 0.14, 0.012, web, 0, -radius - 0.055, 0); // tether to the rail
+      h.box(g, 0.045, 0.14, 0.012, web, 0, -radius - 0.055, 0);
       scene.add(g);
       return g;
     };
     this.cuffs = [cuff(0.062, 0.115), cuff(0.062, 0.115)];
     this.forearmStraps = [cuff(0.07, 0.08), cuff(0.07, 0.08)];
-    // Shin straps, axis vertical, buckles facing the room
     this.shinStraps = [0, 1].map(() => {
       const g = new THREE.Group();
       const b = h.add(g, new THREE.CylinderGeometry(0.092, 0.092, 0.075, 24, 1, true), web, 0, 0, 0);
@@ -1217,13 +1412,15 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
   private buildHose(scene: THREE.Scene, h: H): void {
     const D = this.disposables;
     const outer = new THREE.MeshPhysicalMaterial({
-      color: 0xd6f2f2, roughness: 0.18, transparent: true, opacity: 0.14,
-      clearcoat: 1, clearcoatRoughness: 0.08, depthWrite: false,
+      color: 0xd6f2f2, roughness: 0.18, transparent: true, opacity: 0.16,
+      clearcoat: 1, clearcoatRoughness: 0.08, depthWrite: false, envMapIntensity: 0.25,
     });
     const core = new THREE.MeshPhysicalMaterial({
       color: 0x14b6c4, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25,
-      emissive: 0x08707e, emissiveIntensity: 0.7, envMapIntensity: 0.08,
+      emissive: 0x075866, emissiveIntensity: 0.65, envMapIntensity: 0.08,
     });
+    this.hoseOuterMat = outer;
+    this.hoseCoreMat = core;
     D.push(outer, core);
     this.hoseCore = new DynamicTube(core);
     this.hoseOuter = new DynamicTube(outer);
@@ -1247,11 +1444,15 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       this.flecks.push(o);
     }
 
-    // Connector seated on the back of his head: padded cap, chrome
-    // locking ring, bondi housing, strain relief into the hose
     const bondiDark = h.mat(0x0a6d84, 0.25);
+    h.trackEnv!(bondiDark, 0.2);
+    const capMat = h.mat(0x280609, 0.95);
+    h.trackEnv!(capMat, 0.06);
+    const reliefMat = h.mat(0x1f242a, 0.55);
+    h.trackEnv!(reliefMat, 0.08);
+
     const cap = h.add(this.connector, new THREE.CylinderGeometry(0.052, 0.058, 0.028, 24),
-      h.mat(0xf3f3f0, 0.95), 0, 0, 0.012);
+      capMat, 0, 0, 0.012);
     cap.rotation.x = Math.PI / 2;
     const housing = h.add(this.connector, new THREE.CylinderGeometry(0.047, 0.052, 0.075, 24),
       bondiDark, 0, 0, 0.062);
@@ -1259,18 +1460,17 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     const ring = h.add(this.connector, new THREE.TorusGeometry(0.052, 0.009, 10, 28), h.chrome!, 0, 0, 0.038);
     ring.castShadow = true;
     const relief = h.add(this.connector, new THREE.CylinderGeometry(0.037, 0.046, 0.07, 20),
-      h.mat(0x2a3138, 0.55), 0, 0, 0.13);
+      reliefMat, 0, 0, 0.13);
     relief.rotation.x = Math.PI / 2;
     for (let i = 0; i < 4; i++) {
       h.add(this.connector, new THREE.TorusGeometry(0.043 - i * 0.002, 0.005, 8, 20),
-        h.mat(0x2a3138, 0.55), 0, 0, 0.105 + i * 0.018);
+        reliefMat, 0, 0, 0.105 + i * 0.018);
     }
     const led = h.add(this.connector, new THREE.SphereGeometry(0.007, 10, 8),
-      h.mat(0x39d353, 0.4, { emissive: 0x1fae3c, emissiveIntensity: 2.4 }), 0, 0.052, 0.062);
+      h.mat(0x39d353, 0.4, { emissive: 0x1fae3c, emissiveIntensity: 2.2 }), 0, 0.052, 0.062);
     led.castShadow = false;
     scene.add(this.connector);
 
-    // The other end: a real port in the side of the one computer
     const port = h.add(scene, new THREE.CylinderGeometry(0.055, 0.06, 0.05, 24), bondiDark, 0.245, 1.0, -0.04);
     port.rotation.z = Math.PI / 2;
     const portRing = h.add(scene, new THREE.TorusGeometry(0.055, 0.008, 10, 28), h.chrome!, 0.27, 1.0, -0.04);
@@ -1280,18 +1480,26 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
   // ------------------------------------------------------------ butterflies
   private buildButterflies(scene: THREE.Scene): void {
     const D = this.disposables;
-    // One alpha-shaped monarch wing: orange fields, black veins and
-    // borders, white spots, transparent everywhere else (alphaTest,
-    // so there is never a visible rectangle)
     const wingTex = canvasTex(160, 256, (c) => {
       c.clearRect(0, 0, 160, 256);
       drawButterflyGlyph(c, 3, 128, 122);
     });
     D.push(wingTex);
-    const wingMat = new THREE.MeshStandardMaterial({
-      map: wingTex, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.65,
+    // Slightly glossy, strictly non-emissive wings so they catch crisp screen glints
+    // and fall back into complete darkness away from the CRT light.
+    this.wingMat = new THREE.MeshPhysicalMaterial({
+      map: wingTex,
+      alphaTest: 0.32,
+      side: THREE.DoubleSide,
+      roughness: 0.24,
+      metalness: 0.12,
+      clearcoat: 0.58,
+      clearcoatRoughness: 0.18,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      envMapIntensity: 0.12,
     });
-    D.push(wingMat);
+    D.push(this.wingMat);
     const wingGeo = new THREE.PlaneGeometry(0.084, 0.134);
     wingGeo.rotateX(-Math.PI / 2);
     wingGeo.translate(0.042, 0, 0);
@@ -1299,8 +1507,10 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     const bodyGeo = new THREE.CapsuleGeometry(0.0062, 0.058, 4, 10);
     bodyGeo.rotateX(Math.PI / 2);
     D.push(bodyGeo);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.7 });
-    D.push(bodyMat);
+    this.bodyMat = new THREE.MeshStandardMaterial({
+      color: 0x160f0c, roughness: 0.55, envMapIntensity: 0.08,
+    });
+    D.push(this.bodyMat);
 
     let seed = 1707;
     const rand = () => {
@@ -1312,43 +1522,60 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       [new THREE.Vector3(-0.62, 0.795, 0.28), -0.5],  // table corner
       [new THREE.Vector3(0.66, 0.795, 0.2), 2.4],
       [new THREE.Vector3(-0.2, 1.155, 1.42), 3.4],    // chair back
+      [new THREE.Vector3(-0.18, 1.305, 0.04), -1.1],  // CRT crown
+      [new THREE.Vector3(0.32, 0.92, 0.74), 0.4],     // armrest tip
     ];
-    for (let i = 0; i < 28; i++) {
+    const totalCount = 76;
+    const perchedStart = totalCount - perches.length;
+    for (let i = 0; i < totalCount; i++) {
       const group = new THREE.Group();
       const wingL = new THREE.Group();
       const wingR = new THREE.Group();
-      const mr = new THREE.Mesh(wingGeo, wingMat);
-      const ml = new THREE.Mesh(wingGeo, wingMat);
+      const mr = new THREE.Mesh(wingGeo, this.wingMat);
+      const ml = new THREE.Mesh(wingGeo, this.wingMat);
       ml.scale.x = -1;
-      mr.castShadow = ml.castShadow = true;
+      const shadowHero = i < 16 || i >= perchedStart;
+      mr.castShadow = ml.castShadow = shadowHero;
       wingR.add(mr);
       wingL.add(ml);
-      const body = new THREE.Mesh(bodyGeo, bodyMat);
-      body.castShadow = true;
+      const body = new THREE.Mesh(bodyGeo, this.bodyMat);
+      body.castShadow = shadowHero;
       group.add(wingL, wingR, body);
-      const perched = i >= 24;
-      // Three families of flight: around him and the cord, around the
-      // screen and table, and wide slow circuits of the white room
-      const family = i % 3;
+      const perched = i >= perchedStart;
+      // Four organic flight families:
+      // 0: screen beam corridor (passing between CRT & patient's face)
+      // 1: tight orbit around patient, head & goop hose
+      // 2: mid circuits over table, CRT & chair
+      // 3: wide dark-room circuits emerging into light & back into shadow
+      const family = i % 4;
       const center = family === 0
-        ? new THREE.Vector3(0.15, 1.35, 0.95)
+        ? new THREE.Vector3(0, 1.15, 0.56)
         : family === 1
-          ? new THREE.Vector3(0, 1.25, 0.1)
-          : new THREE.Vector3(0, 1.7, 0.35);
+          ? new THREE.Vector3(0.12, 1.32, 1.02)
+          : family === 2
+            ? new THREE.Vector3(0, 1.32, 0.28)
+            : new THREE.Vector3(0, 1.65, 0.45);
+      const radius = family === 0
+        ? 0.22 + rand() * 0.24
+        : family === 1
+          ? 0.44 + rand() * 0.48
+          : family === 2
+            ? 0.85 + rand() * 0.85
+            : 1.7 + rand() * 1.9;
       const b: Butterfly = {
         group, wingL, wingR,
         seed: rand() * 100,
-        center,
-        radius: family === 0 ? 0.55 + rand() * 0.6 : family === 1 ? 0.7 + rand() * 0.9 : 1.9 + rand() * 1.7,
-        height: 0.22 + rand() * 0.55,
-        speed: (0.24 + rand() * 0.3) * (i % 2 ? 1 : -1),
+        center: family === 1 ? new THREE.Vector3(0.14, 1.45, 1.05) : center,
+        radius,
+        height: family === 0 ? 0.18 + rand() * 0.34 : 0.24 + rand() * 0.65,
+        speed: (0.22 + rand() * 0.34) * (i % 2 ? 1 : -1),
         phase: rand() * Math.PI * 2,
-        flapHz: 2.6 + rand() * 2.2,
+        flapHz: 2.5 + rand() * 2.5,
         perched,
-        perchPos: perched ? perches[i - 24][0] : new THREE.Vector3(),
-        perchYaw: perched ? perches[i - 24][1] : 0,
+        perchPos: perched ? perches[i - perchedStart][0] : new THREE.Vector3(),
+        perchYaw: perched ? perches[i - perchedStart][1] : 0,
       };
-      group.scale.setScalar(perched ? 1.05 : 0.82 + rand() * 0.5);
+      group.scale.setScalar(perched ? 1.05 : 0.72 + rand() * 0.62);
       scene.add(group);
       this.butterflies.push(b);
     }
@@ -1358,6 +1585,8 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     this.videoMat.map = assets.videoTexture ?? this.fallbackTex;
     this.videoMat.needsUpdate = true;
     this.lotty.rebuildVisual(this.maxAniso);
+    this.attachedSplat = null;
+    this.attachSplatModifier();
   }
 
   update(song: SongState, dt: number, assets: AssetStore, cameraMode: CameraMode = 'sequence'): LensSettings {
@@ -1367,14 +1596,47 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       this.videoMat.map = targetTex;
       this.videoMat.needsUpdate = true;
     }
+
+    // Room deepens smoothly from dark red (0s) through the rise until pitch black by 1:18 (78s)
+    const darkFactor = smoothstep(4, 78, t);
+    const roomLit = 1 - darkFactor;
+
+    if (this.sceneRef.background instanceof THREE.Color) {
+      this.sceneRef.background.copy(this._bgRed).lerp(this._bgBlack, darkFactor);
+    }
+    this.fogRef.color.copy(this._bgRed).lerp(this._bgBlack, darkFactor);
+    this.fogRef.density = lerp(0.03, 0.055, darkFactor);
+
+    this.hemi.intensity = 0.56 * roomLit;
+    this.keyLight.intensity = 0.92 * roomLit;
+    this.fillLight.intensity = 0.34 * roomLit;
+
+    for (const r of this.roomFadeMats) {
+      r.mat.color.copy(r.startColor).lerp(r.endColor, darkFactor);
+      r.mat.envMapIntensity = lerp(r.startEnv, r.endEnv, darkFactor);
+      if (r.startEmissive && r.startEmissiveInt !== undefined) {
+        r.mat.emissive.copy(r.startEmissive).lerp(this._bgBlack, darkFactor);
+        r.mat.emissiveIntensity = r.startEmissiveInt * roomLit;
+      }
+    }
+    for (const e of this.envScaledMats) {
+      e.mat.envMapIntensity = lerp(e.baseEnv, e.baseEnv * 0.14, darkFactor);
+    }
+    for (const s of this.shadowMats) {
+      s.mat.opacity = s.baseOp * roomLit;
+    }
+    this.wingMat.envMapIntensity = 0.12 * roomLit;
+    this.bodyMat.envMapIntensity = 0.08 * roomLit;
+    this.bondiMat.envMapIntensity = lerp(0.35, 0.06, darkFactor);
+    this.hoseOuterMat.envMapIntensity = lerp(0.25, 0.04, darkFactor);
+    this.hoseCoreMat.emissiveIntensity = 0.5 + song.climaxFactor * 0.35 + song.beatPulse * 0.2;
+
     const climax = song.climaxFactor;
     const strain = climax + song.surgeFactor * 0.6;
     const tremor = song.isSilence ? 0 : Math.sin(t * 23) * (0.25 + strain * 0.9);
 
     // Quiet, constrained: breathing, a small tremor, eyes on the one
-    // screen, and a clean strain against the straps at 1:18. The arms
-    // and legs are posed by the rig's measured armrest/seated factors;
-    // nothing here can type, reach or float.
+    // screen, and a clean strain against the straps at 1:18.
     this.lotty.root.position.copy(ACTOR);
     this.lotty.root.rotation.y = Math.PI;
     this.lotty.setPose(
@@ -1392,19 +1654,51 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
         eyeClosed: song.valleyFactor * 0.3 - climax * 0.25,
         browExpr: clamp01(0.18 + strain * 0.75),
         jawDeg: song.peakWindowFactor * 4,
-        screenReflect: clamp01(0.35 + song.intensity * 0.5),
         breath: song.isSilence ? 0 : 0.3 + song.beatPulse * 0.25 + strain * 0.3,
         shoulderBounce: strain * song.rawBeatPulse * 0.35,
       },
       song.isSilence ? 0 : dt,
     );
+    this.attachSplatModifier();
+    if (!this.lotty.isSplat) {
+      const procEnv = lerp(0.24, 0.0, darkFactor);
+      this.lotty.root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial) {
+          mesh.material.envMapIntensity = procEnv;
+        }
+      });
+    }
 
     this.updateBodyAttachments(song);
     this.updateScreen(song);
+    this.sampleScreenLight(song, dt, assets);
     this.updateButterflies(song);
 
-    this.hemi.intensity = 0.58 - climax * 0.08;
-    this.screenLight.intensity = 1.3 + song.intensity * 1.8 + climax * 2.2;
+    // Drive real Three.js CRT lights (hits procedural Lotty, furniture, straps, glossy butterfly wings)
+    const screenLumBoost = (0.65 + this.smoothScreenLuma * 1.45) * (1.0 + 0.55 * darkFactor);
+    const spotInt = 2.1 * screenLumBoost + climax * 1.15;
+    this.screenSpot.color.copy(this.smoothScreenCol);
+    this.screenSpot.intensity = spotInt;
+    this.screenBounce.color.copy(this.smoothScreenCol);
+    this.screenBounce.intensity = 0.82 * screenLumBoost + climax * 0.45;
+
+    // Drive per-splat directional/distance screen reflection + dark-room ambient
+    this.splatUniforms.uRoomAmbient.value.set(
+      lerp(0.5, 0.01, darkFactor),
+      lerp(0.18, 0.01, darkFactor),
+      lerp(0.19, 0.012, darkFactor),
+    );
+    this.splatUniforms.uScreenColor.value.set(
+      this.smoothScreenCol.r,
+      this.smoothScreenCol.g,
+      this.smoothScreenCol.b,
+    );
+    this.splatUniforms.uScreenIntensity.value = (1.15 + this.smoothScreenLuma * 2.15 + climax * 0.65)
+      * lerp(0.85, 1.35, darkFactor);
+    this.splatUniforms.uFacePos.value.copy(this._headPos);
+    this.splatUniforms.uSpinePos.value.copy(this._spinePos);
+    this.splatUniforms.uPelvisPos.value.copy(this._pelvisPos);
 
     // ---- the robotic arm
     const a = THREE.MathUtils.degToRad(angleTrack(t, col(1)));
@@ -1413,7 +1707,6 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     this._look.set(track(t, col(4)), track(t, col(5)), track(t, col(6)));
     let mm = track(t, col(7));
     if (cameraMode === 'one-take') {
-      // Same continuous choreography, ridden a little wider
       radius += 0.32;
       mm = lerp(mm, 30, 0.38);
     }
@@ -1432,8 +1725,97 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
       cameraOverride: true,
       focusDistance: this.camera.position.distanceTo(this._look),
       aperture: 0.06,
-      exposure: 0.89,
+      exposure: 0.98,
     };
+  }
+
+  /**
+   * Sample the actual screen composition (desktop + playing Raindrops video
+   * + visible Monarch windows) at ~12 Hz, smooth exponentially so video cuts
+   * and Monarch slides register vividly without strobing.
+   */
+  private sampleScreenLight(song: SongState, dt: number, assets: AssetStore): void {
+    const t = song.time;
+    const jumped = Math.abs(t - this.lastUpdateT) > 0.35;
+    this.lastUpdateT = t;
+
+    if (jumped || Math.abs(t - this.lastSampleTime) >= 0.08) {
+      this.lastSampleTime = t;
+      const ctx = this.sampleCtx;
+      ctx.globalAlpha = 1;
+      ctx.drawImage(this.desktopSampleCanvas, 0, 0);
+
+      const vx = (WIN[0] / 640) * 32;
+      const vy = (WIN[1] / 480) * 24;
+      const vw = (WIN[2] / 640) * 32;
+      const vh = (WIN[3] / 480) * 24;
+      const vid = assets.videoElement;
+      let drewVideo = false;
+      if (vid && vid.readyState >= 2 && vid.videoWidth > 0) {
+        try {
+          ctx.drawImage(vid, vx, vy, vw, vh);
+          drewVideo = true;
+        } catch {
+          drewVideo = false;
+        }
+      }
+      if (!drewVideo && this.fallbackTex?.image) {
+        ctx.drawImage(this.fallbackTex.image as CanvasImageSource, vx, vy, vw, vh);
+      }
+
+      for (const pop of this.popups) {
+        if (!pop.mesh.visible || pop.mat.opacity <= 0.02) continue;
+        const img = (pop.mat.map as THREE.CanvasTexture | null)?.image as CanvasImageSource | undefined;
+        if (!img) continue;
+        const pw = (pop.mesh.scale.x / SCREEN_W) * 32;
+        const ph = ((pop.mesh.scale.y * 0.75) / SCREEN_H) * 24;
+        const cx = ((pop.mesh.position.x - SCREEN_C.x) / SCREEN_W + 0.5) * 32;
+        const cy = (0.5 - (pop.mesh.position.y - SCREEN_C.y) / SCREEN_H) * 24;
+        ctx.globalAlpha = pop.mat.opacity;
+        ctx.drawImage(img, cx - pw * 0.5, cy - ph * 0.5, pw, ph);
+      }
+      ctx.globalAlpha = 1;
+
+      const data = ctx.getImageData(0, 0, 32, 24).data;
+      let rSum = 0;
+      let gSum = 0;
+      let bSum = 0;
+      let wSum = 0;
+      for (let y = 0; y < 24; y++) {
+        const wy = 1 - Math.abs((y + 0.5) / 24 - 0.5) * 0.7;
+        for (let x = 0; x < 32; x++) {
+          const wx = 1 - Math.abs((x + 0.5) / 32 - 0.5) * 0.7;
+          const w = wx * wy;
+          const idx = (y * 32 + x) * 4;
+          rSum += data[idx] * w;
+          gSum += data[idx + 1] * w;
+          bSum += data[idx + 2] * w;
+          wSum += w;
+        }
+      }
+      const inv = 1 / (wSum * 255);
+      let r = rSum * inv;
+      let g = gSum * inv;
+      let b = bSum * inv;
+      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      // Modest chromatic contrast boost around luma so color cuts read cleanly
+      r = clamp01(luma + (r - luma) * 1.32);
+      g = clamp01(luma + (g - luma) * 1.32);
+      b = clamp01(luma + (b - luma) * 1.32);
+      this.targetScreenLuma = clamp01(luma);
+      // Normalize hue vector so color & luminance scale cleanly without muddying skin
+      const peak = Math.max(0.08, Math.max(r, g, b));
+      this.targetScreenCol.setRGB(
+        THREE.MathUtils.lerp(r / peak, r, 0.35),
+        THREE.MathUtils.lerp(g / peak, g, 0.35),
+        THREE.MathUtils.lerp(b / peak, b, 0.35),
+        THREE.SRGBColorSpace,
+      );
+    }
+
+    const alpha = jumped || dt <= 0 ? 1 : 1 - Math.exp(-9.5 * dt);
+    this.smoothScreenCol.lerp(this.targetScreenCol, alpha);
+    this.smoothScreenLuma = lerp(this.smoothScreenLuma, this.targetScreenLuma, alpha);
   }
 
   /**
@@ -1446,10 +1828,10 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
     const bone = (name: string, fallback: THREE.Vector3, out: THREE.Vector3) =>
       this.lotty.getBoneWorldPosition(name, out) ?? out.copy(fallback);
 
-    const head = bone('head', this._v3.set(0, 1.16, 1.1), new THREE.Vector3());
-    const neck = bone('neck_01', this._v3.set(0, 1.08, 1.1), new THREE.Vector3());
-    const spine = bone('spine_03', this._v3.set(0, 0.94, 1.1), new THREE.Vector3());
-    const pelvis = bone('pelvis', this._v3.set(0, 0.58, 1.1), new THREE.Vector3());
+    const head = bone('head', this._v3.set(0, 1.16, 1.1), this._headPos);
+    const neck = bone('neck_01', this._v3.set(0, 1.08, 1.1), this._neckPos);
+    const spine = bone('spine_03', this._v3.set(0, 0.94, 1.1), this._spinePos);
+    const pelvis = bone('pelvis', this._v3.set(0, 0.58, 1.1), this._pelvisPos);
 
     // Chest and waist bands wrap the torso that is actually there
     this.chestStrap.position.set(spine.x, lerp(spine.y, neck.y, 0.42), spine.z + 0.01);
@@ -1626,6 +2008,8 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
   }
 
   dispose(): void {
+    this.attachedSplat?.setColorModifier(null);
+    this.attachedSplat = null;
     this.hoseOuter.dispose();
     this.hoseCore.dispose();
     this.disposables.forEach((d) => d.dispose());

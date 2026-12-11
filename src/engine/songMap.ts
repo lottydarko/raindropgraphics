@@ -20,7 +20,28 @@ export const SURGE_END = 198.788;
 
 export const OUTRO_START = 203.636;
 
-export type SceneId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17;
+export type SceneId =
+  | 1
+  | 2
+  | 3
+  | 4
+  | 5
+  | 6
+  | 7
+  | 8
+  | 9
+  | 10
+  | 11
+  | 12
+  | 13
+  | 14
+  | 15
+  | 16
+  | 17
+  | 18
+  | 19
+  | 20
+  | 21;
 
 export interface SceneMeta {
   id: SceneId;
@@ -45,6 +66,10 @@ export const SCENES: SceneMeta[] = [
   { id: 15, title: 'Speaker Room' },
   { id: 16, title: 'The Door' },
   { id: 17, title: 'White Computer Room' },
+  { id: 18, title: 'Conveyor Belt' },
+  { id: 19, title: 'Vending Machine' },
+  { id: 20, title: 'Elevator' },
+  { id: 21, title: 'Dollhouse' },
 ];
 
 export const PROOF_TIMESTAMPS = [

@@ -44,6 +44,10 @@ import { PhoneSimulation } from './scenes/scene14Phone';
 import { SpeakerRoomSimulation } from './scenes/scene15SpeakerRoom';
 import { DoorSimulation } from './scenes/scene16Door';
 import { WhiteComputerRoomSimulation } from './scenes/scene17WhiteComputerRoom';
+import { ConveyorBeltSimulation } from './scenes/scene18ConveyorBelt';
+import { VendingMachineSimulation } from './scenes/scene19VendingMachine';
+import { ElevatorSimulation } from './scenes/scene20Elevator';
+import { DollhouseSimulation } from './scenes/scene21Dollhouse';
 
 function createSimulation(id: SceneId): RoomSimulation {
   switch (id) {
@@ -81,6 +85,14 @@ function createSimulation(id: SceneId): RoomSimulation {
       return new DoorSimulation();
     case 17:
       return new WhiteComputerRoomSimulation();
+    case 18:
+      return new ConveyorBeltSimulation();
+    case 19:
+      return new VendingMachineSimulation();
+    case 20:
+      return new ElevatorSimulation();
+    case 21:
+      return new DollhouseSimulation();
     default:
       return new EyeRoomSimulation();
   }
@@ -312,9 +324,9 @@ export default function App() {
       } else if (e.key === '0') {
         setSceneId(10);
       } else if (e.key === '[') {
-        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 17));
+        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 21));
       } else if (e.key === ']') {
-        setSceneId((s) => (s < 17 ? ((s + 1) as SceneId) : 1));
+        setSceneId((s) => (s < 21 ? ((s + 1) as SceneId) : 1));
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();

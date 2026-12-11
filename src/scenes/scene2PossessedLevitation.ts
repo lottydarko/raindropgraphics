@@ -36,49 +36,49 @@ interface LevShot {
   lookY: number; lookZ?: number; follow?: number;
 }
 const LEV_SHOTS: LevShot[] = [
-  // Fast opening reveal: foot-side three-quarter arcs to pure side in 7s
-  { t0: 0,    t1: 7,    angA: 38,  angB: 5,   radA: 3.45, radB: 3.15, hA: 1.7,  hB: 1.34, mmA: 29, mmB: 33, lookY: 0.84 },
-  { t0: 7,    t1: 16,   angA: 5,   angB: -19, radA: 3.15, radB: 2.95, hA: 1.34, hB: 1.52, mmA: 33, mmB: 35, lookY: 0.86 },
-  // Brief head/torso detail while he is still on the bed
-  { t0: 16,   t1: 26,   angA: -30, angB: -13, radA: 2.3, radB: 2.12, hA: 1.42, hB: 1.3, mmA: 39, mmB: 43, lookY: 0.82, lookZ: -0.68, follow: 0.85 },
-  { t0: 26,   t1: 38,   angA: 22,  angB: -6,  radA: 3.25, radB: 3.05, hA: 1.22, hB: 1.3,  mmA: 31, mmB: 34, lookY: 0.88, follow: 0.4 },
-  // First lift (43.6s) held in the hero side wide
-  { t0: 38,   t1: 52,   angA: -8,  angB: 15,  radA: 3.1,  radB: 2.92, hA: 1.18, hB: 1.42, mmA: 32, mmB: 35, lookY: 0.9, follow: 0.5 },
-  { t0: 52,   t1: 64,   angA: 26,  angB: -17, radA: 2.78, radB: 2.7,  hA: 1.5,  hB: 1.34, mmA: 36, mmB: 38, lookY: 0.94, follow: 0.55 },
-  { t0: 64,   t1: 72.7, angA: -17, angB: 12,  radA: 3.05, radB: 3.12, hA: 1.02, hB: 1.16, mmA: 31, mmB: 32, lookY: 0.96, follow: 0.5 },
-  // 1:18 climax: one continuous hero arc, pure side right at the peak
-  { t0: 72.7, t1: 84,   angA: 17,  angB: -15, radA: 3.32, radB: 3.14, hA: 1.24, hB: 1.54, mmA: 31, mmB: 33, lookY: 0.96, follow: 0.46 },
-  { t0: 84,   t1: 98,   angA: -32, angB: -8,  radA: 2.95, radB: 2.85, hA: 1.92, hB: 1.6,  mmA: 33, mmB: 36, lookY: 0.94, follow: 0.55 },
-  // Suspended face/torso detail, then straight back to the silhouette
-  { t0: 98,   t1: 110,  angA: -14, angB: -34, radA: 2.28, radB: 2.1,  hA: 1.56, hB: 1.48, mmA: 40, mmB: 44, lookY: 0.84, lookZ: -0.68, follow: 0.9 },
-  { t0: 110,  t1: 126,  angA: 20,  angB: -5,  radA: 3.2,  radB: 3.05, hA: 1.26, hB: 1.38, mmA: 31, mmB: 34, lookY: 0.92, follow: 0.5 },
-  { t0: 126,  t1: 140,  angA: -6,  angB: 18,  radA: 2.95, radB: 2.85, hA: 1.2,  hB: 1.44, mmA: 34, mmB: 36, lookY: 0.92, follow: 0.5 },
-  { t0: 140,  t1: 152,  angA: -32, angB: -14, radA: 2.25, radB: 2.08, hA: 1.62, hB: 1.52, mmA: 40, mmB: 44, lookY: 0.84, lookZ: -0.68, follow: 0.9 },
-  { t0: 152,  t1: 170,  angA: 16,  angB: -14, radA: 3.1,  radB: 2.95, hA: 1.3,  hB: 1.5,  mmA: 32, mmB: 35, lookY: 0.92, follow: 0.5 },
-  { t0: 170,  t1: 186,  angA: -24, angB: 10,  radA: 3.2,  radB: 3.05, hA: 1.62, hB: 1.24, mmA: 31, mmB: 33, lookY: 0.92, follow: 0.5 },
+  // Fast opening reveal: foot-side three-quarter arcs to pure side in 6.5s
+  { t0: 0,    t1: 6.5,  angA: 36,  angB: 4,   radA: 3.55, radB: 3.25, hA: 1.65, hB: 1.32, mmA: 26, mmB: 29, lookY: 0.84 },
+  { t0: 6.5,  t1: 16,   angA: 4,   angB: -18, radA: 3.25, radB: 3.05, hA: 1.32, hB: 1.48, mmA: 29, mmB: 31, lookY: 0.86 },
+  // Medium-wide arch-forming pass keeping full body & bed readable
+  { t0: 16,   t1: 26,   angA: -26, angB: -8,  radA: 2.85, radB: 2.75, hA: 1.36, hB: 1.24, mmA: 29, mmB: 32, lookY: 0.86, follow: 0.55 },
+  { t0: 26,   t1: 38,   angA: 22,  angB: -6,  radA: 3.35, radB: 3.15, hA: 1.2,  hB: 1.28, mmA: 28, mmB: 30, lookY: 0.88, follow: 0.45 },
+  // First lift (43.6s): full silhouette showing arch and bed air gap
+  { t0: 38,   t1: 52,   angA: -6,  angB: 16,  radA: 3.2,  radB: 3.05, hA: 1.15, hB: 1.38, mmA: 28, mmB: 30, lookY: 0.88, follow: 0.48 },
+  { t0: 52,   t1: 64,   angA: 24,  angB: -16, radA: 2.95, radB: 2.9,  hA: 1.45, hB: 1.28, mmA: 29, mmB: 31, lookY: 0.92, follow: 0.5 },
+  { t0: 64,   t1: 72.7, angA: -16, angB: 10,  radA: 3.18, radB: 3.25, hA: 1.04, hB: 1.18, mmA: 28, mmB: 28, lookY: 0.94, follow: 0.48 },
+  // 1:18 climax: pure side-profile silhouette at peak opisthotonus arch & highest gap
+  { t0: 72.7, t1: 84,   angA: 14,  angB: -12, radA: 3.45, radB: 3.3,  hA: 1.22, hB: 1.5,  mmA: 27, mmB: 28, lookY: 0.95, follow: 0.45 },
+  { t0: 84,   t1: 98,   angA: -28, angB: -6,  radA: 3.1,  radB: 3.0,  hA: 1.82, hB: 1.52, mmA: 28, mmB: 31, lookY: 0.92, follow: 0.5 },
+  // Suspended full-body three-quarter arc, never cropped
+  { t0: 98,   t1: 110,  angA: -12, angB: -28, radA: 2.85, radB: 2.75, hA: 1.46, hB: 1.38, mmA: 29, mmB: 31, lookY: 0.88, follow: 0.52 },
+  { t0: 110,  t1: 126,  angA: 18,  angB: -4,  radA: 3.3,  radB: 3.15, hA: 1.24, hB: 1.35, mmA: 28, mmB: 30, lookY: 0.9,  follow: 0.48 },
+  { t0: 126,  t1: 140,  angA: -6,  angB: 18,  radA: 3.05, radB: 2.95, hA: 1.2,  hB: 1.4,  mmA: 29, mmB: 31, lookY: 0.9,  follow: 0.48 },
+  { t0: 140,  t1: 152,  angA: -26, angB: -10, radA: 2.8,  radB: 2.72, hA: 1.5,  hB: 1.4,  mmA: 29, mmB: 31, lookY: 0.88, follow: 0.52 },
+  { t0: 152,  t1: 170,  angA: 16,  angB: -14, radA: 3.2,  radB: 3.05, hA: 1.28, hB: 1.46, mmA: 28, mmB: 30, lookY: 0.9,  follow: 0.48 },
+  { t0: 170,  t1: 186,  angA: -22, angB: 10,  radA: 3.28, radB: 3.15, hA: 1.55, hB: 1.24, mmA: 28, mmB: 29, lookY: 0.9,  follow: 0.48 },
   // Final surge back in the low hero side
-  { t0: 186,  t1: 202,  angA: 14,  angB: -13, radA: 3.12, radB: 2.95, hA: 1.16, hB: 1.46, mmA: 32, mmB: 34, lookY: 0.96, follow: 0.48 },
-  { t0: 202,  t1: 214,  angA: -20, angB: 4,   radA: 2.9,  radB: 3.0,  hA: 1.55, hB: 1.36, mmA: 35, mmB: 33, lookY: 0.9, follow: 0.5 },
-  // Settle/end: readable wide side, never a fade to black or a cropped torso
-  { t0: 214,  t1: 228,  angA: -10, angB: 9,   radA: 3.15, radB: 3.25, hA: 1.32, hB: 1.42, mmA: 32, mmB: 30, lookY: 0.86, follow: 0.4 },
+  { t0: 186,  t1: 202,  angA: 14,  angB: -12, radA: 3.25, radB: 3.1,  hA: 1.16, hB: 1.44, mmA: 28, mmB: 29, lookY: 0.94, follow: 0.46 },
+  { t0: 202,  t1: 214,  angA: -18, angB: 4,   radA: 3.05, radB: 3.15, hA: 1.5,  hB: 1.34, mmA: 29, mmB: 29, lookY: 0.88, follow: 0.46 },
+  // Settle/end: readable wide side, head-to-feet and bed clearly lit
+  { t0: 214,  t1: 228,  angA: -10, angB: 8,   radA: 3.25, radB: 3.35, hA: 1.32, hB: 1.4,  mmA: 28, mmB: 27, lookY: 0.84, follow: 0.4 },
 ];
 // One-take: same side hemisphere, continuous -- fast opening reveal, then
 // breathing arcs that keep returning through pure side at every lift.
 const LEV_ONE_TAKE: { t: number; ang: number; rad: number; h: number; mm: number; lookY: number; follow: number }[] = [
-  { t: 0,    ang: 40,  rad: 3.5,  h: 1.72, mm: 29, lookY: 0.84, follow: 0.4 },
-  { t: 7,    ang: 4,   rad: 3.12, h: 1.32, mm: 33, lookY: 0.86, follow: 0.45 },
-  { t: 20,   ang: -24, rad: 2.7,  h: 1.5,  mm: 37, lookY: 0.88, follow: 0.5 },
-  { t: 34,   ang: 12,  rad: 3.1,  h: 1.22, mm: 32, lookY: 0.9,  follow: 0.5 },
-  { t: 47,   ang: -4,  rad: 2.95, h: 1.3,  mm: 34, lookY: 0.92, follow: 0.5 },
-  { t: 62,   ang: 22,  rad: 2.8,  h: 1.48, mm: 36, lookY: 0.94, follow: 0.55 },
-  { t: 78,   ang: 0,   rad: 3.08, h: 1.3,  mm: 33, lookY: 0.98, follow: 0.48 },
-  { t: 92,   ang: -26, rad: 2.75, h: 1.72, mm: 36, lookY: 0.94, follow: 0.55 },
-  { t: 112,  ang: 14,  rad: 3.1,  h: 1.3,  mm: 32, lookY: 0.92, follow: 0.5 },
-  { t: 140,  ang: -16, rad: 2.85, h: 1.44, mm: 35, lookY: 0.92, follow: 0.5 },
-  { t: 168,  ang: 16,  rad: 3.05, h: 1.3,  mm: 33, lookY: 0.92, follow: 0.5 },
-  { t: 195,  ang: -2,  rad: 3.0,  h: 1.28, mm: 33, lookY: 0.96, follow: 0.48 },
-  { t: 214,  ang: -18, rad: 3.0,  h: 1.48, mm: 33, lookY: 0.88, follow: 0.45 },
-  { t: 228,  ang: 8,   rad: 3.25, h: 1.42, mm: 30, lookY: 0.86, follow: 0.4 },
+  { t: 0,    ang: 38,  rad: 3.55, h: 1.66, mm: 26, lookY: 0.84, follow: 0.4 },
+  { t: 6.5,  ang: 4,   rad: 3.25, h: 1.32, mm: 28, lookY: 0.86, follow: 0.45 },
+  { t: 20,   ang: -22, rad: 2.95, h: 1.45, mm: 30, lookY: 0.88, follow: 0.48 },
+  { t: 34,   ang: 12,  rad: 3.22, h: 1.22, mm: 28, lookY: 0.88, follow: 0.48 },
+  { t: 47,   ang: -4,  rad: 3.1,  h: 1.28, mm: 29, lookY: 0.9,  follow: 0.48 },
+  { t: 62,   ang: 20,  rad: 2.95, h: 1.44, mm: 30, lookY: 0.92, follow: 0.5 },
+  { t: 78,   ang: 0,   rad: 3.32, h: 1.3,  mm: 27, lookY: 0.95, follow: 0.46 },
+  { t: 92,   ang: -24, rad: 2.95, h: 1.65, mm: 29, lookY: 0.92, follow: 0.5 },
+  { t: 112,  ang: 14,  rad: 3.2,  h: 1.3,  mm: 28, lookY: 0.9,  follow: 0.48 },
+  { t: 140,  ang: -16, rad: 3.0,  h: 1.42, mm: 30, lookY: 0.9,  follow: 0.48 },
+  { t: 168,  ang: 16,  rad: 3.18, h: 1.28, mm: 28, lookY: 0.9,  follow: 0.48 },
+  { t: 195,  ang: -2,  rad: 3.18, h: 1.28, mm: 28, lookY: 0.94, follow: 0.46 },
+  { t: 214,  ang: -16, rad: 3.15, h: 1.45, mm: 28, lookY: 0.88, follow: 0.44 },
+  { t: 228,  ang: 8,   rad: 3.35, h: 1.4,  mm: 27, lookY: 0.84, follow: 0.4 },
 ];
 
 export class PossessedLevitationSimulation implements RoomSimulation {
@@ -138,13 +138,13 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
-    // Strong cool moonlight key/rim replacing warm lamp cleanly at 1:18
-    this.moonLight = new THREE.DirectionalLight(0xb8d0f4, 1.45);
-    this.moonLight.position.set(-2.4, 3.8, -1.8);
+    // Strong cool moonlight key/rim lighting the +X bed side cleanly at 1:18
+    this.moonLight = new THREE.DirectionalLight(0xc2d8fa, 1.85);
+    this.moonLight.position.set(2.6, 3.9, 1.5);
     scene.add(this.moonLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xdce6f6, 0.85);
-    this.fillLight.position.set(3.2, 1.9, -1.4);
+    this.fillLight = new THREE.DirectionalLight(0xdce6f6, 1.05);
+    this.fillLight.position.set(-2.4, 2.4, -1.6);
     scene.add(this.fillLight);
 
     this.lampLight = new THREE.PointLight(0xffdca8, 2.25, 8.5, 1.7);
@@ -216,25 +216,25 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       metalness: 0.04,
     });
     const darkWoodMat = new THREE.MeshStandardMaterial({
-      color: 0x6b5340,
+      color: 0x7b6049,
       map: woodTex.map,
       bumpMap: woodTex.bumpMap,
       bumpScale: 0.014,
-      roughness: 0.68,
+      roughness: 0.62,
       metalness: 0.06,
     });
     const velvetMat = new THREE.MeshStandardMaterial({
-      color: 0x2c3242,
-      roughness: 0.94,
+      color: 0x333b4e,
+      roughness: 0.92,
     });
     const darkSheetMat = new THREE.MeshStandardMaterial({
-      color: 0x434a58,
-      roughness: 0.86,
+      color: 0x5d677a,
+      roughness: 0.82,
       side: THREE.DoubleSide,
     });
     const pillowMat = new THREE.MeshStandardMaterial({
-      color: 0x6d727e,
-      roughness: 0.88,
+      color: 0x88909e,
+      roughness: 0.84,
     });
     const brassMat = new THREE.MeshStandardMaterial({
       color: 0x8d7648,
@@ -528,44 +528,40 @@ export class PossessedLevitationSimulation implements RoomSimulation {
           settleMask +
         twitch * 0.04;
 
-    // Stomach-up possessed arch (Lotty, Dec 10: "hands back more stomach
-    // arch if u can without fucking it up"). Spine arch is distributed over
-    // five spine bones by the rig; ~74deg total at 1:18 was the strongest
-    // clean value in side stills -- chest/stomach highest, head thrown back,
-    // knees bent and feet trailing, no snapped spine or stretched splats.
-    const archDeg = song.isSilence
+    // Full-body opisthotonus: pelvis peaks highest at stomach, all 5 spine
+    // bones bow back, head drops back, legs trail down below the stomach,
+    // and arms sweep back toward the bed (never across his front/stomach).
+    const opis = song.isSilence
       ? 0
-      : twitch * 14 +
-        preLiftCreep * 70 +
-        song.firstLiftFactor * 30 +
-        secondBuild * 38 +
-        song.climaxFactor * 68 +
-        song.valleyFactor * 28 +
-        song.surgeFactor * 48;
-    // Hands BACK, not up: armHangFactor is abduction on the measured splat
-    // axes (positive = arms out toward a T, the old hands-up read), so it is
-    // kept small -- just enough to clear the torso -- and negative handReach
-    // pitches both arms backward/down toward the bed as he rises.
-    const handsBack = song.isSilence ? 0 : clamp01(liftHeight / 0.85);
+      : clamp01(
+          twitch * 0.25 +
+            preLiftCreep * 2.2 +
+            song.firstLiftFactor * 0.65 +
+            secondBuild * 0.72 +
+            song.climaxFactor * 1.0 +
+            song.valleyFactor * 0.56 +
+            song.surgeFactor * 0.85,
+        ) * settleMask;
 
-    // Very slow ominous yaw + final surge head turn toward camera
-    const slowFloatTurn = song.isSilence ? 0 : Math.sin(t * 0.32) * 0.14 * clamp01(liftHeight);
-    const finalHeadTurn = song.surgeFactor * 28;
+    const archDeg = opis * 84;
+    const slowFloatTurn = song.isSilence ? 0 : Math.sin(t * 0.32) * 0.12 * clamp01(liftHeight);
+    const finalHeadTurn = song.surgeFactor * 26;
 
-    this.supineOuter.position.set(0, 0.72 + liftHeight, -0.35);
+    this.supineOuter.position.set(0, 0.74 + liftHeight, -0.35);
     this.supineOuter.rotation.set(0, slowFloatTurn, 0);
 
     this.man.setPose(
       {
         supineAmount: 0,
         spineArchDeg: archDeg,
-        kneeBendDeg: clamp01(archDeg / 78) * 54,
-        armHangFactor: 0.02 + handsBack * 0.28,
-        handReach: -0.18 * handsBack, // probed-safe: stronger values hang the far arm past its shoulder range
-        headPitchDeg: -archDeg * 0.24,
+        opisthotonus: opis,
+        kneeBendDeg: 0,
+        armHangFactor: 0,
+        handReach: 0,
+        headPitchDeg: -archDeg * 0.32,
         headYawDeg: finalHeadTurn,
         breath: song.isSilence ? 0 : 0.35 + song.beatPulse * 0.5,
-        brightness: 1, // never crush the real capture toward black at the peak
+        brightness: 1,
         clipKind: 'none',
       },
       song.isSilence ? 0 : dt,
@@ -612,22 +608,22 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       }
     }
 
-    // Lamp dying at 1:18 — moonlight immediately replaces warm lamp so room & body stay readable
+    // Lamp dying at 1:18 — moonlight immediately replaces warm lamp so room, bed & body stay readable
     const lightLevel = song.isSilence
-      ? 0.8 // the end stays a readable room, never a fade to black
-      : clamp01(1 - song.firstLiftFactor * 0.35 - song.peakWindowFactor * 0.8 - song.surgeFactor * 0.4);
+      ? 0.88 // the end stays a readable room, never a fade to black
+      : clamp01(1 - song.firstLiftFactor * 0.32 - song.peakWindowFactor * 0.65 - song.surgeFactor * 0.35);
 
     this.lampLight.intensity = 3.2 * lightLevel;
-    this.keyLight.intensity = 2.3 * (0.55 + 0.45 * lightLevel);
-    this.hemiLight.intensity = 1.25 * (0.7 + 0.3 * lightLevel);
-    this.moonLight.intensity = 1.7 + (1 - lightLevel) * 1.5;
-    this.fillLight.intensity = 1.15 + (1 - lightLevel) * 0.5;
+    this.keyLight.intensity = 2.45 * (0.62 + 0.38 * lightLevel);
+    this.hemiLight.intensity = 1.4 * (0.75 + 0.25 * lightLevel);
+    this.moonLight.intensity = 1.95 + (1 - lightLevel) * 1.45;
+    this.fillLight.intensity = 1.25 + (1 - lightLevel) * 0.55;
     this.lampShadeMat.emissiveIntensity = 0.85 * lightLevel;
 
     if (assets.roomSplat) {
       // Gentle readable tint at 1:18 without crushing baked splat blacks
-      assets.roomSplat.splat.setTintMultiply((1 - lightLevel) * 0.38, { r: 0.14, g: 0.19, b: 0.28 });
-      assets.roomSplat.splat.setGrade(1.06, 0.96 - (1 - lightLevel) * 0.08);
+      assets.roomSplat.splat.setTintMultiply((1 - lightLevel) * 0.28, { r: 0.16, g: 0.22, b: 0.32 });
+      assets.roomSplat.splat.setGrade(1.08, 0.98 - (1 - lightLevel) * 0.06);
     }
 
     if (!song.isSilence) {
@@ -683,17 +679,12 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this._levLook.set(0, lookY + lift * follow, lookZ);
 
     if (hasSpz) {
-      // SPZ bedroom, honest support: the splat was captured at (0, capY, 0),
-      // so the same side coverage is compressed toward that point (never
-      // more than 1.7m from it) and the lens widened to keep the whole body
-      // in frame. The old +-0.4m clamp sat inside his torso; this trades
-      // some splat solidity at the room edges for a readable levitation.
       const cap = new THREE.Vector3(0, assets.status.roomCaptureHeight, 0);
       const off = this.camera.position.clone().sub(cap);
       const d = off.length();
-      if (d > 1.7) {
-        this.camera.position.copy(cap).addScaledVector(off, 1.7 / d);
-        mm = Math.max(20, mm * (1.7 / d) * 1.18);
+      if (d > 2.05) {
+        this.camera.position.copy(cap).addScaledVector(off, 2.05 / d);
+        mm = Math.max(19, Math.min(25, mm * (2.05 / d) * 1.12));
       }
     }
     if (!song.isSilence) {
