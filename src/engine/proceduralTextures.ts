@@ -1,0 +1,612 @@
+import * as THREE from 'three';
+
+function createCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  return [canvas, ctx];
+}
+
+function configureTexture(
+  canvas: HTMLCanvasElement,
+  isColor: boolean,
+  maxAniso: number,
+  repeatX = 1,
+  repeatY = 1,
+): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = maxAniso;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Generates an all-black 8K-style detailed human eye texture (black sclera,
+ * jet-black fibrous iris, black pupil — strictly zero hue/color).
+ */
+export function createBlackEyeTextures(maxAniso: number): {
+  albedo: THREE.CanvasTexture;
+  bump: THREE.CanvasTexture;
+} {
+  const size = 1024;
+  const [albedoC, aCtx] = createCanvas(size);
+  const [bumpC, bCtx] = createCanvas(size);
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+
+  // Soot-black sclera base with subtle organic tonal variation (zero hue)
+  const scleraGrad = aCtx.createRadialGradient(cx, cy, size * 0.14, cx, cy, size * 0.52);
+  scleraGrad.addColorStop(0, '#070709');
+  scleraGrad.addColorStop(0.45, '#101013');
+  scleraGrad.addColorStop(0.85, '#0b0b0d');
+  scleraGrad.addColorStop(1, '#030304');
+  aCtx.fillStyle = scleraGrad;
+  aCtx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Subtle sclera veins in dark luminance & bump relief (pure monochrome)
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let v = 0; v < 42; v++) {
+    const angle = rand() * Math.PI * 2;
+    let r = size * 0.22;
+    let x = cx + Math.cos(angle) * r;
+    let y = cy + Math.sin(angle) * r;
+    aCtx.beginPath();
+    bCtx.beginPath();
+    aCtx.moveTo(x, y);
+    bCtx.moveTo(x, y);
+    let curA = angle;
+    for (let step = 0; step < 12; step++) {
+      r += size * 0.022;
+      curA += (rand() - 0.5) * 0.35;
+      x = cx + Math.cos(curA) * r;
+      y = cy + Math.sin(curA) * r;
+      aCtx.lineTo(x, y);
+      bCtx.lineTo(x, y);
+    }
+    aCtx.strokeStyle = 'rgba(28, 28, 32, 0.45)';
+    aCtx.lineWidth = 1.2 + rand() * 1.4;
+    aCtx.stroke();
+
+    bCtx.strokeStyle = 'rgba(185, 185, 185, 0.5)';
+    bCtx.lineWidth = 1.5 + rand() * 1.5;
+    bCtx.stroke();
+  }
+
+  // Iris outer limbus ring (pure black/charcoal)
+  const irisR = size * 0.21;
+  const pupilR = size * 0.088;
+
+  const limbus = aCtx.createRadialGradient(cx, cy, irisR * 0.88, cx, cy, irisR * 1.04);
+  limbus.addColorStop(0, 'rgba(18, 18, 20, 0.95)');
+  limbus.addColorStop(0.7, 'rgba(3, 3, 4, 1)');
+  limbus.addColorStop(1, 'rgba(12, 12, 14, 0)');
+  aCtx.fillStyle = limbus;
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, irisR * 1.05, 0, Math.PI * 2);
+  aCtx.fill();
+
+  // Radial iris fibers (pure monochrome charcoal-to-black)
+  for (let i = 0; i < 420; i++) {
+    const theta = (i / 420) * Math.PI * 2 + (rand() - 0.5) * 0.02;
+    const inner = pupilR * (1.02 + rand() * 0.14);
+    const outer = irisR * (0.88 + rand() * 0.1);
+    const mid = (inner + outer) * 0.52;
+    const wobble = (rand() - 0.5) * 0.06;
+
+    const shade = Math.floor(8 + rand() * 24); // strictly grayscale, near-black
+    aCtx.strokeStyle = `rgba(${shade}, ${shade}, ${shade}, ${0.35 + rand() * 0.45})`;
+    aCtx.lineWidth = 0.8 + rand() * 1.6;
+    aCtx.beginPath();
+    aCtx.moveTo(cx + Math.cos(theta) * inner, cy + Math.sin(theta) * inner);
+    aCtx.quadraticCurveTo(
+      cx + Math.cos(theta + wobble) * mid,
+      cy + Math.sin(theta + wobble) * mid,
+      cx + Math.cos(theta) * outer,
+      cy + Math.sin(theta) * outer,
+    );
+    aCtx.stroke();
+
+    const bShade = Math.floor(110 + rand() * 110);
+    bCtx.strokeStyle = `rgba(${bShade}, ${bShade}, ${bShade}, 0.55)`;
+    bCtx.lineWidth = 1.2 + rand() * 1.4;
+    bCtx.beginPath();
+    bCtx.moveTo(cx + Math.cos(theta) * inner, cy + Math.sin(theta) * inner);
+    bCtx.lineTo(cx + Math.cos(theta) * outer, cy + Math.sin(theta) * outer);
+    bCtx.stroke();
+  }
+
+  // Collarette ring (subtle radial ridge inside black iris)
+  aCtx.strokeStyle = 'rgba(34, 34, 38, 0.5)';
+  aCtx.lineWidth = 2.5;
+  aCtx.beginPath();
+  for (let a = 0; a <= 90; a++) {
+    const ang = (a / 90) * Math.PI * 2;
+    const rad = pupilR * 1.55 + Math.sin(ang * 13) * 3 + Math.cos(ang * 7) * 2.5;
+    const px = cx + Math.cos(ang) * rad;
+    const py = cy + Math.sin(ang) * rad;
+    if (a === 0) aCtx.moveTo(px, py);
+    else aCtx.lineTo(px, py);
+  }
+  aCtx.stroke();
+
+  // Absolute jet-black pupil
+  aCtx.fillStyle = '#000000';
+  aCtx.beginPath();
+  aCtx.arc(cx, cy, pupilR, 0, Math.PI * 2);
+  aCtx.fill();
+
+  bCtx.fillStyle = '#404040';
+  bCtx.beginPath();
+  bCtx.arc(cx, cy, pupilR, 0, Math.PI * 2);
+  bCtx.fill();
+
+  const albedo = configureTexture(albedoC, true, maxAniso);
+  const bump = configureTexture(bumpC, false, maxAniso);
+  albedo.wrapS = THREE.ClampToEdgeWrapping;
+  albedo.wrapT = THREE.ClampToEdgeWrapping;
+  bump.wrapS = THREE.ClampToEdgeWrapping;
+  bump.wrapT = THREE.ClampToEdgeWrapping;
+  return { albedo, bump };
+}
+
+/**
+ * Damp green-grey concrete corridor texture set (Clone Room).
+ */
+export function createDampConcreteTextures(
+  maxAniso: number,
+  repeatX = 3,
+  repeatY = 2,
+): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const [albedoC, aCtx] = createCanvas(size);
+  const [roughC, rCtx] = createCanvas(size);
+  const [bumpC, bCtx] = createCanvas(size);
+
+  aCtx.fillStyle = '#3c433e';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#a8a8a8';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  let s = 4242;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  // Soft feathered damp stains & concrete aggregate (no hard circles)
+  for (let i = 0; i < 360; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 14 + rand() * 52;
+    const dark = rand() > 0.45;
+    const g = aCtx.createRadialGradient(x, y, 0, x, y, rad);
+    if (dark) {
+      const a = 0.04 + rand() * 0.08;
+      g.addColorStop(0, `rgba(24, 28, 26, ${a})`);
+      g.addColorStop(1, 'rgba(24, 28, 26, 0)');
+    } else {
+      const a = 0.03 + rand() * 0.06;
+      g.addColorStop(0, `rgba(76, 82, 78, ${a})`);
+      g.addColorStop(1, 'rgba(76, 82, 78, 0)');
+    }
+    aCtx.fillStyle = g;
+    aCtx.beginPath();
+    aCtx.arc(x, y, rad, 0, Math.PI * 2);
+    aCtx.fill();
+
+    // Damp patches are subtly glossier (darker in roughnessMap)
+    if (dark) {
+      const rg = rCtx.createRadialGradient(x, y, 0, x, y, rad * 0.9);
+      rg.addColorStop(0, `rgba(42, 42, 42, ${0.06 + rand() * 0.1})`);
+      rg.addColorStop(1, 'rgba(42, 42, 42, 0)');
+      rCtx.fillStyle = rg;
+      rCtx.beginPath();
+      rCtx.arc(x, y, rad * 0.9, 0, Math.PI * 2);
+      rCtx.fill();
+    }
+  }
+
+  // Vertical water streaks & concrete panel seams
+  for (let i = 0; i < 36; i++) {
+    const x = rand() * size;
+    const w = 1 + rand() * 4;
+    const h = 80 + rand() * 320;
+    const y = rand() * (size - h * 0.5);
+    aCtx.fillStyle = `rgba(22, 27, 23, ${0.1 + rand() * 0.14})`;
+    aCtx.fillRect(x, y, w, h);
+    rCtx.fillStyle = 'rgba(42, 42, 42, 0.25)';
+    rCtx.fillRect(x, y, w, h);
+  }
+
+  // Fine mineral pitting
+  for (let i = 0; i < 2400; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const v = Math.floor(95 + rand() * 65);
+    bCtx.fillStyle = `rgb(${v},${v},${v})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+
+  // Seam lines
+  aCtx.strokeStyle = 'rgba(18, 22, 19, 0.45)';
+  aCtx.lineWidth = 2;
+  aCtx.beginPath();
+  aCtx.moveTo(0, size * 0.5);
+  aCtx.lineTo(size, size * 0.5);
+  aCtx.moveTo(size * 0.5, 0);
+  aCtx.lineTo(size * 0.5, size);
+  aCtx.stroke();
+
+  bCtx.strokeStyle = '#383838';
+  bCtx.lineWidth = 3;
+  bCtx.beginPath();
+  bCtx.moveTo(0, size * 0.5);
+  bCtx.lineTo(size, size * 0.5);
+  bCtx.moveTo(size * 0.5, 0);
+  bCtx.lineTo(size * 0.5, size);
+  bCtx.stroke();
+
+  return {
+    map: configureTexture(albedoC, true, maxAniso, repeatX, repeatY),
+    roughnessMap: configureTexture(roughC, false, maxAniso, repeatX, repeatY),
+    bumpMap: configureTexture(bumpC, false, maxAniso, repeatX, repeatY),
+  };
+}
+
+/**
+ * Pure clinical matte white plaster/resin texture (Autopsy, Funeral, Tube Row).
+ */
+export function createClinicalWhiteTexture(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const [albedoC, aCtx] = createCanvas(size);
+  const [bumpC, bCtx] = createCanvas(size);
+
+  aCtx.fillStyle = '#d9dde2';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  let s = 9001;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const shade = Math.floor(208 + rand() * 20);
+    aCtx.fillStyle = `rgb(${shade},${shade},${shade + 2})`;
+    aCtx.fillRect(x, y, 3, 3);
+
+    const bShade = Math.floor(120 + rand() * 16);
+    bCtx.fillStyle = `rgb(${bShade},${bShade},${bShade})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+
+  // Subtle architectural tile / plaster panel joints so rooms read with depth
+  aCtx.strokeStyle = 'rgba(176, 182, 190, 0.45)';
+  aCtx.lineWidth = 2;
+  aCtx.strokeRect(1, 1, size - 2, size - 2);
+  aCtx.beginPath();
+  aCtx.moveTo(0, size * 0.5);
+  aCtx.lineTo(size, size * 0.5);
+  aCtx.moveTo(size * 0.5, 0);
+  aCtx.lineTo(size * 0.5, size);
+  aCtx.stroke();
+
+  return {
+    map: configureTexture(albedoC, true, maxAniso, 4, 4),
+    bumpMap: configureTexture(bumpC, false, maxAniso, 4, 4),
+  };
+}
+
+/**
+ * Dark polished mahogany wood texture (Funeral casket).
+ */
+export function createMahoganyTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 512;
+  const [canvas, ctx] = createCanvas(size);
+  ctx.fillStyle = '#3c2115';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y += 2) {
+    const wave = Math.sin(y * 0.045) * 14 + Math.cos(y * 0.13) * 6;
+    const lum = Math.floor(42 + Math.sin(y * 0.18 + wave * 0.1) * 16);
+    ctx.fillStyle = `rgba(${lum + 22}, ${Math.floor(lum * 0.56)}, ${Math.floor(lum * 0.35)}, 0.55)`;
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  return configureTexture(canvas, true, maxAniso, 2, 1);
+}
+
+/**
+ * Clinical dossier + Polaroid texture with ZERO text or labels (Autopsy side table).
+ */
+export function createPolaroidDossierTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 512;
+  const [canvas, ctx] = createCanvas(size);
+
+  // Off-white clinical folder paper
+  ctx.fillStyle = '#eaeae6';
+  ctx.fillRect(0, 0, size, size);
+
+  // Polaroid frame 1 (tilted slightly)
+  ctx.save();
+  ctx.translate(150, 175);
+  ctx.rotate(-0.08);
+  ctx.fillStyle = '#f8f8f6';
+  ctx.shadowColor = 'rgba(0,0,0,0.18)';
+  ctx.shadowBlur = 10;
+  ctx.fillRect(-75, -90, 150, 180);
+  ctx.shadowBlur = 0;
+
+  // Polaroid inner photo (dark clinical silhouette in white tube, zero text)
+  ctx.fillStyle = '#d8dce0';
+  ctx.fillRect(-62, -77, 124, 124);
+  ctx.fillStyle = '#252629';
+  ctx.beginPath();
+  ctx.arc(0, -32, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f2f2f0';
+  ctx.fillRect(-16, -15, 32, 34);
+  ctx.fillStyle = '#18181a';
+  ctx.fillRect(-15, 19, 30, 26);
+  // Masking tape strips
+  ctx.fillStyle = 'rgba(215, 206, 178, 0.85)';
+  ctx.fillRect(-52, -96, 36, 14);
+  ctx.fillRect(18, -94, 34, 14);
+  ctx.restore();
+
+  // Polaroid frame 2
+  ctx.save();
+  ctx.translate(345, 290);
+  ctx.rotate(0.11);
+  ctx.fillStyle = '#f8f8f6';
+  ctx.shadowColor = 'rgba(0,0,0,0.18)';
+  ctx.shadowBlur = 10;
+  ctx.fillRect(-75, -90, 150, 180);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#cfd3d8';
+  ctx.fillRect(-62, -77, 124, 124);
+  // Abstract head & white headphones silhouette
+  ctx.fillStyle = '#222224';
+  ctx.beginPath();
+  ctx.arc(0, -20, 22, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f4f4f2';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(0, -24, 24, Math.PI * 1.05, Math.PI * 1.95);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(215, 206, 178, 0.85)';
+  ctx.fillRect(-20, -98, 42, 14);
+  ctx.restore();
+
+  // Subtle geometric chart lines (no numbers, no text)
+  ctx.strokeStyle = 'rgba(90, 95, 100, 0.28)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 6; i++) {
+    ctx.beginPath();
+    ctx.moveTo(56, 360 + i * 16);
+    ctx.lineTo(220, 360 + i * 16);
+    ctx.stroke();
+  }
+
+  return configureTexture(canvas, true, maxAniso);
+}
+
+/**
+ * Character material texture set (deep warm brown skin, white ribbed cotton tank,
+ * matte black cargo fabric).
+ */
+export function createCharacterTextures(maxAniso: number): {
+  skinMap: THREE.CanvasTexture;
+  skinBump: THREE.CanvasTexture;
+  shirtMap: THREE.CanvasTexture;
+  shirtBump: THREE.CanvasTexture;
+  cargoMap: THREE.CanvasTexture;
+  cargoBump: THREE.CanvasTexture;
+} {
+  // Skin
+  const [skinC, sCtx] = createCanvas(256);
+  const [skinBC, sbCtx] = createCanvas(256);
+  sCtx.fillStyle = '#5a3827';
+  sCtx.fillRect(0, 0, 256, 256);
+  sbCtx.fillStyle = '#808080';
+  sbCtx.fillRect(0, 0, 256, 256);
+  let seed = 777;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 1600; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    sCtx.fillStyle = rand() > 0.5 ? 'rgba(98, 63, 44, 0.14)' : 'rgba(66, 39, 26, 0.14)';
+    sCtx.fillRect(x, y, 2, 2);
+    const b = Math.floor(116 + rand() * 24);
+    sbCtx.fillStyle = `rgb(${b},${b},${b})`;
+    sbCtx.fillRect(x, y, 2, 2);
+  }
+
+  // White cotton sleeveless shirt
+  const [shirtC, shCtx] = createCanvas(256);
+  const [shirtBC, shbCtx] = createCanvas(256);
+  shCtx.fillStyle = '#ededef';
+  shCtx.fillRect(0, 0, 256, 256);
+  shbCtx.fillStyle = '#808080';
+  shbCtx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 4) {
+    shCtx.fillStyle = 'rgba(215, 218, 224, 0.25)';
+    shCtx.fillRect(x, 0, 1, 256);
+    shbCtx.fillStyle = '#929292';
+    shbCtx.fillRect(x, 0, 2, 256);
+  }
+
+  // Black cargo twill
+  const [cargoC, caCtx] = createCanvas(256);
+  const [cargoBC, cabCtx] = createCanvas(256);
+  caCtx.fillStyle = '#141517';
+  caCtx.fillRect(0, 0, 256, 256);
+  cabCtx.fillStyle = '#808080';
+  cabCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2000; i++) {
+    const x = rand() * 256;
+    const y = rand() * 256;
+    caCtx.fillStyle = rand() > 0.5 ? 'rgba(30,32,36,0.22)' : 'rgba(10,10,12,0.22)';
+    caCtx.fillRect(x, y, 2, 2);
+    const b = Math.floor(110 + rand() * 36);
+    cabCtx.fillStyle = `rgb(${b},${b},${b})`;
+    cabCtx.fillRect(x, y, 2, 2);
+  }
+
+  return {
+    skinMap: configureTexture(skinC, true, maxAniso, 2, 2),
+    skinBump: configureTexture(skinBC, false, maxAniso, 2, 2),
+    shirtMap: configureTexture(shirtC, true, maxAniso, 3, 3),
+    shirtBump: configureTexture(shirtBC, false, maxAniso, 3, 3),
+    cargoMap: configureTexture(cargoC, true, maxAniso, 3, 3),
+    cargoBump: configureTexture(cargoBC, false, maxAniso, 3, 3),
+  };
+}
+
+/**
+ * Soft radial contact shadow decal texture for grounding actors and furniture.
+ */
+export function createContactShadowTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const [canvas, ctx] = createCanvas(size);
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+  grad.addColorStop(0.42, 'rgba(0, 0, 0, 0.42)');
+  grad.addColorStop(0.75, 'rgba(0, 0, 0, 0.12)');
+  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Dark aged oak plank texture (Gothic bedroom floorboards & Church pews).
+ */
+export function createDarkWoodPlankTextures(
+  maxAniso: number,
+  repeatX = 4,
+  repeatY = 4,
+): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 512;
+  const [albedoC, aCtx] = createCanvas(size);
+  const [bumpC, bCtx] = createCanvas(size);
+
+  aCtx.fillStyle = '#1f1813';
+  aCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  const planks = 8;
+  const pw = size / planks;
+  let s = 3141;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  for (let p = 0; p < planks; p++) {
+    const x0 = p * pw;
+    const base = 24 + Math.floor(rand() * 14);
+    aCtx.fillStyle = `rgb(${base + 12}, ${base + 4}, ${base - 2})`;
+    aCtx.fillRect(x0, 0, pw, size);
+
+    for (let y = 0; y < size; y += 2) {
+      const grain = Math.sin(y * 0.08 + p * 2.1) * 5 + (rand() - 0.5) * 4;
+      const gLum = Math.max(8, Math.min(54, Math.floor(base + grain)));
+      aCtx.fillStyle = `rgba(${gLum + 10}, ${gLum + 2}, ${gLum - 3}, 0.45)`;
+      aCtx.fillRect(x0 + 1, y, pw - 2, 2);
+
+      const bVal = Math.floor(118 + grain * 2);
+      bCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+      bCtx.fillRect(x0 + 1, y, pw - 2, 2);
+    }
+
+    // Plank seam
+    aCtx.fillStyle = '#090705';
+    aCtx.fillRect(x0, 0, 2, size);
+    bCtx.fillStyle = '#282828';
+    bCtx.fillRect(x0, 0, 2, size);
+  }
+
+  return {
+    map: configureTexture(albedoC, true, maxAniso, repeatX, repeatY),
+    bumpMap: configureTexture(bumpC, false, maxAniso, repeatX, repeatY),
+  };
+}
+
+/**
+ * Muted gothic stained glass lancet window texture (zero text).
+ */
+export function createStainedGlassTexture(maxAniso: number): THREE.CanvasTexture {
+  const size = 256;
+  const [canvas, ctx] = createCanvas(size);
+  ctx.fillStyle = '#14171c';
+  ctx.fillRect(0, 0, size, size);
+
+  const colors = ['#2b3b4c', '#4b302b', '#3b3d2b', '#222b38', '#463829'];
+  const rows = 8;
+  const cols = 4;
+  const cw = size / cols;
+  const ch = size / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      ctx.fillStyle = colors[(r * 3 + c) % colors.length];
+      ctx.fillRect(c * cw + 4, r * ch + 4, cw - 8, ch - 8);
+    }
+  }
+
+  // Lead came lines
+  ctx.strokeStyle = '#070809';
+  ctx.lineWidth = 5;
+  for (let c = 0; c <= cols; c++) {
+    ctx.beginPath();
+    ctx.moveTo(c * cw, 0);
+    ctx.lineTo(c * cw, size);
+    ctx.stroke();
+  }
+  for (let r = 0; r <= rows; r++) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * ch);
+    ctx.lineTo(size, r * ch);
+    ctx.stroke();
+  }
+
+  return configureTexture(canvas, true, maxAniso, 1, 1);
+}
+

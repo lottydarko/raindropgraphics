@@ -1,0 +1,264 @@
+import * as THREE from 'three';
+import { RoomSimulation, LensSettings } from '../engine/RoomStage';
+import { SongState, clamp01, smoothstep } from '../engine/songMap';
+import { AssetStore } from '../engine/AssetStore';
+import { CameraMode } from '../engine/cinematicDirector';
+import { ManActor } from '../engine/characterRig';
+import {
+  createContactShadowTexture,
+  createDampConcreteTextures,
+} from '../engine/proceduralTextures';
+
+const FROST_VERT = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  void main() {
+    vLocalPos = position;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const FROST_FRAG = `
+  uniform float uFrost;
+  uniform float uPulse;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(vViewPos);
+    float fresnel = pow(1.0 - abs(dot(n, v)), 2.2);
+    float edgeMask = smoothstep(0.62, 1.04, max(abs(vLocalPos.x), abs(vLocalPos.z) * 0.95));
+    float frostBand = clamp(edgeMask * uFrost + fresnel * (0.28 + uPulse * 0.2), 0.0, 0.85);
+    vec3 col = mix(vec3(0.75, 0.86, 0.96), vec3(0.95, 0.98, 1.0), fresnel);
+    float alpha = clamp(0.08 + frostBand * 0.55, 0.06, 0.68);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+export class GlassBoxSimulation implements RoomSimulation {
+  public readonly id = 12;
+
+  private camera!: THREE.PerspectiveCamera;
+  private man!: ManActor;
+  private frostMat!: THREE.ShaderMaterial;
+  private overheadSpot!: THREE.SpotLight;
+  private rimLight!: THREE.DirectionalLight;
+  private dustMesh!: THREE.Points;
+  private maxAniso = 1;
+  private disposables: { dispose(): void }[] = [];
+
+  init(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    renderer: THREE.WebGLRenderer,
+    assets: AssetStore,
+  ): void {
+    this.camera = camera;
+    this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+    scene.background = new THREE.Color(0x0b0d11);
+    scene.fog = new THREE.FogExp2(0x0b0d11, 0.052);
+
+    const concrete = createDampConcreteTextures(this.maxAniso, 4, 4);
+    const shadowTex = createContactShadowTexture();
+    this.disposables.push(concrete.map, concrete.roughnessMap, concrete.bumpMap, shadowTex);
+
+    const hemi = new THREE.HemisphereLight(0x889ab5, 0x0c0e12, 0.58);
+    scene.add(hemi);
+
+    this.overheadSpot = new THREE.SpotLight(0xeef5ff, 4.2, 12, Math.PI * 0.22, 0.45, 1.4);
+    this.overheadSpot.position.set(0.4, 4.8, 1.6);
+    this.overheadSpot.target.position.set(0, 1.1, 0);
+    this.overheadSpot.castShadow = true;
+    this.overheadSpot.shadow.mapSize.set(1024, 1024);
+    this.overheadSpot.shadow.bias = -0.0005;
+    scene.add(this.overheadSpot);
+    scene.add(this.overheadSpot.target);
+
+    this.rimLight = new THREE.DirectionalLight(0xaac8f0, 1.25);
+    this.rimLight.position.set(-2.4, 3.2, -2.8);
+    scene.add(this.rimLight);
+
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x161920,
+      map: concrete.map,
+      roughnessMap: concrete.roughnessMap,
+      roughness: 0.24,
+      metalness: 0.25,
+    });
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x0f1216,
+      roughness: 0.88,
+    });
+
+    const floorGeo = new THREE.PlaneGeometry(18, 18);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const wallGeo = new THREE.PlaneGeometry(18, 8);
+    const backWall = new THREE.Mesh(wallGeo, wallMat);
+    backWall.position.set(0, 4, -5.2);
+    scene.add(backWall);
+
+    // Steel containment plinth + corner brackets
+    const steelMat = new THREE.MeshPhysicalMaterial({
+      color: 0x9aa4b2,
+      metalness: 0.9,
+      roughness: 0.24,
+    });
+    const plinthGeo = new THREE.BoxGeometry(2.26, 0.08, 2.26);
+    const plinth = new THREE.Mesh(plinthGeo, steelMat);
+    plinth.position.y = 0.04;
+    plinth.receiveShadow = true;
+    scene.add(plinth);
+
+    const topFrameGeo = new THREE.BoxGeometry(2.26, 0.08, 2.26);
+    const topFrame = new THREE.Mesh(topFrameGeo, steelMat);
+    topFrame.position.y = 2.66;
+    scene.add(topFrame);
+
+    const postGeo = new THREE.BoxGeometry(0.05, 2.62, 0.05);
+    [
+      [-1.08, -1.08],
+      [1.08, -1.08],
+      [-1.08, 1.08],
+      [1.08, 1.08],
+    ].forEach(([px, pz]) => {
+      const p = new THREE.Mesh(postGeo, steelMat);
+      p.position.set(px, 1.35, pz);
+      scene.add(p);
+    });
+
+    // Optical containment glass box (ShaderMaterial Fresnel + frost edge condensation)
+    const glassGeo = new THREE.BoxGeometry(2.12, 2.54, 2.12);
+    this.frostMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uFrost: { value: 0 },
+        uPulse: { value: 0 },
+      },
+      vertexShader: FROST_VERT,
+      fragmentShader: FROST_FRAG,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const glassBox = new THREE.Mesh(glassGeo, this.frostMat);
+    glassBox.position.y = 1.35;
+    glassBox.renderOrder = 2;
+    scene.add(glassBox);
+
+    // Man centered inside Glass Box
+    this.man = new ManActor(assets, this.maxAniso);
+    this.man.root.position.set(0, 0.08, 0);
+    this.man.root.rotation.y = 0;
+    scene.add(this.man.root);
+
+    const shGeo = new THREE.PlaneGeometry(1.1, 1.1);
+    const shMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const shadow = new THREE.Mesh(shGeo, shMat);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(0, 0.084, 0);
+    scene.add(shadow);
+
+    const dCount = 120;
+    const dPos = new Float32Array(dCount * 3);
+    for (let i = 0; i < dCount; i++) {
+      dPos[i * 3] = (Math.sin(i * 19.3) * 0.5) * 6.5;
+      dPos[i * 3 + 1] = 0.25 + ((i * 0.37) % 3.1);
+      dPos[i * 3 + 2] = -2.2 + ((i * 0.67) % 5.0);
+    }
+    const dGeo = new THREE.BufferGeometry();
+    dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
+    const dMat = new THREE.PointsMaterial({
+      color: 0xc2d2ea,
+      size: 0.02,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
+    this.dustMesh = new THREE.Points(dGeo, dMat);
+    scene.add(this.dustMesh);
+
+    this.disposables.push(
+      floorMat,
+      wallMat,
+      steelMat,
+      this.frostMat,
+      shMat,
+      dMat,
+      floorGeo,
+      wallGeo,
+      plinthGeo,
+      topFrameGeo,
+      postGeo,
+      glassGeo,
+      shGeo,
+      dGeo,
+    );
+
+    camera.position.set(-2.2, 1.48, 4.9);
+    camera.lookAt(0, 1.32, 0);
+  }
+
+  onAssetsChanged(): void {
+    this.man.rebuildVisual(this.maxAniso);
+  }
+
+  update(
+    song: SongState,
+    dt: number,
+    _assets: AssetStore,
+    cameraMode: CameraMode = 'sequence',
+  ): LensSettings {
+    const t = song.time;
+    const frostBuild = smoothstep(8, 76, t) * (1 - smoothstep(180, 218, t) * 0.4);
+    this.frostMat.uniforms.uFrost.value = frostBuild;
+    this.frostMat.uniforms.uPulse.value = song.isSilence ? 0 : song.beatPulse + song.climaxFactor * 0.6;
+
+    if (!song.isSilence) {
+      this.overheadSpot.position.x = 0.4 + Math.sin(t * 0.45) * 0.55;
+      this.dustMesh.rotation.y = t * 0.02;
+    }
+
+    const touchGlass = smoothstep(74, 78, t) * (1 - smoothstep(84, 92, t)) * 0.55 + song.surgeFactor * 0.4;
+    this.man.setPose(
+      {
+        breath: song.isSilence ? 0 : 0.25 + song.beatPulse * 0.42,
+        handReach: touchGlass,
+        headPitchDeg: -2 + song.climaxFactor * 3,
+        headYawDeg: song.isSilence ? 0 : Math.sin(t * 0.35) * 5,
+        clipKind: 'standingIdle',
+      },
+      song.isSilence ? 0 : dt,
+    );
+
+    if (cameraMode === 'one-take') {
+      const ang = t * 0.14;
+      this.camera.position.set(Math.sin(ang) * 4.4, 1.5, Math.cos(ang) * 4.4);
+      this.camera.lookAt(0, 1.35, 0);
+    }
+
+    return {
+      focusDistance: this.camera.position.distanceTo(this.man.root.position),
+      aperture: 0.14,
+    };
+  }
+
+  dispose(): void {
+    this.disposables.forEach((d) => d.dispose());
+    this.disposables = [];
+  }
+}

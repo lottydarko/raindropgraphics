@@ -1,0 +1,639 @@
+import * as THREE from 'three';
+import { RoomSimulation, LensSettings } from '../engine/RoomStage';
+import { BAR_INTERVAL, SongState, clamp01, smoothstep } from '../engine/songMap';
+import { AssetStore } from '../engine/AssetStore';
+import { CameraMode } from '../engine/cinematicDirector';
+import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
+import {
+  createClinicalWhiteTexture,
+  createContactShadowTexture,
+  createPolaroidDossierTexture,
+} from '../engine/proceduralTextures';
+
+interface HologramOrgan {
+  group: THREE.Group;
+  material: THREE.ShaderMaterial;
+  riseTime: number;
+  targetOffset: THREE.Vector3;
+  peakHeight: number;
+  isHeart: boolean;
+}
+
+const HOLO_VERT = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+  void main() {
+    vLocalPos = position;
+    vNormal = normalize(normalMatrix * normal);
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vViewPos = -mvPos.xyz;
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+const HOLO_FRAG = `
+  uniform float uOpacity;
+  uniform float uPulse;
+  uniform vec3 uColor;
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
+  varying vec3 vLocalPos;
+
+  void main() {
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(vViewPos);
+    float fresnel = pow(1.0 - abs(dot(n, v)), 1.9);
+    float scan = 0.88 + 0.12 * sin(vLocalPos.y * 85.0);
+    vec3 col = uColor * (0.45 + 0.75 * fresnel + uPulse * 0.25) * scan;
+    float alpha = clamp((0.16 + 0.78 * fresnel) * uOpacity, 0.0, 0.92);
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+function createHoloMat(colorHex: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uOpacity: { value: 0 },
+      uPulse: { value: 0 },
+      uColor: { value: new THREE.Color(colorHex) },
+    },
+    vertexShader: HOLO_VERT,
+    fragmentShader: HOLO_FRAG,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+export class AutopsySimulation implements RoomSimulation {
+  public readonly id = 4;
+
+  private camera!: THREE.PerspectiveCamera;
+  private patient!: ManActor;
+  private supineOuter = new THREE.Group();
+  private supineWrapper = new THREE.Group();
+  private watchers: { actor: ManActor; shadow: THREE.Mesh; basePos: THREE.Vector3; leaveStart: number }[] = [];
+  private organs: HologramOrgan[] = [];
+  private lampPivot!: THREE.Group;
+  private scanBar!: THREE.Mesh;
+  private ecgCanvas!: HTMLCanvasElement;
+  private ecgCtx!: CanvasRenderingContext2D;
+  private ecgTex!: THREE.CanvasTexture;
+  private sheetDrape!: THREE.Mesh;
+  private mistMesh!: THREE.Points;
+  private surgicalKey!: THREE.DirectionalLight;
+  private maxAniso = 1;
+  private disposables: { dispose(): void }[] = [];
+
+  init(
+    scene: THREE.Scene,
+    camera: THREE.PerspectiveCamera,
+    renderer: THREE.WebGLRenderer,
+    assets: AssetStore,
+  ): void {
+    this.camera = camera;
+    this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+    scene.background = new THREE.Color(0xcfd5dc);
+    scene.fog = new THREE.Fog(0xcfd5dc, 7.5, 19);
+
+    const whiteTex = createClinicalWhiteTexture(this.maxAniso);
+    const dossierTex = createPolaroidDossierTexture(this.maxAniso);
+    const shadowTex = createContactShadowTexture();
+    this.disposables.push(whiteTex.map, whiteTex.bumpMap, dossierTex, shadowTex);
+
+    const hemi = new THREE.HemisphereLight(0xf2f6fa, 0x9aa2ad, 0.85);
+    scene.add(hemi);
+
+    this.surgicalKey = new THREE.DirectionalLight(0xffffff, 1.15);
+    this.surgicalKey.position.set(0.6, 4.8, 1.8);
+    this.surgicalKey.castShadow = true;
+    this.surgicalKey.shadow.mapSize.set(1024, 1024);
+    this.surgicalKey.shadow.bias = -0.0005;
+    scene.add(this.surgicalKey);
+
+    const fill = new THREE.DirectionalLight(0xe4ebf2, 0.45);
+    fill.position.set(-3, 2.5, 2.5);
+    scene.add(fill);
+
+    // Architectural matte laboratory room with panel seams & ceiling soffit
+    const whiteMat = new THREE.MeshStandardMaterial({
+      color: 0xd4d9df,
+      map: whiteTex.map,
+      bumpMap: whiteTex.bumpMap,
+      bumpScale: 0.005,
+      roughness: 0.82,
+      metalness: 0.02,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xb2b8c2,
+      roughness: 0.58,
+      metalness: 0.14,
+    });
+
+    const floorGeo = new THREE.PlaneGeometry(16, 16);
+    const floor = new THREE.Mesh(floorGeo, whiteMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const backWallGeo = new THREE.PlaneGeometry(16, 6.5);
+    const backWall = new THREE.Mesh(backWallGeo, whiteMat);
+    backWall.position.set(0, 3.25, -4.4);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    const sideWallGeo = new THREE.PlaneGeometry(14, 6.5);
+    const leftWall = new THREE.Mesh(sideWallGeo, whiteMat);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.position.set(-4.8, 3.25, 0);
+    scene.add(leftWall);
+
+    const rightWall = new THREE.Mesh(sideWallGeo, whiteMat);
+    rightWall.rotation.y = -Math.PI / 2;
+    rightWall.position.set(4.8, 3.25, 0);
+    scene.add(rightWall);
+
+    // Recessed architectural wall mullions (real laboratory depth, zero text)
+    const ribGeo = new THREE.BoxGeometry(0.08, 6.2, 0.06);
+    [-3.2, -1.6, 0, 1.6, 3.2].forEach((rx) => {
+      const rib = new THREE.Mesh(ribGeo, trimMat);
+      rib.position.set(rx, 3.1, -4.38);
+      scene.add(rib);
+    });
+    const baseGeo = new THREE.BoxGeometry(16, 0.14, 0.08);
+    const baseboard = new THREE.Mesh(baseGeo, trimMat);
+    baseboard.position.set(0, 0.07, -4.37);
+    scene.add(baseboard);
+
+    // Swinging overhead surgical lamp arm + luminaire
+    const steelMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcdd2d9,
+      metalness: 0.9,
+      roughness: 0.24,
+      anisotropy: 0.65,
+    });
+    this.lampPivot = new THREE.Group();
+    this.lampPivot.position.set(0, 4.4, 0);
+    const rodGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.15, 12);
+    const rod = new THREE.Mesh(rodGeo, steelMat);
+    rod.position.y = -0.575;
+    this.lampPivot.add(rod);
+
+    const lampDomeGeo = new THREE.CylinderGeometry(0.55, 0.72, 0.14, 32);
+    const lampDome = new THREE.Mesh(lampDomeGeo, steelMat);
+    lampDome.position.set(0, -1.16, 0);
+    lampDome.castShadow = true;
+    this.lampPivot.add(lampDome);
+
+    const lampFaceMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const lampFaceGeo = new THREE.CircleGeometry(0.66, 32);
+    const lampFace = new THREE.Mesh(lampFaceGeo, lampFaceMat);
+    lampFace.rotation.x = Math.PI / 2;
+    lampFace.position.set(0, -1.235, 0);
+    this.lampPivot.add(lampFace);
+    scene.add(this.lampPivot);
+
+    // Stainless steel autopsy table centered at origin
+    const tableGroup = new THREE.Group();
+    const topGeo = new THREE.BoxGeometry(2.25, 0.07, 0.88);
+    const pedGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.82, 20);
+    const baseGeo2 = new THREE.BoxGeometry(0.95, 0.05, 0.56);
+
+    const top = new THREE.Mesh(topGeo, steelMat);
+    top.position.y = 0.85;
+    top.castShadow = true;
+    top.receiveShadow = true;
+    tableGroup.add(top);
+
+    const ped = new THREE.Mesh(pedGeo, steelMat);
+    ped.position.y = 0.43;
+    ped.castShadow = true;
+    tableGroup.add(ped);
+
+    const base = new THREE.Mesh(baseGeo2, steelMat);
+    base.position.y = 0.025;
+    base.receiveShadow = true;
+    tableGroup.add(base);
+
+    const tShGeo = new THREE.PlaneGeometry(2.4, 1.25);
+    const shMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+    });
+    const tableShadow = new THREE.Mesh(tShGeo, shMat);
+    tableShadow.rotation.x = -Math.PI / 2;
+    tableShadow.position.y = 0.004;
+    tableGroup.add(tableShadow);
+    scene.add(tableGroup);
+
+    // Crisp surgical sheet folded neatly across lower torso/legs of supine patient
+    const drapeGeo = new THREE.BoxGeometry(0.96, 0.09, 0.68);
+    const drapeMat = new THREE.MeshStandardMaterial({
+      color: 0xe7eaee,
+      roughness: 0.9,
+    });
+    this.sheetDrape = new THREE.Mesh(drapeGeo, drapeMat);
+    this.sheetDrape.position.set(0.32, 0.92, 0);
+    this.sheetDrape.castShadow = true;
+    this.sheetDrape.receiveShadow = true;
+    scene.add(this.sheetDrape);
+
+    // Side trolley with taped Polaroids (zero text)
+    const sideTable = new THREE.Group();
+    sideTable.position.set(1.68, 0, 0.25);
+    sideTable.rotation.y = -0.35;
+    const stTopGeo = new THREE.BoxGeometry(0.78, 0.04, 0.52);
+    const stLegGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.76, 10);
+    const stTop = new THREE.Mesh(stTopGeo, steelMat);
+    stTop.position.y = 0.76;
+    stTop.castShadow = true;
+    stTop.receiveShadow = true;
+    sideTable.add(stTop);
+    [
+      [-0.34, -0.21],
+      [0.34, -0.21],
+      [-0.34, 0.21],
+      [0.34, 0.21],
+    ].forEach(([lx, lz]) => {
+      const l = new THREE.Mesh(stLegGeo, steelMat);
+      l.position.set(lx, 0.38, lz);
+      l.castShadow = true;
+      sideTable.add(l);
+    });
+
+    const folderGeo = new THREE.PlaneGeometry(0.46, 0.46);
+    const folderMat = new THREE.MeshStandardMaterial({
+      map: dossierTex,
+      roughness: 0.8,
+    });
+    const folder = new THREE.Mesh(folderGeo, folderMat);
+    folder.rotation.x = -Math.PI / 2;
+    folder.position.set(0, 0.783, 0);
+    sideTable.add(folder);
+    scene.add(sideTable);
+
+    // Bedside live ECG monitor cart facing camera (diegetic clinical telemetry, no screen labels)
+    const monitorStand = new THREE.Group();
+    monitorStand.position.set(-1.55, 0, -0.55);
+    monitorStand.rotation.y = 0.28;
+    const mPostGeo = new THREE.CylinderGeometry(0.02, 0.025, 1.38, 10);
+    const mPost = new THREE.Mesh(mPostGeo, steelMat);
+    mPost.position.y = 0.69;
+    monitorStand.add(mPost);
+
+    const mFrameGeo = new THREE.BoxGeometry(0.54, 0.36, 0.06);
+    const mFrameMat = new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.45, metalness: 0.4 });
+    const mFrame = new THREE.Mesh(mFrameGeo, mFrameMat);
+    mFrame.position.set(0, 1.44, 0);
+    monitorStand.add(mFrame);
+
+    this.ecgCanvas = document.createElement('canvas');
+    this.ecgCanvas.width = 256;
+    this.ecgCanvas.height = 160;
+    this.ecgCtx = this.ecgCanvas.getContext('2d')!;
+    this.ecgTex = new THREE.CanvasTexture(this.ecgCanvas);
+    this.ecgTex.colorSpace = THREE.SRGBColorSpace;
+    const mScreenGeo = new THREE.PlaneGeometry(0.48, 0.3);
+    const mScreenMat = new THREE.MeshBasicMaterial({ map: this.ecgTex });
+    const mScreen = new THREE.Mesh(mScreenGeo, mScreenMat);
+    mScreen.position.set(0, 1.44, 0.032);
+    monitorStand.add(mScreen);
+    scene.add(monitorStand);
+
+    // Subtle hologram scan curtain bar sweeping head-to-toe over the autopsy table
+    const scanGeo = new THREE.BoxGeometry(0.015, 0.72, 0.96);
+    const scanMat = new THREE.MeshBasicMaterial({
+      color: 0xaadfff,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    this.scanBar = new THREE.Mesh(scanGeo, scanMat);
+    this.scanBar.position.set(0, 1.25, 0);
+    scene.add(this.scanBar);
+    this.disposables.push(
+      mPostGeo,
+      mFrameGeo,
+      mFrameMat,
+      mScreenGeo,
+      mScreenMat,
+      this.ecgTex,
+      scanGeo,
+      scanMat,
+    );
+
+    // Subtle clinical air mist/condensation drifting in light
+    const mCount = 110;
+    const mPos = new Float32Array(mCount * 3);
+    for (let i = 0; i < mCount; i++) {
+      mPos[i * 3] = (Math.sin(i * 11.7) * 0.5) * 5.2;
+      mPos[i * 3 + 1] = 0.25 + ((i * 0.41) % 2.6);
+      mPos[i * 3 + 2] = -2.2 + ((i * 0.79) % 4.5);
+    }
+    const mGeo = new THREE.BufferGeometry();
+    mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
+    const mMat = new THREE.PointsMaterial({
+      color: 0xdce4ee,
+      size: 0.02,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    this.mistMesh = new THREE.Points(mGeo, mMat);
+    scene.add(this.mistMesh);
+
+    const wShGeo = new THREE.PlaneGeometry(0.85, 0.85);
+
+    this.disposables.push(
+      whiteMat,
+      trimMat,
+      steelMat,
+      lampFaceMat,
+      folderMat,
+      drapeMat,
+      shMat,
+      mMat,
+      floorGeo,
+      backWallGeo,
+      sideWallGeo,
+      ribGeo,
+      baseGeo,
+      rodGeo,
+      lampDomeGeo,
+      lampFaceGeo,
+      topGeo,
+      pedGeo,
+      baseGeo2,
+      tShGeo,
+      drapeGeo,
+      stTopGeo,
+      stLegGeo,
+      folderGeo,
+      mGeo,
+      wShGeo,
+    );
+
+    // Centered-pelvis supine patient aligned flat ON stainless table (head -X, feet +X, face +Y)
+    this.supineWrapper.rotation.x = -Math.PI / 2;
+    this.patient = new ManActor(assets, this.maxAniso);
+    this.patient.root.position.set(0, -CENTERED_SUPINE_HALF_LEN, 0);
+    this.supineWrapper.add(this.patient.root);
+    this.supineOuter.rotation.set(0, Math.PI / 2, 0);
+    this.supineOuter.position.set(0, 1.015, 0);
+    this.supineOuter.add(this.supineWrapper);
+    scene.add(this.supineOuter);
+
+    // Silent watchers facing the autopsy table in background (leave one by one in valley until one remains)
+    const watcherSpecs = [
+      { x: -1.85, z: -1.75, yaw: 0.45, leaveStart: 128 },
+      { x: -0.65, z: -2.05, yaw: 0.14, leaveStart: 142 },
+      { x: 0.65, z: -2.05, yaw: -0.14, leaveStart: 158 },
+      { x: 1.85, z: -1.75, yaw: -0.45, leaveStart: 999 }, // One remains
+    ];
+    watcherSpecs.forEach((ws, idx) => {
+      const w = new ManActor(assets, this.maxAniso, { usePerfTier: true });
+      w.root.position.set(ws.x, 0, ws.z);
+      w.root.rotation.y = ws.yaw;
+      scene.add(w.root);
+
+      const shadow = new THREE.Mesh(wShGeo, shMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(ws.x, 0.004, ws.z);
+      scene.add(shadow);
+
+      this.watchers.push({
+        actor: w,
+        shadow,
+        basePos: new THREE.Vector3(ws.x, 0, ws.z),
+        leaveStart: ws.leaveStart,
+      });
+    });
+
+    this.buildHologramOrgans(scene);
+
+    camera.position.set(0.35, 1.78, 3.45);
+    camera.lookAt(0.05, 1.05, 0);
+  }
+
+  private buildHologramOrgans(scene: THREE.Scene): void {
+    const specs = [
+      { name: 'stomach', riseBar: 4, x: 0.06, z: 0.08, peakY: 1.52, color: 0xa4c9d8, isHeart: false },
+      { name: 'liver', riseBar: 10, x: 0.02, z: -0.14, peakY: 1.65, color: 0x9ec0d4, isHeart: false },
+      { name: 'kidneys', riseBar: 16, x: 0.14, z: 0.0, peakY: 1.48, color: 0xb2d2e0, isHeart: false },
+      { name: 'lungs', riseBar: 22, x: -0.18, z: 0.0, peakY: 1.78, color: 0xb8d9e8, isHeart: false },
+      { name: 'brain', riseBar: 27, x: -0.56, z: 0.0, peakY: 1.7, color: 0xc2e2ef, isHeart: false },
+      { name: 'heart', riseBar: 32, x: -0.18, z: 0.04, peakY: 2.04, color: 0xd9f0fa, isHeart: true },
+    ];
+
+    specs.forEach((sp) => {
+      const group = new THREE.Group();
+      const mat = createHoloMat(sp.color);
+      this.disposables.push(mat);
+
+      if (sp.name === 'heart') {
+        const mainGeo = new THREE.SphereGeometry(0.115, 22, 18);
+        mainGeo.scale(0.9, 1.22, 0.82);
+        const main = new THREE.Mesh(mainGeo, mat);
+        main.rotation.z = 0.28;
+        group.add(main);
+        const aortaGeo = new THREE.TorusGeometry(0.065, 0.022, 10, 20, Math.PI * 1.1);
+        const aorta = new THREE.Mesh(aortaGeo, mat);
+        aorta.position.set(0.01, 0.13, 0);
+        group.add(aorta);
+        const ringGeo = new THREE.TorusGeometry(0.19, 0.004, 8, 36);
+        const ring = new THREE.Mesh(ringGeo, mat);
+        ring.rotation.x = Math.PI / 2;
+        group.add(ring);
+        this.disposables.push(mainGeo, aortaGeo, ringGeo);
+      } else if (sp.name === 'lungs') {
+        const lobeGeo = new THREE.SphereGeometry(0.095, 18, 16);
+        lobeGeo.scale(0.82, 1.45, 0.78);
+        const left = new THREE.Mesh(lobeGeo, mat);
+        left.position.set(0, 0, -0.095);
+        const right = new THREE.Mesh(lobeGeo, mat);
+        right.position.set(0, 0, 0.095);
+        const tracheaGeo = new THREE.CylinderGeometry(0.016, 0.018, 0.16, 12);
+        const trachea = new THREE.Mesh(tracheaGeo, mat);
+        trachea.position.y = 0.12;
+        group.add(left, right, trachea);
+        this.disposables.push(lobeGeo, tracheaGeo);
+      } else if (sp.name === 'brain') {
+        const hemiGeo = new THREE.SphereGeometry(0.085, 20, 16);
+        hemiGeo.scale(1.18, 0.88, 0.75);
+        const lH = new THREE.Mesh(hemiGeo, mat);
+        lH.position.z = -0.042;
+        const rH = new THREE.Mesh(hemiGeo, mat);
+        rH.position.z = 0.042;
+        group.add(lH, rH);
+        this.disposables.push(hemiGeo);
+      } else if (sp.name === 'kidneys') {
+        const kGeo = new THREE.CapsuleGeometry(0.036, 0.055, 8, 12);
+        const k1 = new THREE.Mesh(kGeo, mat);
+        k1.position.z = -0.09;
+        const k2 = new THREE.Mesh(kGeo, mat);
+        k2.position.z = 0.09;
+        group.add(k1, k2);
+        this.disposables.push(kGeo);
+      } else {
+        const orgGeo = new THREE.SphereGeometry(0.088, 18, 14);
+        orgGeo.scale(1.25, 0.75, 0.85);
+        group.add(new THREE.Mesh(orgGeo, mat));
+        this.disposables.push(orgGeo);
+      }
+
+      group.position.set(sp.x, 1.0, sp.z);
+      scene.add(group);
+      this.organs.push({
+        group,
+        material: mat,
+        riseTime: sp.riseBar * BAR_INTERVAL,
+        targetOffset: new THREE.Vector3(sp.x, 1.0, sp.z),
+        peakHeight: sp.peakY,
+        isHeart: sp.isHeart,
+      });
+    });
+  }
+
+  onAssetsChanged(): void {
+    this.patient.rebuildVisual(this.maxAniso);
+    this.watchers.forEach((w) => w.actor.rebuildVisual(this.maxAniso));
+  }
+
+  update(
+    song: SongState,
+    dt: number,
+    _assets: AssetStore,
+    cameraMode: CameraMode = 'sequence',
+  ): LensSettings {
+    const t = song.time;
+
+    // 1. Quiet impossible anomaly: patient chest takes one deep involuntary breath at 1:18 + subtle hand opening at finale
+    const suddenBreath = song.isSilence ? 0 : song.climaxFactor * 0.95 + song.beatPulse * 0.14;
+    const handOpen = song.isSilence ? 0.85 : smoothstep(192, 206, t);
+
+    this.patient.setPose(
+      {
+        supineAmount: 0,
+        eyeClosed: 1,
+        breath: suddenBreath,
+        handOpen,
+        clipKind: 'none',
+      },
+      0,
+    );
+
+    // Sweeping optical scanner bar across patient length + live ECG monitor waveform
+    this.scanBar.position.x = song.isSilence ? 0 : Math.sin(t * 0.72) * 0.92;
+    this.scanBar.visible = !song.isSilence;
+    this.drawEcgWaveform(song);
+
+    // Sheet edge gently breathes with air currents / patient breath
+    this.sheetDrape.position.y = 0.92 + suddenBreath * 0.014;
+    this.sheetDrape.rotation.z = song.isSilence ? 0 : Math.sin(t * 0.9) * 0.008;
+
+    // 2. Overhead surgical light gently sways & sweeps subtle highlight across steel table
+    if (!song.isSilence) {
+      this.lampPivot.rotation.z = Math.sin(t * 0.55) * 0.028;
+      this.lampPivot.rotation.x = Math.cos(t * 0.42) * 0.018;
+      this.surgicalKey.position.x = 0.6 + Math.sin(t * 0.48) * 0.35;
+      this.mistMesh.rotation.y = t * 0.02;
+    }
+
+    // 3. Watchers stand in Standing Idle with phase offset, drifting out one by one in the valley until 1 stays
+    for (let i = 0; i < this.watchers.length; i++) {
+      const w = this.watchers[i];
+      const leaveProg = smoothstep(w.leaveStart, w.leaveStart + 10, t);
+      const slideX = w.basePos.x + (w.basePos.x < 0 ? -leaveProg * 3.8 : leaveProg * 3.8);
+      w.actor.root.position.set(slideX, 0, w.basePos.z);
+      w.shadow.position.set(slideX, 0.004, w.basePos.z);
+      w.actor.root.visible = leaveProg < 0.98;
+      w.shadow.visible = leaveProg < 0.98;
+
+      w.actor.setPose(
+        {
+          headPitchDeg: 10 - song.climaxFactor * 6,
+          breath: song.isSilence ? 0 : song.beatPulse * 0.25,
+          clipKind: 'standingIdle',
+          clipPhaseOffset: i * 1.1,
+        },
+        song.isSilence ? 0 : dt,
+      );
+    }
+
+    // 4. Holograms
+    const sinkOut = 1 - smoothstep(206, 222.2, t);
+    for (let i = 0; i < this.organs.length; i++) {
+      const org = this.organs[i];
+      const riseEnv = smoothstep(org.riseTime, org.riseTime + 3.2, t) * sinkOut;
+      const climaxBoost = org.isHeart ? song.climaxFactor * 0.42 : song.climaxFactor * 0.14;
+      const surgeBoost = song.surgeFactor * (org.isHeart ? 0.16 : 0.08);
+      const bob = song.isSilence ? 0 : Math.sin(t * 1.1 + i) * 0.018 * (1 - song.valleyFactor * 0.7);
+
+      const y = THREE.MathUtils.lerp(0.98, org.peakHeight, riseEnv) + climaxBoost + surgeBoost + bob;
+      org.group.position.set(org.targetOffset.x, y, org.targetOffset.z);
+
+      const rotSpeed = song.isSilence ? 0 : song.valleyFactor > 0.5 ? 0.08 : 0.34;
+      org.group.rotation.y = (t - org.riseTime) * rotSpeed + i * 0.9;
+
+      const scale = org.isHeart
+        ? 1.0 + song.climaxFactor * 0.32 + song.beatPulse * 0.06
+        : 0.92 + riseEnv * 0.12;
+      org.group.scale.setScalar(scale);
+
+      org.material.uniforms.uOpacity.value = song.isSilence ? 0 : riseEnv;
+      org.material.uniforms.uPulse.value = song.isSilence ? 0 : song.beatPulse;
+      org.group.visible = !song.isSilence && riseEnv > 0.01;
+    }
+
+    if (cameraMode === 'one-take') {
+      const push = song.climaxFactor * 0.95 + song.surgeFactor * 0.35;
+      this.camera.position.set(0.35 - push * 0.25, 1.78 - push * 0.12, 3.45 - push);
+      this.camera.lookAt(-0.1, 1.15 + song.climaxFactor * 0.38, 0);
+    }
+
+    return {
+      focusDistance: this.camera.position.distanceTo(this.supineOuter.position),
+      aperture: 0.16,
+    };
+  }
+
+  private drawEcgWaveform(song: SongState): void {
+    const ctx = this.ecgCtx;
+    const w = 256;
+    const h = 160;
+    ctx.fillStyle = '#071014';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.strokeStyle = song.climaxFactor > 0.35 ? '#d8f4ff' : '#4ec29b';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    const flatline = song.isSilence || song.peakWindowFactor > 0.75;
+    for (let x = 0; x < w; x += 2) {
+      const phase = ((x / w) * 2.2 + song.time * 1.1) % 1;
+      let y = h * 0.56;
+      if (!flatline) {
+        const spike =
+          Math.exp(-Math.pow((phase - 0.35) * 32, 2)) * 46 -
+          Math.exp(-Math.pow((phase - 0.39) * 36, 2)) * 22 +
+          Math.exp(-Math.pow((phase - 0.52) * 18, 2)) * 12;
+        y -= spike * (0.45 + song.intensity * 0.75);
+      }
+      if (x === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    this.ecgTex.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.disposables.forEach((d) => d.dispose());
+    this.disposables = [];
+    this.watchers = [];
+    this.organs = [];
+  }
+}
