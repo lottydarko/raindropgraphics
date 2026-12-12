@@ -4,7 +4,22 @@ import { BEAT_INTERVAL, SongState, clamp01, smoothstep } from '../engine/songMap
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { GestureMode, ManActor } from '../engine/characterRig';
-import { createContactShadowTexture } from '../engine/proceduralTextures';
+import {
+  createContactShadowTexture,
+  getSharedContactShadowTexture,
+  getSharedCornerGrimeTexture,
+  getSharedMasonryStoneTextures,
+  getSharedSoftGlowTexture,
+} from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addElectricalOutlet,
+  addFloorCable,
+  getSharedBarkTextures,
+  getSharedClapboardTextures,
+  getSharedFoliageLeafTexture,
+  getSharedShingleTextures,
+} from '../engine/roomDetails';
 
 /**
  * 16. THE DOOR — Lotty: "I wanna see a door get knocked with just the hand
@@ -152,111 +167,7 @@ function canvasTex(
   return t;
 }
 
-/**
- * The far Lotty, painted from the real capture: dark skin, short hair and
- * beard, big white headphones, white sleeveless shirt, black pants. Three
- * waiting-around variants (arms down / arms folded / one hand up) so the
- * hill never reads as one stamp. Alpha-tested, so edges stay hard.
- */
-function lottyImpostorTex(variant: number): THREE.CanvasTexture {
-  return canvasTex(192, 512, (c) => {
-    const skin = '#5d3d2c', skinLit = '#75513b', hair = '#171210';
-    const shirt = '#e9e7e1', shirtShade = '#c9c6bd', pants = '#1d1e23';
-    const cx = 96 + (variant === 1 ? -3 : variant === 2 ? 3 : 0);
-    const lean = variant === 1 ? -4 : variant === 2 ? 5 : 0;
-    c.clearRect(0, 0, 192, 512);
-    // Legs: black pants, slight stance difference per variant
-    const spread = [17, 13, 21][variant];
-    c.fillStyle = pants;
-    for (const s of [-1, 1]) {
-      c.beginPath();
-      c.moveTo(cx + s * 6, 268);
-      c.lineTo(cx + s * 30, 272);
-      c.lineTo(cx + s * (spread + 11), 486);
-      c.lineTo(cx + s * (spread - 8), 486);
-      c.lineTo(cx + s * 3, 340);
-      c.closePath(); c.fill();
-    }
-    c.fillStyle = 'rgba(255,255,255,.07)';
-    c.fillRect(cx - 26, 280, 7, 190); c.fillRect(cx + 12, 280, 6, 190);
-    // Shoes
-    c.fillStyle = '#121317';
-    for (const s of [-1, 1]) {
-      c.beginPath(); c.ellipse(cx + s * spread + s * 2, 497, 17, 8, 0, 0, Math.PI * 2); c.fill();
-    }
-    // Arms behind the shirt edge (drawn first, sleeves are sleeveless)
-    c.strokeStyle = skin; c.lineCap = 'round';
-    if (variant === 2) {
-      // One hand up in a lazy wave, the other down
-      c.lineWidth = 21;
-      c.beginPath(); c.moveTo(cx + 38, 132); c.lineTo(cx + 66, 96); c.lineTo(cx + 60, 48); c.stroke();
-      c.fillStyle = skinLit;
-      c.beginPath(); c.ellipse(cx + 59, 40, 10, 13, 0.2, 0, Math.PI * 2); c.fill();
-      c.lineWidth = 20;
-      c.beginPath(); c.moveTo(cx - 38, 134); c.lineTo(cx - 50, 205); c.lineTo(cx - 44, 268); c.stroke();
-    } else if (variant === 0) {
-      c.lineWidth = 20;
-      for (const s of [-1, 1]) {
-        c.beginPath();
-        c.moveTo(cx + s * 38, 134);
-        c.lineTo(cx + s * 52, 208);
-        c.lineTo(cx + s * 45, 274);
-        c.stroke();
-      }
-    }
-    // White sleeveless shirt with a lived-in hem
-    c.fillStyle = shirt;
-    c.beginPath();
-    c.moveTo(cx - 34 + lean, 122);
-    c.quadraticCurveTo(cx + lean, 108, cx + 34 + lean, 122);
-    c.lineTo(cx + 38, 196);
-    c.lineTo(cx + 34, 282);
-    c.quadraticCurveTo(cx, 292, cx - 34, 282);
-    c.lineTo(cx - 38, 196);
-    c.closePath(); c.fill();
-    c.fillStyle = shirtShade;
-    c.beginPath();
-    c.moveTo(cx + 18 + lean, 116); c.lineTo(cx + 34 + lean, 122);
-    c.lineTo(cx + 38, 196); c.lineTo(cx + 34, 282); c.lineTo(cx + 16, 286);
-    c.closePath(); c.fill();
-    c.strokeStyle = 'rgba(120,116,105,.5)'; c.lineWidth = 3;
-    c.beginPath(); c.moveTo(cx - 24, 205); c.quadraticCurveTo(cx, 214, cx + 22, 204); c.stroke();
-    c.beginPath(); c.moveTo(cx - 20, 248); c.quadraticCurveTo(cx + 2, 256, cx + 24, 247); c.stroke();
-    // Bare shoulders over the shirt line
-    c.fillStyle = skin;
-    for (const s of [-1, 1]) {
-      c.beginPath(); c.ellipse(cx + s * 38 + lean, 132, 14, 17, s * 0.3, 0, Math.PI * 2); c.fill();
-    }
-    if (variant === 1) {
-      // Arms folded, waiting as long as it takes
-      c.strokeStyle = skin; c.lineWidth = 20;
-      c.beginPath(); c.moveTo(cx - 40, 136); c.lineTo(cx - 48, 196); c.lineTo(cx + 22, 222); c.stroke();
-      c.strokeStyle = skinLit; c.lineWidth = 19;
-      c.beginPath(); c.moveTo(cx + 40, 136); c.lineTo(cx + 48, 192); c.lineTo(cx - 20, 208); c.stroke();
-    }
-    // Neck, head, beard, hair
-    c.fillStyle = skin;
-    c.fillRect(cx - 10 + lean, 96, 20, 26);
-    c.beginPath(); c.ellipse(cx + lean, 68, 24, 31, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = skinLit;
-    c.beginPath(); c.ellipse(cx - 6 + lean, 62, 15, 22, -0.15, 0, Math.PI * 2); c.fill();
-    c.fillStyle = hair;
-    c.beginPath(); c.ellipse(cx + lean, 44, 25, 17, 0, Math.PI, Math.PI * 2); c.fill(); // hair
-    c.beginPath(); c.ellipse(cx + lean, 88, 19, 15, 0, 0, Math.PI); c.fill();            // beard
-    c.fillRect(cx - 19 + lean, 72, 6, 18); c.fillRect(cx + 13 + lean, 72, 6, 18);
-    c.fillStyle = 'rgba(20,14,11,.85)';
-    c.fillRect(cx - 14 + lean, 63, 8, 3.4); c.fillRect(cx + 6 + lean, 63, 8, 3.4); // eyes
-    // The white headphones — the read at any distance
-    c.strokeStyle = '#d8d6d0'; c.lineWidth = 7;
-    c.beginPath(); c.ellipse(cx + lean, 58, 29, 30, 0, Math.PI * 1.02, Math.PI * 1.98); c.stroke();
-    for (const s of [-1, 1]) {
-      c.fillStyle = '#f0eee8';
-      c.beginPath(); c.ellipse(cx + s * 28 + lean, 70, 10.5, 16, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#c4c1b8';
-      c.beginPath(); c.ellipse(cx + s * 28 + lean, 70, 5.5, 10, 0, 0, Math.PI * 2); c.fill();
-    }
-  });
-}
+
 
 type V3 = [number, number, number];
 interface DoorShot {
@@ -360,16 +271,13 @@ export class DoorSimulation implements RoomSimulation {
   private heroShadow!: THREE.Mesh;
   private clones: ManActor[] = [];
   private cloneShadows: THREE.Mesh[] = [];
+  private crowdActors: { actor: ManActor; x: number; y: number; z: number; yaw: number; scale: number; seed: number; arriveAt: number; shadow: THREE.Mesh }[] = [];
   private doorPivot = new THREE.Group();
   private leverOut!: THREE.Group;
   private leverIn!: THREE.Group;
   private crowdGroup = new THREE.Group();
-  private crowdUniforms = {
-    uTime: { value: 0 },
-    uSway: { value: 1 },
-    uBounce: { value: 0 },
-    uDensity: { value: 0.62 },
-  };
+  private isSoftwareGl = false;
+  private crowdFrameTick = 0;
   private tvMat!: THREE.MeshBasicMaterial;
   private tvFallback!: THREE.CanvasTexture;
   private porchLight!: THREE.PointLight;
@@ -386,17 +294,19 @@ export class DoorSimulation implements RoomSimulation {
 
   init(
     scene: THREE.Scene, camera: THREE.PerspectiveCamera,
-    renderer: THREE.WebGLRenderer, assets: AssetStore,
+    renderer: THREE.WebGLRenderer, assets: AssetStore, isSoftwareGl = false,
   ): void {
     this.camera = camera;
+    this.isSoftwareGl = isSoftwareGl;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+    this.crowdActors = [];
     scene.background = new THREE.Color(0x8d7a74);
-    // Dusk air over the hill only; the interior is far inside the near plane.
-    scene.fog = new THREE.Fog(0xc99a7c, 17, 62);
+    // Dusk atmospheric fog sells neighborhood depth & army scale without flat cutouts
+    scene.fog = new THREE.Fog(0xc99a7c, 13, 48);
 
-    this.hemi = new THREE.HemisphereLight(0xf2cf9f, 0x4c4438, 0.95);
+    this.hemi = new THREE.HemisphereLight(0xf2cf9f, 0x4c4438, 0.98);
     scene.add(this.hemi);
-    const sun = new THREE.DirectionalLight(0xffc184, 1.5);
+    const sun = new THREE.DirectionalLight(0xffc184, 1.55);
     sun.position.set(-14, 7, -18);
     scene.add(sun);
     const lamp = new THREE.PointLight(0xffb36b, 14, 9, 1.9);
@@ -432,12 +342,6 @@ export class DoorSimulation implements RoomSimulation {
       parent.add(o); return o;
     };
 
-    this.buildInterior(scene, assets, mat, box, cyl);
-    this.buildDoor(scene, mat, box, cyl);
-    this.buildExterior(scene, mat, box, cyl);
-    this.buildCrowd();
-
-    // Hero: the full real capture. Clones: perf tier, idle personalities.
     const shadowTex = createContactShadowTexture(); D.push(shadowTex);
     const shGeo = new THREE.PlaneGeometry(0.95, 0.95); D.push(shGeo);
     const shMat = new THREE.MeshBasicMaterial({
@@ -450,6 +354,11 @@ export class DoorSimulation implements RoomSimulation {
       parent.add(s); return s;
     };
 
+    this.buildInterior(scene, assets, mat, box, cyl);
+    this.buildDoor(scene, mat, box, cyl);
+    this.buildExterior(scene, mat, box, cyl);
+    this.buildCrowd(assets, contact);
+
     this.hero = new ManActor(assets, this.maxAniso, {
       lotty: true, modelSlot: 'lotty', cloneMaterials: true,
     });
@@ -457,9 +366,8 @@ export class DoorSimulation implements RoomSimulation {
     this.heroShadow = contact(scene);
 
     for (let i = 0; i < CLONES.length; i++) {
-      // The knocker is the full capture: his hand opens the scene in ECU
-      // and he is the closest face at 1:18 (perf splats turn both to mush).
-      const a = new ManActor(assets, this.maxAniso, i === 0
+      // Front rows: hero quality real .vsplat actors
+      const a = new ManActor(assets, this.maxAniso, i < 3
         ? { lotty: true, modelSlot: 'lotty', cloneMaterials: true }
         : { usePerfTier: true, cloneMaterials: true });
       a.root.position.set(CLONES[i].x, groundY(CLONES[i].z), CLONES[i].z);
@@ -592,6 +500,75 @@ export class DoorSimulation implements RoomSimulation {
     D.push(shadeMat);
     cyl(scene, 0.17, 0.22, 0.3, shadeMat, -1.35, 1.64, 5.7, 18);
 
+    // Grounded interior furniture contact shadows + warm lamp/hall pools + corner grime
+    const sharedContact = getSharedContactShadowTexture();
+    const glowTex = getSharedSoftGlowTexture();
+    const grimeTex = getSharedCornerGrimeTexture();
+    const furnShGeo = new THREE.PlaneGeometry(1, 1);
+    const furnShMat = new THREE.MeshBasicMaterial({
+      map: sharedContact,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+    });
+    D.push(furnShGeo, furnShMat);
+    const addFurnSh = (x: number, z: number, sx: number, sz: number) => {
+      const m = new THREE.Mesh(furnShGeo, furnShMat);
+      m.rotation.x = -Math.PI / 2;
+      m.scale.set(sx, sz, 1);
+      m.position.set(x, 0.005, z);
+      scene.add(m);
+    };
+    addFurnSh(0.45, 5.5, 2.55, 1.3);
+    addFurnSh(1.15, 4.35, 1.3, 0.78);
+    addFurnSh(2.35, 0.38, 1.75, 0.65);
+    addFurnSh(-1.55, 0.34, 1.2, 0.52);
+    addFurnSh(-3.55, 4.4, 0.65, 1.7);
+    addFurnSh(3.25, 5.9, 0.58, 0.58);
+
+    const warmPoolMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffbe74,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    D.push(warmPoolMat);
+    const lampPool = new THREE.Mesh(furnShGeo, warmPoolMat);
+    lampPool.rotation.x = -Math.PI / 2;
+    lampPool.scale.set(2.3, 2.3, 1);
+    lampPool.position.set(-1.35, 0.007, 5.7);
+    scene.add(lampPool);
+
+    const hallPool = new THREE.Mesh(furnShGeo, warmPoolMat);
+    hallPool.rotation.x = -Math.PI / 2;
+    hallPool.scale.set(2.6, 2.6, 1);
+    hallPool.position.set(0.4, 0.006, 2.6);
+    scene.add(hallPool);
+
+    const intGrimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    D.push(intGrimeMat);
+    const backGrime = new THREE.Mesh(furnShGeo, intGrimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.rotation.z = Math.PI;
+    backGrime.scale.set(7.4, 0.45, 1);
+    backGrime.position.set(0, 0.004, 6.62);
+    scene.add(backGrime);
+    for (const sx of [-1, 1]) {
+      const sGrime = new THREE.Mesh(furnShGeo, intGrimeMat);
+      sGrime.rotation.x = -Math.PI / 2;
+      sGrime.rotation.z = sx < 0 ? -Math.PI / 2 : Math.PI / 2;
+      sGrime.scale.set(6.7, 0.45, 1);
+      sGrime.position.set(sx * 3.56, 0.004, 3.42);
+      scene.add(sGrime);
+    }
+
     // TV beside the door, playing the actual video when it is loaded
     this.tvFallback = canvasTex(256, 144, (c) => {
       const g = c.createRadialGradient(128, 66, 8, 128, 66, 150);
@@ -608,6 +585,19 @@ export class DoorSimulation implements RoomSimulation {
     const tv = new THREE.Mesh(tvGeo, this.tvMat);
     tv.position.set(2.35, 1.52, 0.235);
     scene.add(tv);
+    const tvGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      roughness: 0.08,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.06,
+      transparent: true,
+      opacity: 0.12,
+      depthWrite: false,
+    });
+    D.push(tvGlassMat);
+    const tvGlass = new THREE.Mesh(tvGeo, tvGlassMat);
+    tvGlass.position.set(2.35, 1.52, 0.239);
+    scene.add(tvGlass);
     box(scene, 1.5, 0.42, 0.4, darkWood, 2.35, 0.21, 0.38); // media console
     box(scene, 0.34, 0.07, 0.24, mat(0x1d1e22, 0.5), 2.05, 0.46, 0.38);
 
@@ -694,6 +684,13 @@ export class DoorSimulation implements RoomSimulation {
     const globe = new THREE.Mesh(globeGeo, globeMat);
     globe.position.set(0.4, 2.6, 2.6);
     scene.add(globe);
+
+    // Living room architectural trim: outlets, floor cords, HVAC register
+    addElectricalOutlet(scene, 2.08, 0.36, 0.16, 0);
+    addElectricalOutlet(scene, -1.68, 0.36, 6.77, Math.PI);
+    addAirVent(scene, -2.7, 0.24, 0.16, 0);
+    addFloorCable(scene, [[2.08, 0.34, 0.18], [2.14, 0.02, 0.32], [2.25, 0.42, 0.35]], 0.009, D);
+    addFloorCable(scene, [[-1.35, 0.03, 5.7], [-1.52, 0.012, 6.32], [-1.68, 0.34, 6.75]], 0.008, D);
   }
 
   private buildDoor(scene: THREE.Scene, mat: MatFn, box: BoxFn, cyl: CylFn): void {
@@ -821,26 +818,36 @@ export class DoorSimulation implements RoomSimulation {
   private buildExterior(scene: THREE.Scene, mat: MatFn, box: BoxFn, cyl: CylFn): void {
     const D = this.disposables;
     const rng = mulberry(4242);
-    // Dusk sky: peach horizon, low sun left, thin cloud bands
+    const clapboard = getSharedClapboardTextures(this.maxAniso);
+    const shingles = getSharedShingleTextures(this.maxAniso);
+    const barkTex = getSharedBarkTextures(this.maxAniso);
+    const leafTex = getSharedFoliageLeafTexture(this.maxAniso);
+    const stone = getSharedMasonryStoneTextures(this.maxAniso);
+    const glowTex = getSharedSoftGlowTexture();
+
+    // Dusk sky: rich twilight amber-violet gradient with layered sunset clouds
     const skyTex = canvasTex(1024, 384, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 384);
-      g.addColorStop(0, '#3d4d6e'); g.addColorStop(0.38, '#7d7186');
-      g.addColorStop(0.68, '#c98a6d'); g.addColorStop(0.88, '#eda96e');
+      g.addColorStop(0, '#2a3958'); g.addColorStop(0.36, '#6e657d');
+      g.addColorStop(0.68, '#c68468'); g.addColorStop(0.88, '#eba568');
       g.addColorStop(1, '#f4bd7d');
       c.fillStyle = g; c.fillRect(0, 0, 1024, 384);
-      const sun = c.createRadialGradient(300, 330, 4, 300, 330, 230);
+      const sun = c.createRadialGradient(300, 330, 4, 300, 330, 240);
       sun.addColorStop(0, 'rgba(255,226,170,.95)');
-      sun.addColorStop(0.18, 'rgba(255,190,120,.55)');
+      sun.addColorStop(0.22, 'rgba(255,190,120,.55)');
       sun.addColorStop(1, 'rgba(255,180,110,0)');
-      c.fillStyle = sun; c.fillRect(0, 60, 760, 324);
+      c.fillStyle = sun; c.fillRect(0, 50, 780, 334);
       c.fillStyle = 'rgba(255,236,196,.95)';
       c.beginPath(); c.arc(300, 332, 21, 0, Math.PI * 2); c.fill();
-      for (let i = 0; i < 42; i++) {
-        const y = 30 + rng() * 240, w = 90 + rng() * 300;
-        c.fillStyle = y > 190 ? `rgba(214,138,110,${0.12 + rng() * 0.2})` : `rgba(70,72,98,${0.14 + rng() * 0.2})`;
-        c.beginPath();
-        c.ellipse(rng() * 1024, y, w / 2, 3.5 + rng() * 7, 0, 0, Math.PI * 2);
-        c.fill();
+      for (let i = 0; i < 64; i++) {
+        const y = 24 + rng() * 255, w = 80 + rng() * 280;
+        const cx = rng() * 1024;
+        c.fillStyle = y > 185 ? `rgba(222,148,116,${0.14 + rng() * 0.22})` : `rgba(56,60,88,${0.18 + rng() * 0.22})`;
+        c.beginPath(); c.ellipse(cx, y, w / 2, 4 + rng() * 8, 0, 0, Math.PI * 2); c.fill();
+        if (y > 180) {
+          c.fillStyle = 'rgba(255,212,158,0.16)';
+          c.beginPath(); c.ellipse(cx - 12, y + 3, w * 0.36, 2 + rng() * 3, 0, 0, Math.PI * 2); c.fill();
+        }
       }
     });
     D.push(skyTex);
@@ -851,52 +858,82 @@ export class DoorSimulation implements RoomSimulation {
     sky.position.set(0, 17, -68);
     scene.add(sky);
 
-    // Facade: siding, the window from the other side, porch light, mailbox
-    const siding = canvasTex(256, 256, (c) => {
-      c.fillStyle = '#9a8a76'; c.fillRect(0, 0, 256, 256);
-      for (let y = 0; y < 256; y += 22) {
-        c.fillStyle = '#a8947c'; c.fillRect(0, y, 256, 18);
-        c.fillStyle = 'rgba(240,220,190,.35)'; c.fillRect(0, y, 256, 2.5);
-        c.fillStyle = 'rgba(52,42,32,.75)'; c.fillRect(0, y + 18, 256, 4);
-      }
-      for (let i = 0; i < 700; i++) {
-        c.fillStyle = `rgba(70,58,44,${rng() * 0.18})`;
-        c.fillRect(rng() * 256, rng() * 256, 3, 1.6);
-      }
-    }, true);
-    siding.repeat.set(5, 1.6); D.push(siding);
-    const sidingMat = mat(0xffffff, 0.94, { map: siding });
-    const trimMat = mat(0xe2d7c0, 0.8);
+    // Hero house facade: beveled clapboard siding, corner trim, stone skirt, porch columns, shingle roof
+    const heroSidingMat = new THREE.MeshStandardMaterial({
+      color: 0xb29e88,
+      map: clapboard.map,
+      bumpMap: clapboard.bumpMap,
+      bumpScale: 0.016,
+      roughnessMap: clapboard.roughnessMap,
+      roughness: 0.88,
+    });
+    const heroRoofMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: shingles.map,
+      bumpMap: shingles.bumpMap,
+      bumpScale: 0.022,
+      roughnessMap: shingles.roughnessMap,
+      roughness: 0.92,
+    });
+    const stoneBaseMat = new THREE.MeshStandardMaterial({
+      color: 0x827d75,
+      map: stone.map,
+      bumpMap: stone.bumpMap,
+      bumpScale: 0.018,
+      roughness: 0.9,
+    });
+    const trimMat = mat(0xe2d7c0, 0.78);
+    D.push(heroSidingMat, heroRoofMat, stoneBaseMat);
+
     for (const s of [-1, 1]) {
       const w = 5.4 - 0.92;
-      box(scene, w, 3.3, 0.1, sidingMat, s * (0.92 + w / 2), 1.65, -0.1);
+      box(scene, w, 3.3, 0.1, heroSidingMat, s * (0.92 + w / 2), 1.65, -0.1);
+      box(scene, w, 0.36, 0.16, stoneBaseMat, s * (0.92 + w / 2), 0.18, -0.12);
+      box(scene, 0.14, 3.35, 0.16, trimMat, s * 5.36, 1.66, -0.12); // corner boards
     }
-    box(scene, 1.84, 3.3 - DOOR_H - 0.08, 0.1, sidingMat, 0, (3.3 + DOOR_H + 0.08) / 2, -0.1);
-    box(scene, 11.2, 0.14, 0.34, trimMat, 0, 3.36, -0.16); // eave line
-    const roofMat = mat(0x3c3638, 0.95);
-    const roof = box(scene, 11.4, 0.1, 3.4, roofMat, 0, 4.05, 1.15);
-    roof.rotation.x = -0.42; // down toward the street
-    // Small gable hood over the door, high enough to never eat the reveal
-    const hood = box(scene, 2.3, 0.07, 1.05, roofMat, 0, 2.92, -0.55);
-    hood.rotation.x = -0.3;
-    for (const s of [-1, 1]) {
-      const brace = box(scene, 0.06, 0.62, 0.06, trimMat, s * 1.02, 2.62, -0.42);
-      brace.rotation.x = 0.7;
+    box(scene, 1.84, 3.3 - DOOR_H - 0.08, 0.1, heroSidingMat, 0, (3.3 + DOOR_H + 0.08) / 2, -0.1);
+    box(scene, 11.2, 0.16, 0.36, trimMat, 0, 3.36, -0.16);
+    const roof = box(scene, 11.6, 0.12, 3.5, heroRoofMat, 0, 4.08, 1.12);
+    roof.rotation.x = -0.42;
+    const hood = box(scene, 2.5, 0.09, 1.45, heroRoofMat, 0, 2.95, -0.72);
+    hood.rotation.x = -0.28;
+    box(scene, 2.56, 0.07, 1.48, trimMat, 0, 2.9, -0.72).rotation.x = -0.28;
+    // Porch columns & rails framing the stoop cleanly outside the doorway swing
+    for (const px of [-1.42, 1.42]) {
+      box(scene, 0.13, 2.86, 0.13, trimMat, px, 1.42, -1.55);
+      box(scene, 0.2, 0.16, 0.2, trimMat, px, 0.08, -1.55);
+      box(scene, 0.08, 2.9, 0.08, mat(0x4b4a4e, 0.45, { metalness: 0.4 }), px * 3.6, 1.45, -0.22); // gutter downspout
     }
-    const warmGlass = new THREE.MeshStandardMaterial({
-      color: 0xf0c98c, emissive: 0xd98d4c, emissiveIntensity: 0.75, roughness: 0.4,
+    for (const rx of [-1.42, 1.42]) {
+      box(scene, 0.07, 0.06, 1.38, trimMat, rx, 0.82, -0.86);
+      box(scene, 0.05, 0.05, 1.38, trimMat, rx, 0.14, -0.86);
+      for (let bi = 0; bi < 4; bi++) {
+        box(scene, 0.032, 0.68, 0.032, trimMat, rx, 0.48, -0.35 - bi * 0.32);
+      }
+    }
+
+    const warmGlass = new THREE.MeshPhysicalMaterial({
+      color: 0xf4cf94,
+      emissive: 0xd98d4c,
+      emissiveIntensity: 0.82,
+      roughness: 0.14,
+      metalness: 0.06,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.1,
     });
     D.push(warmGlass);
     const facadeWindow = (x: number, w: number, h: number, y: number) => {
-      box(scene, w + 0.14, h + 0.14, 0.08, trimMat, x, y, -0.16);
+      box(scene, w + 0.16, h + 0.16, 0.08, trimMat, x, y, -0.16);
+      box(scene, w + 0.24, 0.06, 0.14, trimMat, x, y - h / 2 - 0.05, -0.19);
       box(scene, w, h, 0.06, warmGlass, x, y, -0.18);
       box(scene, 0.045, h, 0.075, trimMat, x, y, -0.19);
       box(scene, w, 0.045, 0.075, trimMat, x, y, -0.19);
       for (const s of [-1, 1])
-        box(scene, 0.3, h + 0.06, 0.04, mat(0x2d443c, 0.85), x + s * (w / 2 + 0.24), y, -0.15);
+        box(scene, 0.32, h + 0.06, 0.04, mat(0x2d443c, 0.85), x + s * (w / 2 + 0.24), y, -0.15);
     };
     facadeWindow(-2.45, 1.2, 1.58, 1.62);
     facadeWindow(2.9, 1.05, 1.35, 1.7);
+
     // Porch lantern + mailbox
     box(scene, 0.05, 0.2, 0.05, mat(0x24221f, 0.5, { metalness: 0.6 }), 1.12, 2.42, -0.2);
     const lanternMat = new THREE.MeshStandardMaterial({
@@ -922,6 +959,21 @@ export class DoorSimulation implements RoomSimulation {
     const concMat = mat(0xffffff, 0.96, { map: concrete });
     box(scene, 3.1, 0.14, 1.75, concMat, 0, -0.07, -0.88);
     box(scene, 2.2, 0.07, 0.42, concMat, 0, -0.105, -1.92);
+    const porchPoolGeo = new THREE.PlaneGeometry(2.8, 2.2);
+    const porchPoolMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffb870,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    D.push(porchPoolGeo, porchPoolMat);
+    const porchPool = new THREE.Mesh(porchPoolGeo, porchPoolMat);
+    porchPool.rotation.x = -Math.PI / 2;
+    porchPool.position.set(0.35, 0.005, -0.85);
+    scene.add(porchPool);
+
     const flat = (w: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
       const g = new THREE.PlaneGeometry(w, d); D.push(g);
       const o = new THREE.Mesh(g, m);
@@ -929,7 +981,7 @@ export class DoorSimulation implements RoomSimulation {
       scene.add(o); return o;
     };
     const grass = canvasTex(256, 256, (c) => {
-      c.fillStyle = '#3d4c30'; c.fillRect(0, 0, 256, 256);
+      c.fillStyle = '#3b4a2e'; c.fillRect(0, 0, 256, 256);
       for (let i = 0; i < 5200; i++) {
         c.fillStyle = ['#46563a', '#35442c', '#4f603c', '#5c6640'][i % 4];
         c.fillRect(rng() * 256, rng() * 256, 1.6, 3.4);
@@ -941,6 +993,8 @@ export class DoorSimulation implements RoomSimulation {
     const walkTex = concrete.clone(); walkTex.repeat.set(1, 7); D.push(walkTex);
     flat(1.35, 11.6, mat(0xffffff, 0.96, { map: walkTex }), 0, -0.118, -7.5);
     flat(64, 1.0, concMat, 0, -0.125, -13.0);
+    // Concrete curb along street edge
+    box(scene, 64, 0.12, 0.18, concMat, 0, -0.13, -13.45);
     const asphalt = canvasTex(256, 128, (c) => {
       c.fillStyle = '#333338'; c.fillRect(0, 0, 256, 128);
       for (let i = 0; i < 1800; i++) {
@@ -950,8 +1004,8 @@ export class DoorSimulation implements RoomSimulation {
       c.fillStyle = 'rgba(220,190,120,.85)'; c.fillRect(18, 61, 92, 5);
     }, true);
     asphalt.repeat.set(10, 1); D.push(asphalt);
-    flat(80, 4.4, mat(0xffffff, 0.98, { map: asphalt }), 0, -0.175, -15.6);
-    // The hill they stand on, displaced to groundY exactly
+    flat(80, 4.4, mat(0xffffff, 0.94, { map: asphalt }), 0, -0.175, -15.6);
+
     const hillGeo = new THREE.PlaneGeometry(110, 33, 20, 30); D.push(hillGeo);
     hillGeo.rotateX(-Math.PI / 2);
     const hp2 = hillGeo.attributes.position;
@@ -965,67 +1019,203 @@ export class DoorSimulation implements RoomSimulation {
     hill.position.set(0, 0, -33.5);
     scene.add(hill);
 
-    // Bushes against the house, a tree each side
-    const bushMat = mat(0x33452e, 1);
+    // Real branching trees and botanical shrubs (layered leaf-cluster cards + furrowed bark, zero sphere blobs)
+    const barkMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: barkTex.map,
+      bumpMap: barkTex.bumpMap,
+      bumpScale: 0.024,
+      roughness: 0.94,
+    });
+    const leafCardMat = new THREE.MeshStandardMaterial({
+      color: 0xb6c4a4,
+      map: leafTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.86,
+    });
+    const darkLeafCardMat = new THREE.MeshStandardMaterial({
+      color: 0x8ea082,
+      map: leafTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+    });
+    D.push(barkMat, leafCardMat, darkLeafCardMat);
+
+    const sharedLeafCardGeo = new THREE.PlaneGeometry(1, 1);
+    D.push(sharedLeafCardGeo);
+
+    const addFoliageCluster = (
+      parent: THREE.Object3D,
+      cx: number, cy: number, cz: number,
+      radius: number,
+      m: THREE.Material,
+    ) => {
+      for (let c = 0; c < 3; c++) {
+        const card = new THREE.Mesh(sharedLeafCardGeo, m);
+        card.position.set(cx, cy, cz);
+        card.scale.setScalar(radius * 2);
+        card.rotation.y = (c * Math.PI) / 3 + rng() * 0.35;
+        card.rotation.x = (rng() - 0.5) * 0.32;
+        parent.add(card);
+      }
+    };
+
     const bush = (x: number, z: number, s: number) => {
+      const y = groundY(z);
       for (let i = 0; i < 4; i++) {
-        const g = new THREE.SphereGeometry(s * (0.55 + rng() * 0.3), 9, 7); D.push(g);
-        const o = new THREE.Mesh(g, bushMat);
-        o.position.set(x + (rng() - 0.5) * s, groundY(z) + s * 0.42 + rng() * 0.14, z + (rng() - 0.5) * 0.3);
-        o.scale.y = 0.78;
-        scene.add(o);
+        addFoliageCluster(
+          scene,
+          x + (rng() - 0.5) * s * 0.75,
+          y + s * (0.34 + rng() * 0.16),
+          z + (rng() - 0.5) * 0.35,
+          s * (0.44 + rng() * 0.2),
+          i % 2 ? leafCardMat : darkLeafCardMat,
+        );
       }
     };
     bush(-1.9, -0.75, 0.75); bush(1.85, -0.7, 0.65);
     bush(-3.6, -0.8, 0.9); bush(3.9, -0.75, 0.85);
+
     const tree = (x: number, z: number, s: number) => {
       const y = groundY(z);
-      cyl(scene, 0.09 * s, 0.14 * s, 2.4 * s, mat(0x3a2e24, 1), x, y + 1.2 * s, z);
-      for (let i = 0; i < 5; i++) {
-        const g = new THREE.SphereGeometry(s * (0.95 + rng() * 0.55), 10, 8); D.push(g);
-        const o = new THREE.Mesh(g, i % 2 ? bushMat : mat(0x3d5134, 1));
-        o.position.set(
-          x + (rng() - 0.5) * 1.7 * s, y + (2.9 + rng() * 1.2) * s, z + (rng() - 0.5) * 1.2 * s,
+      const tg = new THREE.Group();
+      tg.position.set(x, y, z);
+      scene.add(tg);
+      cyl(tg, 0.1 * s, 0.18 * s, 2.5 * s, barkMat, 0, 1.25 * s, 0, 10);
+      // Primary angled limbs branching out into canopy
+      for (let b = 0; b < 4; b++) {
+        const ang = (b / 4) * Math.PI * 2 + rng() * 0.5;
+        const limb = cyl(tg, 0.04 * s, 0.085 * s, 1.6 * s, barkMat, Math.cos(ang) * 0.42 * s, 2.55 * s, Math.sin(ang) * 0.42 * s, 7);
+        limb.rotation.z = -Math.cos(ang) * 0.58;
+        limb.rotation.x = Math.sin(ang) * 0.58;
+        addFoliageCluster(
+          tg,
+          Math.cos(ang) * 0.95 * s,
+          (3.25 + rng() * 0.55) * s,
+          Math.sin(ang) * 0.95 * s,
+          (0.95 + rng() * 0.35) * s,
+          b % 2 ? leafCardMat : darkLeafCardMat,
         );
-        scene.add(o);
       }
+      addFoliageCluster(tg, 0, 3.85 * s, 0, 1.15 * s, leafCardMat);
     };
     tree(-6.4, -5.5, 1.15); tree(6.8, -6.5, 1.3);
     tree(-11, -14.5, 1.2); tree(12.5, -13.5, 1.05);
     tree(-17, -26, 1.4); tree(18, -29, 1.5); tree(-8, -40, 1.6); tree(10, -43, 1.5);
 
-    // Neighbor houses and the lit silhouettes up the hill
-    const house = (x: number, z: number, w: number, h: number, body: number, ry = 0) => {
+    // Real residential houses: stone foundation, clapboard siding, pitched shingled gable roofs, eaves, chimneys, porches, paned windows
+    const brickMat = mat(0x6e433a, 0.9);
+    const doorWoodMat = mat(0x2f2520, 0.78);
+    const gableCache = new Map<string, THREE.ExtrudeGeometry>();
+    const house = (x: number, z: number, w: number, h: number, bodyTint: number, ry = 0) => {
       const g = new THREE.Group();
       g.position.set(x, groundY(z), z); g.rotation.y = ry;
       scene.add(g);
-      box(g, w, h, w * 0.78, mat(body, 0.96), 0, h / 2, 0);
-      const rg = new THREE.ConeGeometry(w * 0.74, h * 0.52, 4); D.push(rg);
-      const r = new THREE.Mesh(rg, mat(0x383234, 0.96));
-      r.position.y = h + h * 0.26; r.rotation.y = Math.PI / 4;
-      r.scale.set(1, 1, 0.8);
-      g.add(r);
-      box(g, 0.62, 1.35, 0.08, mat(0x2c2622, 0.9), -w * 0.18, 0.68, w * 0.4);
-      for (const [wx, wy] of [[-0.34, 0.62], [0.08, 0.62], [0.36, 0.62], [-0.2, 0.3], [0.3, 0.3]] as const)
-        if (rng() > 0.22)
-          box(g, 0.52, 0.68, 0.06, warmGlass, wx * w, wy * h + 0.5, w * 0.4);
+      const d = w * 0.76;
+      const bodyMat = mat(bodyTint, 0.9, {
+        map: clapboard.map,
+        bumpMap: clapboard.bumpMap,
+        bumpScale: 0.015,
+        roughnessMap: clapboard.roughnessMap,
+      });
+
+      // Stone foundation plinth + clapboard main walls + corner trim boards
+      box(g, w + 0.12, 0.42, d + 0.12, stoneBaseMat, 0, 0.21, 0);
+      box(g, w, h, d, bodyMat, 0, 0.42 + h / 2, 0);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          box(g, 0.14, h + 0.04, 0.14, trimMat, sx * (w / 2 - 0.03), 0.42 + h / 2, sz * (d / 2 - 0.03));
+        }
+      }
+
+      // Gable triangular walls
+      const ridgeH = h * 0.42;
+      const gKey = `${w.toFixed(1)}_${ridgeH.toFixed(1)}_${d.toFixed(1)}`;
+      let gableGeo = gableCache.get(gKey);
+      if (!gableGeo) {
+        const sh = new THREE.Shape();
+        sh.moveTo(-w / 2, 0);
+        sh.lineTo(w / 2, 0);
+        sh.lineTo(0, ridgeH);
+        sh.closePath();
+        gableGeo = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
+        gableGeo.translate(0, 0, -d / 2);
+        gableCache.set(gKey, gableGeo);
+        D.push(gableGeo);
+      }
+      const gable = new THREE.Mesh(gableGeo, bodyMat);
+      gable.position.y = 0.42 + h;
+      g.add(gable);
+
+      // Pitched shingle roof slopes + fascia overhang
+      const halfSpan = w / 2 + 0.35;
+      const slopeLen = Math.hypot(halfSpan, ridgeH);
+      const slopeAng = Math.atan2(ridgeH, w / 2);
+      const roofYBase = 0.42 + h + ridgeH / 2 + 0.04;
+      for (const side of [-1, 1]) {
+        const slope = box(g, slopeLen, 0.1, d + 0.65, heroRoofMat, side * (halfSpan * 0.48), roofYBase, 0);
+        slope.rotation.z = -side * slopeAng;
+        const fascia = box(g, slopeLen + 0.02, 0.08, 0.08, trimMat, side * (halfSpan * 0.48), roofYBase - 0.04, d / 2 + 0.32);
+        fascia.rotation.z = -side * slopeAng;
+      }
+
+      // Brick chimney with cap
+      box(g, 0.56, ridgeH + 0.9, 0.56, brickMat, w * 0.24, 0.42 + h + ridgeH * 0.6, -d * 0.14);
+      box(g, 0.66, 0.09, 0.66, concMat, w * 0.24, 0.42 + h + ridgeH + 0.45, -d * 0.14);
+
+      // Covered front porch (facing +Z toward street/house)
+      const porchW = w * 0.46;
+      const porchD = 1.25;
+      const pz = d / 2 + porchD / 2;
+      box(g, porchW, 0.22, porchD, concMat, -w * 0.12, 0.11, pz);
+      box(g, porchW * 0.55, 0.12, 0.42, concMat, -w * 0.12, 0.06, pz + porchD / 2 + 0.18);
+      const porchRoof = box(g, porchW + 0.25, 0.09, porchD + 0.25, heroRoofMat, -w * 0.12, 2.55, pz);
+      porchRoof.rotation.x = 0.16;
+      for (const px of [-porchW / 2 + 0.1, porchW / 2 - 0.1]) {
+        box(g, 0.11, 2.25, 0.11, trimMat, -w * 0.12 + px, 1.32, pz + porchD / 2 - 0.12);
+      }
+
+      // Front door & multi-paned recessed windows
+      const frontZ = d / 2 + 0.02;
+      box(g, 0.92, 1.98, 0.07, trimMat, -w * 0.14, 1.42, frontZ);
+      box(g, 0.78, 1.88, 0.08, doorWoodMat, -w * 0.14, 1.4, frontZ + 0.01);
+      for (const [wx, wy] of [[-0.32, 0.7], [0.06, 0.7], [0.34, 0.7], [0.24, 0.34]] as const) {
+        if (rng() > 0.18) {
+          const cx = wx * w, cy = wy * h + 0.42;
+          box(g, 0.76, 0.96, 0.07, trimMat, cx, cy, frontZ);
+          box(g, 0.64, 0.84, 0.05, warmGlass, cx, cy, frontZ + 0.02);
+          box(g, 0.04, 0.84, 0.07, trimMat, cx, cy, frontZ + 0.03);
+          box(g, 0.64, 0.04, 0.07, trimMat, cx, cy, frontZ + 0.03);
+        }
+      }
       return g;
     };
-    house(-9.6, -2.5, 6.4, 3.6, 0x7d7268, 0.1);
-    house(10.2, -3.2, 6.8, 3.9, 0x8a7a68, -0.08);
-    house(-16.5, -20, 7, 4, 0x6d625e, 0.22);
-    house(17.5, -22, 7.4, 4.2, 0x75665c, -0.18);
-    house(-12, -33, 7.6, 4.4, 0x625a5e, 0.12);
-    house(13.5, -36, 8, 4.6, 0x685c58, -0.1);
-    house(-24, -40, 8.4, 4.8, 0x5a535c, 0.2);
-    house(25, -43, 8.4, 4.8, 0x5e545a, -0.16);
-    house(-4, -47, 8, 4.6, 0x59525c, 0.05);
-    house(7, -49, 8.6, 5, 0x5c5258, -0.04);
+    house(-9.6, -2.5, 6.4, 3.6, 0xb8ad9e, 0.1);
+    house(10.2, -3.2, 6.8, 3.9, 0xc2b29e, -0.08);
+    house(-16.5, -20, 7, 4, 0xa89b94, 0.22);
+    house(17.5, -22, 7.4, 4.2, 0xb0a094, -0.18);
+    house(-12, -33, 7.6, 4.4, 0x9b9396, 0.12);
+    house(13.5, -36, 8, 4.6, 0xa49690, -0.1);
+    house(-24, -40, 8.4, 4.8, 0x948c96, 0.2);
+    house(25, -43, 8.4, 4.8, 0x998e94, -0.16);
+    house(-4, -47, 8, 4.6, 0x928a94, 0.05);
+    house(7, -49, 8.6, 5, 0x968c92, -0.04);
 
-    // Streetlights, already on
-    const poleMat = mat(0x2e2e33, 0.5, { metalness: 0.6 });
+    // Streetlights with sodium light cones & road pools
+    const poleMat = mat(0x2e2e33, 0.45, { metalness: 0.65 });
     const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
-    D.push(bulbMat);
+    const streetPoolGeo = new THREE.PlaneGeometry(5.2, 5.2);
+    const streetPoolMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffbe74,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    D.push(bulbMat, streetPoolGeo, streetPoolMat);
     for (const x of [-15, -7.2, 7.2, 15]) {
       cyl(scene, 0.035, 0.05, 4.6, poleMat, x, 2.15, -13.2);
       const arm = cyl(scene, 0.025, 0.025, 1.1, poleMat, x, 4.5, -13.7);
@@ -1034,94 +1224,64 @@ export class DoorSimulation implements RoomSimulation {
       const b = new THREE.Mesh(g, bulbMat);
       b.position.set(x, 4.42, -14.15);
       scene.add(b);
+      const sPool = new THREE.Mesh(streetPoolGeo, streetPoolMat);
+      sPool.rotation.x = -Math.PI / 2;
+      sPool.position.set(x, -0.165, -14.4);
+      scene.add(sPool);
     }
   }
 
-  private buildCrowd(): void {
-    const D = this.disposables;
+  private buildCrowd(assets: AssetStore, contact: (parent: THREE.Object3D) => THREE.Mesh): void {
+    // NO FAKES: 48 real perfSplat clones staged deep across lawn, street & hill + 8 hero clones = 56 real men total.
     const rng = mulberry(22783);
-    const placements: { x: number; y: number; z: number; yaw: number; s: number }[][] = [[], [], []];
-    let z = -4.7;
-    while (z >= -48) {
-      const d = -z;
-      const half = Math.min(36, 3.4 + d * 0.84);
-      const spacing = 0.68 + Math.max(0, d - 14) * 0.013;
-      // Casual gaps on the lawn, shoulder to shoulder by the street
-      const keep = lerp(0.58, 1, clamp01((d - 4.7) / 9));
-      const rowOff = (rng() - 0.5) * spacing;
-      for (let x = -half + rowOff; x <= half; x += spacing) {
-        if (rng() > keep) continue;
-        const jx = x + (rng() - 0.5) * 0.3;
-        const jz = z + (rng() - 0.5) * 0.34;
-        if (CLONES.some((c) => Math.hypot(c.x - jx, c.z - jz) < 0.62)) continue;
-        placements[Math.floor(rng() * 3)].push({
-          x: jx, y: groundY(jz), z: jz,
-          yaw: (rng() - 0.5) * 0.38 - jx * 0.004,
-          s: 0.965 + rng() * 0.07,
-        });
-      }
-      z -= 0.84 + Math.max(0, d - 16) * 0.03;
-    }
+    const anchors: { x: number; z: number; yaw: number }[] = [
+      // Close lawn rows (filling directly behind CLONES)
+      { x: -1.65, z: -5.4, yaw: 0.22 }, { x: -0.25, z: -5.9, yaw: 0.04 }, { x: 1.25, z: -5.8, yaw: -0.16 },
+      { x: 2.9, z: -6.4, yaw: -0.28 }, { x: -3.4, z: -6.8, yaw: 0.32 }, { x: -1.1, z: -7.2, yaw: 0.08 },
+      { x: 0.75, z: -7.5, yaw: -0.05 }, { x: 2.3, z: -7.9, yaw: -0.2 }, { x: -2.4, z: -8.3, yaw: 0.24 },
+      { x: -0.1, z: -8.8, yaw: 0.02 }, { x: 1.8, z: -9.2, yaw: -0.14 }, { x: 3.9, z: -9.5, yaw: -0.34 },
+      { x: -4.2, z: -9.8, yaw: 0.36 }, { x: -1.6, z: -10.5, yaw: 0.14 }, { x: 0.6, z: -10.8, yaw: -0.04 },
+      { x: 2.9, z: -11.4, yaw: -0.22 },
+      // Sidewalk & across the street
+      { x: -5.4, z: -12.8, yaw: 0.28 }, { x: -3.2, z: -13.1, yaw: 0.18 }, { x: -1.2, z: -13.4, yaw: 0.08 },
+      { x: 0.9, z: -13.3, yaw: -0.06 }, { x: 3.4, z: -13.6, yaw: -0.2 }, { x: 5.8, z: -13.8, yaw: -0.32 },
+      { x: -6.8, z: -15.4, yaw: 0.3 }, { x: -4.1, z: -15.8, yaw: 0.2 }, { x: -1.8, z: -16.1, yaw: 0.1 },
+      { x: 0.4, z: -16.2, yaw: -0.03 }, { x: 2.6, z: -16.4, yaw: -0.14 }, { x: 5.1, z: -16.5, yaw: -0.26 },
+      // Rising dusk hillside silhouettes sold by atmosphere + long lens
+      { x: -8.5, z: -19.2, yaw: 0.26 }, { x: -5.2, z: -19.6, yaw: 0.18 }, { x: -2.2, z: -20.1, yaw: 0.08 },
+      { x: 0.8, z: -20.4, yaw: -0.04 }, { x: 3.8, z: -20.8, yaw: -0.14 }, { x: 7.4, z: -21.2, yaw: -0.24 },
+      { x: -10.4, z: -24.5, yaw: 0.28 }, { x: -6.2, z: -24.8, yaw: 0.18 }, { x: -2.4, z: -25.2, yaw: 0.08 },
+      { x: 1.5, z: -25.6, yaw: -0.06 }, { x: 5.6, z: -25.9, yaw: -0.18 }, { x: 9.8, z: -26.4, yaw: -0.28 },
+      { x: -8.8, z: -31.0, yaw: 0.22 }, { x: -3.8, z: -31.4, yaw: 0.1 }, { x: 1.4, z: -31.8, yaw: -0.05 },
+      { x: 6.4, z: -32.2, yaw: -0.16 }, { x: -5.5, z: -37.2, yaw: 0.14 }, { x: 0.2, z: -37.6, yaw: 0 },
+      { x: 5.8, z: -38.0, yaw: -0.14 }, { x: 11.2, z: -34.5, yaw: -0.26 },
+    ];
 
-    const geo = new THREE.PlaneGeometry(0.74, 1.88);
-    geo.translate(0, 0.94, 0);
-    D.push(geo);
-    const m4 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const e = new THREE.Euler();
-    const v = new THREE.Vector3();
-    const sc = new THREE.Vector3();
-    const col = new THREE.Color();
-    placements.forEach((list, variant) => {
-      const tex = lottyImpostorTex(variant);
-      D.push(tex);
-      const material = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.42 });
-      D.push(material);
-      // All crowd life in the vertex shader: a personal sway, the beat
-      // bounce, and density — latecomers grow in from the ground as the
-      // song builds, so 1:18 is literally more of him than the reveal.
-      material.onBeforeCompile = (shader) => {
-        shader.uniforms.uTime = this.crowdUniforms.uTime;
-        shader.uniforms.uSway = this.crowdUniforms.uSway;
-        shader.uniforms.uBounce = this.crowdUniforms.uBounce;
-        shader.uniforms.uDensity = this.crowdUniforms.uDensity;
-        shader.vertexShader = `
-          uniform float uTime; uniform float uSway;
-          uniform float uBounce; uniform float uDensity;
-        ` + shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-          #ifdef USE_INSTANCING
-            vec2 ip = vec2(instanceMatrix[3][0], instanceMatrix[3][2]);
-            float hash = fract(sin(dot(ip, vec2(127.1, 311.7))) * 43758.5453);
-            float hash2 = fract(sin(dot(ip, vec2(269.5, 183.3))) * 28001.8384);
-            float up = clamp(position.y / 1.88, 0.0, 1.0);
-            float arrived = smoothstep(hash - 0.07, hash, uDensity);
-            transformed *= arrived;
-            transformed.x += sin(uTime * (0.55 + hash2 * 0.6) + hash * 41.0)
-              * 0.035 * uSway * up * up;
-            transformed.y += uBounce * (0.02 + hash2 * 0.05)
-              * (0.35 + 0.65 * up);
-            transformed.x += uBounce * sin(hash * 19.0) * 0.012 * up;
-          #endif`,
-        );
-      };
-      material.customProgramCacheKey = () => 'door-crowd';
-      const mesh = new THREE.InstancedMesh(geo, material, list.length);
-      list.forEach((p, i) => {
-        e.set(0, p.yaw, 0);
-        q.setFromEuler(e);
-        m4.compose(v.set(p.x, p.y, p.z), q, sc.set(p.s, p.s, p.s));
-        mesh.setMatrixAt(i, m4);
-        // Dusk on skin and shirts, never two exactly alike
-        const w = 0.86 + rng() * 0.14;
-        mesh.setColorAt(i, col.setRGB(w, w * (0.9 + rng() * 0.06), w * (0.82 + rng() * 0.08)));
+    for (let i = 0; i < anchors.length; i++) {
+      const p = anchors[i];
+      const y = groundY(p.z);
+      const sc = 0.96 + rng() * 0.08;
+      const actor = new ManActor(assets, this.maxAniso, { usePerfTier: true, cloneMaterials: true });
+      actor.root.position.set(p.x, y, p.z);
+      actor.root.rotation.y = p.yaw;
+      actor.root.scale.setScalar(sc);
+      this.crowdGroup.add(actor.root);
+
+      const shadow = contact(this.crowdGroup);
+      shadow.position.set(p.x, y + 0.006, p.z);
+
+      this.crowdActors.push({
+        actor,
+        x: p.x,
+        y,
+        z: p.z,
+        yaw: p.yaw,
+        scale: sc,
+        seed: 2200 + i * 7,
+        arriveAt: i < 16 ? 24 : 24 + clamp01((-p.z - 5) / 34) * 34,
+        shadow,
       });
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.frustumCulled = false;
-      this.crowdGroup.add(mesh);
-    });
+    }
   }
 
   onAssetsChanged(assets: AssetStore): void {
@@ -1129,6 +1289,9 @@ export class DoorSimulation implements RoomSimulation {
     this.tvMat.needsUpdate = true;
     this.hero.rebuildVisual(this.maxAniso);
     this.clones.forEach((c) => c.rebuildVisual(this.maxAniso));
+    for (let i = 0; i < this.crowdActors.length; i++) {
+      this.crowdActors[i].actor.rebuildVisual(this.maxAniso);
+    }
     this.knockHandOffset = null; // re-measure the new capture's hand
   }
 
@@ -1161,22 +1324,12 @@ export class DoorSimulation implements RoomSimulation {
     // Nobody outside is drawn until the door is about to open
     const crowdOn = t >= 23.6;
     this.crowdGroup.visible = crowdOn;
-    this.crowdUniforms.uTime.value = t;
-    this.crowdUniforms.uDensity.value = track(t, [
-      [23, 0.6], [31, 0.68], [44, 0.78], [60, 0.88], [72, 0.95],
-      [77.6, 1.02], [86, 0.99], [126, 0.95], [180, 0.97], [193, 1.02], [228, 0.99],
-    ]);
-    this.crowdUniforms.uBounce.value = song.isSilence ? 0
-      : song.rawBeatPulse * clamp01(
-          song.peakWindowFactor + song.climaxFactor * 0.55 +
-          song.surgeFactor * 0.8 + song.firstLiftFactor * 0.22,
-        );
-    this.crowdUniforms.uSway.value = 1 - song.valleyFactor * 0.35 + song.climaxFactor * 0.4;
-    this.hemi.intensity = 0.95 - song.valleyFactor * 0.13 + song.climaxFactor * 0.09;
+    this.hemi.intensity = 0.98 - song.valleyFactor * 0.12 + song.climaxFactor * 0.09;
     this.porchLight.intensity = 9 + openU * 4 + song.valleyFactor * 3;
 
     this.updateHero(song, liveDt, assets);
     this.updateClones(song, liveDt, crowdOn);
+    this.updateCrowdActors(song, liveDt, crowdOn);
 
     const { mm, handheld } = cameraMode === 'one-take' ? this.oneTake(t) : this.sequence(t);
     if (!song.isSilence && handheld > 0) {
@@ -1401,6 +1554,42 @@ export class DoorSimulation implements RoomSimulation {
     }
   }
 
+  private updateCrowdActors(song: SongState, dt: number, crowdOn: boolean): void {
+    if (!crowdOn) return;
+    const t = song.time;
+    const nod = song.isSilence ? 0
+      : song.rawBeatPulse * clamp01(
+          song.peakWindowFactor + song.climaxFactor * 0.55 + song.surgeFactor * 0.85,
+        );
+    this.crowdFrameTick++;
+    const stepAll = dt === 0 || this.rephaseFrames > 0 || !this.isSoftwareGl;
+
+    for (let i = 0; i < this.crowdActors.length; i++) {
+      const c = this.crowdActors[i];
+      const arrived = t >= c.arriveAt;
+      c.actor.root.visible = arrived;
+      c.shadow.visible = arrived;
+      if (!arrived) continue;
+
+      if (!stepAll && (this.crowdFrameTick + i) % 2 !== 0) continue;
+
+      c.actor.setPose(
+        {
+          clipKind: 'standingIdle',
+          clipPhaseOffset: (i % 13) * 0.61 + 0.001,
+          stripHorizontalRootMotion: true,
+          idleSeed: c.seed,
+          idleAmount: 1 - song.valleyFactor * 0.25,
+          idleStyle: 'standing',
+          headPitchDeg: nod * (5 + (i % 3) * 1.5),
+          shoulderBounce: nod * 0.65,
+          breath: song.isSilence ? 0 : 0.22 + song.beatPulse * 0.24,
+        },
+        stepAll ? dt : dt * 2,
+      );
+    }
+  }
+
   private sequence(t: number): { mm: number; handheld: number } {
     const s = SHOTS.find((x) => t >= x.t0 && t < x.t1) ?? SHOTS[SHOTS.length - 1];
     const e = smoothstep(s.t0, s.t1, t);
@@ -1451,6 +1640,7 @@ export class DoorSimulation implements RoomSimulation {
     this.disposables.forEach((d) => d.dispose());
     this.disposables = [];
     this.clones = [];
+    this.crowdActors = [];
   }
 }
 

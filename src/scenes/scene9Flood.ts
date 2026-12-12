@@ -7,6 +7,8 @@ import { ManActor } from '../engine/characterRig';
 import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
+  getSharedCornerGrimeTexture,
+  getSharedScuffedTileTextures,
 } from '../engine/proceduralTextures';
 
 const WATER_VERT = `
@@ -116,7 +118,16 @@ export class FloodSimulation implements RoomSimulation {
     fill.position.set(-2.5, 3.0, 2.0);
     scene.add(fill);
 
-    // Pure white architectural gallery room with moldings & pilasters
+    const tileTex = getSharedScuffedTileTextures(this.maxAniso);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xf0f3f7,
+      map: tileTex.map,
+      roughnessMap: tileTex.roughnessMap,
+      bumpMap: tileTex.bumpMap,
+      bumpScale: 0.006,
+      roughness: 0.28,
+      metalness: 0.08,
+    });
     const whiteMat = new THREE.MeshStandardMaterial({
       color: 0xf1f3f6,
       map: whiteTex.map,
@@ -125,13 +136,23 @@ export class FloodSimulation implements RoomSimulation {
       roughness: 0.78,
       metalness: 0.02,
     });
+    const wetBandMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd4dae0,
+      map: whiteTex.map,
+      bumpMap: whiteTex.bumpMap,
+      bumpScale: 0.005,
+      roughness: 0.24,
+      metalness: 0.04,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.14,
+    });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0xdce0e6,
       roughness: 0.62,
     });
 
     const floorGeo = new THREE.PlaneGeometry(10, 10);
-    const floor = new THREE.Mesh(floorGeo, whiteMat);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
@@ -154,6 +175,40 @@ export class FloodSimulation implements RoomSimulation {
     rightWall.position.set(3.8, 2.9, 1.0);
     rightWall.receiveShadow = true;
     scene.add(rightWall);
+
+    // Ceiling & glowing architectural skylight coffer motivating the water reflection
+    const ceil = new THREE.Mesh(floorGeo, whiteMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(0, 5.65, 0.5);
+    scene.add(ceil);
+    const skyPanelGeo = new THREE.PlaneGeometry(5.2, 4.4);
+    const skyPanelMat = new THREE.MeshBasicMaterial({ color: 0xf7faff });
+    const skyPanel = new THREE.Mesh(skyPanelGeo, skyPanelMat);
+    skyPanel.rotation.x = Math.PI / 2;
+    skyPanel.position.set(0, 5.62, 0.2);
+    scene.add(skyPanel);
+
+    // Damp lower-wall waterline band + corner grime
+    const wetBackGeo = new THREE.PlaneGeometry(8.2, 1.38);
+    const wetBack = new THREE.Mesh(wetBackGeo, wetBandMat);
+    wetBack.position.set(0, 0.69, -3.48);
+    scene.add(wetBack);
+    const wetSideGeo = new THREE.PlaneGeometry(9.6, 1.38);
+    for (const sx of [-1, 1]) {
+      const ws = new THREE.Mesh(wetSideGeo, wetBandMat);
+      ws.rotation.y = -sx * Math.PI / 2;
+      ws.position.set(sx * 3.78, 0.69, 1.0);
+      scene.add(ws);
+    }
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: getSharedCornerGrimeTexture(), transparent: true, opacity: 0.28, depthWrite: false,
+    });
+    const grimeGeo = new THREE.PlaneGeometry(8.4, 0.65);
+    const backGrime = new THREE.Mesh(grimeGeo, grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.003, -3.16);
+    scene.add(backGrime);
+    this.disposables.push(floorMat, wetBandMat, skyPanelGeo, skyPanelMat, wetBackGeo, wetSideGeo, grimeMat, grimeGeo);
 
     const pilGeo = new THREE.BoxGeometry(0.18, 5.6, 0.08);
     [-2.4, 0, 2.4].forEach((px) => {

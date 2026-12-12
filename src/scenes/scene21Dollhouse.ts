@@ -5,7 +5,14 @@ import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { ManActor } from '../engine/characterRig';
-import { createContactShadowTexture } from '../engine/proceduralTextures';
+import {
+  createContactShadowTexture,
+  createDarkWoodPlankTextures,
+  getSharedBrushedMetalTextures,
+  getSharedCarpetTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
+} from '../engine/proceduralTextures';
 
 /**
  * 21. THE DOLLHOUSE
@@ -159,65 +166,139 @@ export class DollhouseSimulation implements RoomSimulation {
     };
 
     const shadowTex = createContactShadowTexture();
-    D.push(shadowTex);
+    const woodTex = createDarkWoodPlankTextures(this.maxAniso, 6, 6);
+    D.push(shadowTex, woodTex.map, woodTex.bumpMap);
+    const brushedSet = getSharedBrushedMetalTextures(this.maxAniso);
+    const carpetSet = getSharedCarpetTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
 
-    // ---- Cozy Atelier Nursery Room (Hardwood Floor + Wainscot Walls + Play Table)
-    const woodCv = document.createElement('canvas');
-    woodCv.width = 512;
-    woodCv.height = 512;
-    const wc = woodCv.getContext('2d')!;
-    wc.fillStyle = '#3a291f';
-    wc.fillRect(0, 0, 512, 512);
-    wc.strokeStyle = 'rgba(20,12,8,0.45)';
-    wc.lineWidth = 2;
-    for (let y = 0; y < 512; y += 64) {
-      wc.beginPath();
-      wc.moveTo(0, y);
-      wc.lineTo(512, y);
-      wc.stroke();
-    }
-    const floorTex = new THREE.CanvasTexture(woodCv);
-    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
-    floorTex.repeat.set(6, 6);
-    floorTex.colorSpace = THREE.SRGBColorSpace;
-    D.push(floorTex);
-
+    // ---- Cozy Atelier Nursery Room (Rich Hardwood Floor + Enclosed Wainscot Walls + Play Table)
     const floorGeo = new THREE.PlaneGeometry(16, 14);
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.05 });
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: woodTex.map,
+      bumpMap: woodTex.bumpMap,
+      bumpScale: 0.016,
+      color: 0x6f4b34,
+      roughness: 0.36,
+      metalness: 0.06,
+    });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
     D.push(floorGeo, floorMat);
 
-    const roomWallMat = mat(0x282320, 0.88, 0.04);
+    // Woven nursery area rug under atelier table
+    const roomRugMat = new THREE.MeshStandardMaterial({
+      map: carpetSet.map,
+      roughnessMap: carpetSet.roughnessMap,
+      bumpMap: carpetSet.bumpMap,
+      bumpScale: 0.008,
+      color: 0x5c362e,
+      roughness: 0.92,
+    });
+    const roomRug = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.016, 3.0), roomRugMat);
+    roomRug.position.set(0, 0.008, 0.05);
+    roomRug.receiveShadow = true;
+    scene.add(roomRug);
+    D.push(roomRugMat, roomRug.geometry);
+
+    const roomWallMat = mat(0x2c2622, 0.88, 0.03);
+    const wainscotMat = mat(0x211914, 0.65, 0.05);
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 6.8), roomWallMat);
     backWall.position.set(0, 3.4, -3.4);
+    backWall.receiveShadow = true;
     scene.add(backWall);
-    D.push(backWall.geometry);
+    const backWain = new THREE.Mesh(new THREE.BoxGeometry(16, 1.15, 0.06), wainscotMat);
+    backWain.position.set(0, 0.575, -3.37);
+    scene.add(backWain);
+    D.push(backWall.geometry, backWain.geometry);
 
-    // Wooden Atelier Table (y = 0 .. 0.74)
-    const tableOak = mat(0x6e4d37, 0.58, 0.08);
+    [-5.5, 5.5].forEach((wx) => {
+      const sw = new THREE.Mesh(new THREE.PlaneGeometry(14, 6.8), roomWallMat);
+      sw.position.set(wx, 3.4, 1.5);
+      sw.rotation.y = wx < 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(sw);
+      const swWain = new THREE.Mesh(new THREE.BoxGeometry(14, 1.15, 0.06), wainscotMat);
+      swWain.position.set(wx < 0 ? wx + 0.03 : wx - 0.03, 0.575, 1.5);
+      swWain.rotation.y = wx < 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(swWain);
+      D.push(sw.geometry, swWain.geometry);
+    });
+    const nurseryCeil = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), mat(0x1f1b18, 0.92, 0.02));
+    nurseryCeil.rotation.x = Math.PI / 2;
+    nurseryCeil.position.set(0, 5.2, 1.5);
+    scene.add(nurseryCeil);
+    D.push(nurseryCeil.geometry);
+
+    // Subtle framed artwork on back nursery wall for background depth
+    [[-2.2, 2.25, -3.35, 0.03], [2.4, 2.2, -3.35, -0.02]].forEach(([fx, fy, fz, rot]) => {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.68, 0.04), wainscotMat);
+      f.position.set(fx, fy, fz);
+      f.rotation.z = rot;
+      scene.add(f);
+      D.push(f.geometry);
+    });
+
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(12, 0.65), grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.004, -3.08);
+    scene.add(backGrime);
+    D.push(grimeMat, backGrime.geometry);
+
+    // Wooden Atelier Table (y = 0 .. 0.74) with rich oak grain + grounded leg contact shadows
+    const tableOak = mat(0x765139, 0.44, 0.08, {
+      map: woodTex.map,
+      bumpMap: woodTex.bumpMap,
+      bumpScale: 0.01,
+    });
     const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.07, 1.24), tableOak);
     tableTop.position.set(0, TABLE_Y - 0.035, 0);
     tableTop.receiveShadow = true;
     tableTop.castShadow = true;
     scene.add(tableTop);
     const legGeo = new THREE.BoxGeometry(0.09, TABLE_Y - 0.07, 0.09);
+    const legShGeo = new THREE.PlaneGeometry(0.32, 0.32);
+    const legShMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.64,
+      depthWrite: false,
+    });
     for (const [lx, lz] of [[-0.96, -0.48], [0.96, -0.48], [-0.96, 0.48], [0.96, 0.48]]) {
       const leg = new THREE.Mesh(legGeo, tableOak);
       leg.position.set(lx, (TABLE_Y - 0.07) * 0.5, lz);
       leg.castShadow = true;
       scene.add(leg);
+      const lsh = new THREE.Mesh(legShGeo, legShMat);
+      lsh.rotation.x = -Math.PI / 2;
+      lsh.position.set(lx, 0.018, lz);
+      scene.add(lsh);
     }
-    D.push(tableTop.geometry, legGeo);
+    const houseTableSh = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.92), legShMat);
+    houseTableSh.rotation.x = -Math.PI / 2;
+    houseTableSh.position.set(0, TABLE_Y + 0.002, -0.03);
+    scene.add(houseTableSh);
+    D.push(tableTop.geometry, legGeo, legShGeo, legShMat, houseTableSh.geometry);
 
     // ---- Cutaway Architectural Dollhouse (width 1.56, depth 0.62, open +Z)
     const creamPaint = mat(0xdfd5c5, 0.82, 0.02);
     const sageWall = mat(0x7c907f, 0.84, 0.02);
     const butterWall = mat(0xd8c398, 0.84, 0.02);
-    const slateTrim = mat(0x3a3f46, 0.65, 0.12);
-    const oakTrim = mat(0x886144, 0.58, 0.05);
+    const slateTrim = mat(0x3a3f46, 0.48, 0.35, {
+      roughnessMap: brushedSet.roughnessMap,
+    });
+    const oakTrim = mat(0x886144, 0.48, 0.06, {
+      bumpMap: woodTex.bumpMap,
+      bumpScale: 0.008,
+    });
     const roofShingle = mat(0x4c3734, 0.85, 0.06);
 
     const house = new THREE.Group();
@@ -300,7 +381,10 @@ export class DollhouseSimulation implements RoomSimulation {
     sofaBase.position.set(-0.22, GROUND_FLOOR_Y + 0.04, -0.18);
     const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.04), mat(0x52455e, 0.85));
     sofaBack.position.set(-0.22, GROUND_FLOOR_Y + 0.11, -0.23);
-    house.add(sofaBase, sofaBack);
+    const coffeeTbl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.1), oakTrim);
+    coffeeTbl.position.set(-0.22, GROUND_FLOOR_Y + 0.025, -0.01);
+    house.add(sofaBase, sofaBack, coffeeTbl);
+    D.push(coffeeTbl.geometry);
 
     // Retro CRT Television on mini stand facing into Living Room (+X / +Z slightly)
     const tvStand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.14), oakTrim);
@@ -314,29 +398,63 @@ export class DollhouseSimulation implements RoomSimulation {
     const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.095), this.tvScreenMat);
     tvScreen.position.set(-0.543, GROUND_FLOOR_Y + 0.205, 0.02);
     tvScreen.rotation.y = Math.PI / 2;
-    house.add(tvStand, tvShell, tvScreen);
+    const tvBounce = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.45, 0.4),
+      new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: 0x7cd8ff,
+        transparent: true,
+        opacity: 0.22,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    tvBounce.rotation.x = -Math.PI / 2;
+    tvBounce.position.set(-0.42, GROUND_FLOOR_Y + 0.01, 0.02);
+    house.add(tvStand, tvShell, tvScreen, tvBounce);
+    D.push(tvBounce.geometry, tvBounce.material);
 
-    // 2. Kitchen (Bottom-Right): island counter, fridge
+    // 2. Kitchen (Bottom-Right): island counter, brushed steel fridge
     const island = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.14), creamPaint);
     island.position.set(0.32, GROUND_FLOOR_Y + 0.08, -0.02);
-    const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.36, 0.16), mat(0x8da4ab, 0.35, 0.4));
+    const fridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, 0.36, 0.16),
+      mat(0x8da4ab, 0.28, 0.55, { roughnessMap: brushedSet.roughnessMap }),
+    );
     fridge.position.set(0.62, GROUND_FLOOR_Y + 0.18, -0.18);
     house.add(island, fridge);
 
-    // 3. Bedroom (Top-Left): mini bed + nightstand lamp
+    // 3. Bedroom (Top-Left): mini bed + pillow
     const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.22), oakTrim);
     bedFrame.position.set(-0.52, UPPER_FLOOR_Y + 0.045, -0.14);
     const quilt = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.18), mat(0x6e859c, 0.85));
     quilt.position.set(-0.52, UPPER_FLOOR_Y + 0.10, -0.13);
-    house.add(bedFrame, quilt);
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.12), creamPaint);
+    pillow.position.set(-0.61, UPPER_FLOOR_Y + 0.115, -0.14);
+    house.add(bedFrame, quilt, pillow);
+    D.push(pillow.geometry);
 
-    // 4. Study (Top-Right): desk + glowing green banker lamp
+    // 4. Study (Top-Right): desk + glowing green banker lamp + desk glow pool
     const desk = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.14), oakTrim);
     desk.position.set(0.54, UPPER_FLOOR_Y + 0.07, -0.16);
     const shadeMat = new THREE.MeshBasicMaterial({ color: 0x6ce89c });
     const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 0.035, 12), shadeMat);
     lampShade.position.set(0.60, UPPER_FLOOR_Y + 0.19, -0.16);
-    house.add(desk, lampShade);
+    const studyGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.28, 0.22),
+      new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: 0x7effb0,
+        transparent: true,
+        opacity: 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    studyGlow.rotation.x = -Math.PI / 2;
+    studyGlow.position.set(0.56, UPPER_FLOOR_Y + 0.142, -0.16);
+    house.add(desk, lampShade, studyGlow);
+    D.push(studyGlow.geometry, studyGlow.material);
 
     D.push(
       baseDeck.geometry,

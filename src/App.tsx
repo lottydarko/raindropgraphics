@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import {
   Play,
   Pause,
@@ -14,6 +14,10 @@ import {
   Trash2,
   CheckCircle2,
   Circle,
+  Clapperboard,
+  Shuffle,
+  Download,
+  Camera,
 } from 'lucide-react';
 import {
   SCENES,
@@ -26,7 +30,22 @@ import {
 import { CameraMode } from './engine/cinematicDirector';
 import { AudioClock } from './engine/audioClock';
 import { AssetStore, AssetStatus } from './engine/AssetStore';
-import { RoomStage, RoomSimulation } from './engine/RoomStage';
+import { QualityMode, RoomStage, RoomSimulation } from './engine/RoomStage';
+import {
+  evaluateMixAt,
+  generateCinematicMix,
+  nextMixSeed,
+} from './engine/cinematicMix';
+import {
+  ExportFps,
+  ExportProgress,
+  ExportResolution,
+  ExportTarget,
+  VideoExportResult,
+  renderStillFrame,
+  renderVideoDeterministically,
+} from './engine/videoExporter';
+import { drawScene22BroadcastHud } from './scenes/scene22Hud';
 import { EyeRoomSimulation } from './scenes/scene1EyeRoom';
 import { PossessedLevitationSimulation } from './scenes/scene2PossessedLevitation';
 import { CloneRoomSimulation } from './scenes/scene3CloneRoom';
@@ -48,6 +67,8 @@ import { ConveyorBeltSimulation } from './scenes/scene18ConveyorBelt';
 import { VendingMachineSimulation } from './scenes/scene19VendingMachine';
 import { ElevatorSimulation } from './scenes/scene20Elevator';
 import { DollhouseSimulation } from './scenes/scene21Dollhouse';
+import { CommercialSimulation } from './scenes/scene22Commercial';
+import { HotLottyNearYouSimulation } from './scenes/scene23HotLottyNearYou';
 
 function createSimulation(id: SceneId): RoomSimulation {
   switch (id) {
@@ -93,6 +114,10 @@ function createSimulation(id: SceneId): RoomSimulation {
       return new ElevatorSimulation();
     case 21:
       return new DollhouseSimulation();
+    case 22:
+      return new CommercialSimulation();
+    case 23:
+      return new HotLottyNearYouSimulation();
     default:
       return new EyeRoomSimulation();
   }
@@ -100,7 +125,7 @@ function createSimulation(id: SceneId): RoomSimulation {
 
 const INITIAL_ASSET_STATUS: AssetStatus = {
   heroModelName: null,
-  heroType: 'procedural',
+  heroType: 'none',
   perfModelName: null,
   scientistNames: [null, null, null],
   lottyModelName: null,
@@ -115,6 +140,8 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   isVideoStream: false,
   vocalStemName: null,
   jawJsonName: null,
+  monarchImageCount: 0,
+  monarchImageNames: [],
   notice: null,
   restoringFromDb: false,
   hasSavedCache: false,
@@ -123,6 +150,7 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
 export default function App() {
   const frameRef = useRef<HTMLDivElement | null>(null);
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
+  const scene22HudCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const stageRef = useRef<RoomStage | null>(null);
   const assetsRef = useRef<AssetStore | null>(null);
@@ -130,25 +158,63 @@ export default function App() {
 
   const [sceneId, setSceneId] = useState<SceneId>(1);
   const [cameraMode, setCameraMode] = useState<CameraMode>('sequence');
+  const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
   const [playing, setPlaying] = useState<boolean>(true);
   const [timeSec, setTimeSec] = useState<number>(0);
   const [fps, setFps] = useState<number>(60);
   const [soundOn, setSoundOn] = useState<boolean>(false);
   const [cleanMode, setCleanMode] = useState<boolean>(false);
   const [assetsOpen, setAssetsOpen] = useState<boolean>(false);
+  const [renderOpen, setRenderOpen] = useState<boolean>(false);
   const [draggingFiles, setDraggingFiles] = useState<boolean>(false);
   const [assetStatus, setAssetStatus] = useState<AssetStatus>(INITIAL_ASSET_STATUS);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Automatic Cinematic Mix
+  const [mixEnabled, setMixEnabled] = useState<boolean>(false);
+  const [mixSeed, setMixSeed] = useState<number>(1047);
+  const mixPlan = useMemo(() => generateCinematicMix(mixSeed), [mixSeed]);
+  const mixEval = useMemo(() => evaluateMixAt(mixPlan, timeSec), [mixPlan, timeSec]);
+  const activeDisplaySceneId: SceneId = mixEnabled ? mixEval.cut.sceneId : sceneId;
+
+  // Deterministic Renderer UI state
+  const [exportTarget, setExportTarget] = useState<ExportTarget>('scene');
+  const [exportRes, setExportRes] = useState<ExportResolution>('720p');
+  const [exportFps, setExportFps] = useState<ExportFps>(30);
+  const [isRendering, setIsRendering] = useState<boolean>(false);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportResult, setExportResult] = useState<VideoExportResult | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
 
   const playingRef = useRef(playing);
   const timeRef = useRef(timeSec);
   const sceneIdRef = useRef(sceneId);
   const cameraModeRef = useRef(cameraMode);
+  const mixEnabledRef = useRef(mixEnabled);
+  const mixPlanRef = useRef(mixPlan);
+  const isRenderingRef = useRef(isRendering);
+
   playingRef.current = playing;
   sceneIdRef.current = sceneId;
   cameraModeRef.current = cameraMode;
+  mixEnabledRef.current = mixEnabled;
+  mixPlanRef.current = mixPlan;
+  isRenderingRef.current = isRendering;
+
+  const drawLiveScene22Hud = useCallback((t: number) => {
+    const c = scene22HudCanvasRef.current;
+    if (!c) return;
+    if (c.width !== 960 || c.height !== 720) {
+      c.width = 960;
+      c.height = 720;
+    }
+    const ctx = c.getContext('2d');
+    if (ctx) drawScene22BroadcastHud(ctx, 960, 720, t);
+  }, []);
 
   const seekTo = useCallback((sec: number) => {
+    if (isRenderingRef.current) return;
     const clamped = Math.max(0, Math.min(TOTAL_DURATION, sec));
     timeRef.current = clamped;
     setTimeSec(clamped);
@@ -156,6 +222,7 @@ export default function App() {
   }, []);
 
   const restart = useCallback(() => {
+    if (isRenderingRef.current) return;
     timeRef.current = 0;
     setTimeSec(0);
     setPlaying(true);
@@ -163,6 +230,7 @@ export default function App() {
   }, []);
 
   const togglePlay = useCallback(() => {
+    if (isRenderingRef.current) return;
     setPlaying((prev) => {
       const next = !prev;
       if (next && timeRef.current >= TOTAL_DURATION - 0.05) {
@@ -183,6 +251,7 @@ export default function App() {
     const assets = new AssetStore();
     const audio = new AudioClock();
     const stage = new RoomStage(mount);
+    stage.setQualityMode(qualityMode);
     stage.onFpsUpdate = (measured) => setFps(measured);
 
     assetsRef.current = assets;
@@ -198,6 +267,7 @@ export default function App() {
       }
       stage.notifyAssetsChanged(assets);
     });
+    setAssetStatus({ ...assets.status });
 
     stage.setSimulation(createSimulation(sceneIdRef.current), assets);
     assets.hydrateFromIndexedDb().catch(() => {});
@@ -246,32 +316,57 @@ export default function App() {
       const rawDt = Math.min(0.1, (now - lastPerf) / 1000);
       lastPerf = now;
 
-      let t = timeRef.current;
-      const isPlaying = playingRef.current;
+      if (!isRenderingRef.current) {
+        let t = timeRef.current;
+        const isPlaying = playingRef.current;
 
-      const loadedMedia = assets.videoElement ?? assets.audioElement;
-      if (isPlaying) {
-        if (loadedMedia && !loadedMedia.paused && !Number.isNaN(loadedMedia.currentTime)) {
-          t = Math.min(TOTAL_DURATION, loadedMedia.currentTime);
-        } else {
-          t = Math.min(TOTAL_DURATION, t + rawDt);
+        const loadedMedia = assets.videoElement ?? assets.audioElement;
+        if (isPlaying) {
+          if (loadedMedia && !loadedMedia.paused && !Number.isNaN(loadedMedia.currentTime)) {
+            t = Math.min(TOTAL_DURATION, loadedMedia.currentTime);
+          } else {
+            t = Math.min(TOTAL_DURATION, t + rawDt);
+          }
+          timeRef.current = t;
+          if (t >= TOTAL_DURATION) {
+            playingRef.current = false;
+            setPlaying(false);
+          }
         }
-        timeRef.current = t;
-        if (t >= TOTAL_DURATION) {
-          playingRef.current = false;
-          setPlaying(false);
+
+        audio.syncMedia(t, isPlaying);
+        audio.updateProceduralPulse(t, isPlaying);
+
+        let targetScene = sceneIdRef.current;
+        let targetCam = cameraModeRef.current;
+        if (mixEnabledRef.current) {
+          const m = evaluateMixAt(mixPlanRef.current, t);
+          targetScene = m.cut.sceneId;
+          targetCam = m.cut.cameraMode;
+          if (isPlaying && m.nextCut && m.timeUntilNext <= 1.2) {
+            stage.prewarmSimulation(
+              m.nextCut.sceneId,
+              () => createSimulation(m.nextCut!.sceneId),
+              assets,
+            );
+          }
         }
-      }
 
-      audio.syncMedia(t, isPlaying);
-      audio.updateProceduralPulse(t, isPlaying);
+        if (stage.getActiveSceneId() !== targetScene) {
+          stage.activateScene(targetScene, () => createSimulation(targetScene), assets);
+        }
 
-      const song = evaluateSongState(t);
-      stage.renderFrame(song, isPlaying ? rawDt : 0, assets, cameraModeRef.current);
+        const song = evaluateSongState(t);
+        stage.renderFrame(song, isPlaying ? rawDt : 0, assets, targetCam);
 
-      if (now - lastUiSync > 90) {
-        lastUiSync = now;
-        setTimeSec(t);
+        if (targetScene === 22) {
+          drawLiveScene22Hud(t);
+        }
+
+        if (now - lastUiSync > 90) {
+          lastUiSync = now;
+          setTimeSec(t);
+        }
       }
 
       if (stage.isSoftwareGl) {
@@ -298,17 +393,30 @@ export default function App() {
       audio.dispose();
       assets.dispose();
     };
-  }, []);
+  }, [drawLiveScene22Hud]);
 
-  // Switch scene simulation when sceneId changes
+  // Switch scene simulation immediately when sceneId or Cinematic Mix changes
   useEffect(() => {
-    if (!stageRef.current || !assetsRef.current) return;
-    stageRef.current.setSimulation(createSimulation(sceneId), assetsRef.current);
-  }, [sceneId]);
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    const t = timeRef.current;
+    const targetScene = mixEnabled ? evaluateMixAt(mixPlan, t).cut.sceneId : sceneId;
+    stageRef.current.activateScene(
+      targetScene,
+      () => createSimulation(targetScene),
+      assetsRef.current,
+    );
+    if (targetScene === 22) {
+      drawLiveScene22Hud(t);
+    }
+  }, [sceneId, mixEnabled, mixPlan, drawLiveScene22Hud]);
 
   useEffect(() => {
     audioRef.current?.setSoundEnabled(soundOn);
   }, [soundOn]);
+
+  useEffect(() => {
+    stageRef.current?.setQualityMode(qualityMode);
+  }, [qualityMode]);
 
   // Keyboard shortcuts: 1-9 & 0 (10), [ / ] step scene, Space play/pause, R restart, V camera mode, H/C/Esc clean mode
   useEffect(() => {
@@ -324,9 +432,9 @@ export default function App() {
       } else if (e.key === '0') {
         setSceneId(10);
       } else if (e.key === '[') {
-        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 21));
+        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 23));
       } else if (e.key === ']') {
-        setSceneId((s) => (s < 21 ? ((s + 1) as SceneId) : 1));
+        setSceneId((s) => (s < 23 ? ((s + 1) as SceneId) : 1));
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -361,14 +469,106 @@ export default function App() {
     await assetsRef.current.clearCachedAssets();
   }, []);
 
+  const handleToggleMix = useCallback(() => {
+    setMixEnabled((prev) => {
+      const next = !prev;
+      setExportTarget(next ? 'mix' : 'scene');
+      return next;
+    });
+  }, []);
+
+  const handleRemix = useCallback(() => {
+    setMixSeed((s) => nextMixSeed(s));
+    setMixEnabled(true);
+    setExportTarget('mix');
+  }, []);
+
+  const handleStartVideoRender = useCallback(async () => {
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    const wasPlaying = playingRef.current;
+    const savedTime = timeRef.current;
+    setPlaying(false);
+    audioRef.current?.syncMedia(savedTime, false);
+
+    const abort = new AbortController();
+    exportAbortRef.current = abort;
+    setIsRendering(true);
+    setExportResult(null);
+    setExportNotice(null);
+    setExportProgress({
+      phase: 'preparing',
+      frame: 0,
+      totalFrames: Math.ceil(TOTAL_DURATION * exportFps),
+      timeSec: 0,
+      percent: 0,
+      sceneId: activeDisplaySceneId,
+      statusText: 'Initializing deterministic render...',
+    });
+
+    try {
+      const result = await renderVideoDeterministically({
+        stage: stageRef.current,
+        assets: assetsRef.current,
+        target: exportTarget,
+        selectedSceneId: sceneId,
+        cameraMode,
+        mixPlan,
+        resolution: exportRes,
+        fps: exportFps,
+        createSimulation,
+        signal: abort.signal,
+        onProgress: (info) => setExportProgress(info),
+      });
+      setExportResult(result);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setExportNotice('Render canceled.');
+      } else {
+        setExportNotice(err instanceof Error ? err.message : 'Video render failed.');
+      }
+    } finally {
+      exportAbortRef.current = null;
+      setIsRendering(false);
+      timeRef.current = savedTime;
+      setTimeSec(savedTime);
+      audioRef.current?.syncMedia(savedTime, wasPlaying);
+      setPlaying(wasPlaying);
+    }
+  }, [exportTarget, sceneId, cameraMode, mixPlan, exportRes, exportFps, activeDisplaySceneId]);
+
+  const handleRenderStill = useCallback(async () => {
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    setExportNotice(null);
+    try {
+      const t = timeRef.current;
+      const targetScene = mixEnabled ? evaluateMixAt(mixPlan, t).cut.sceneId : sceneId;
+      const targetCam = mixEnabled ? evaluateMixAt(mixPlan, t).cut.cameraMode : cameraMode;
+      const filename = await renderStillFrame({
+        stage: stageRef.current,
+        assets: assetsRef.current,
+        sceneId: targetScene,
+        cameraMode: targetCam,
+        timeSec: t,
+        resolution: exportRes,
+      });
+      setExportNotice(`Saved still frame: ${filename}`);
+    } catch (err) {
+      setExportNotice(err instanceof Error ? err.message : 'Still export failed.');
+    }
+  }, [mixEnabled, mixPlan, sceneId, cameraMode, exportRes]);
+
+  const handleCancelRender = useCallback(() => {
+    exportAbortRef.current?.abort();
+  }, []);
+
   const hasStandingIdle = assetStatus.clipsLoaded.includes('standingIdle');
   const sciLoadedCount = assetStatus.scientistNames.filter(Boolean).length;
 
   const assetChecklist: { label: string; ok: boolean; detail: string }[] = [
     {
-      label: 'Hero (.vsplat / .glb)',
+      label: 'Hero (.vsplat)',
       ok: Boolean(assetStatus.heroModelName),
-      detail: assetStatus.heroModelName ?? 'Missing (procedural rig active)',
+      detail: assetStatus.heroModelName ?? 'Load .vsplat (no fake mannequins)',
     },
     {
       label: 'Crowd Tier (.vsplat)',
@@ -383,7 +583,7 @@ export default function App() {
     {
       label: 'Lotty (.vsplat)',
       ok: Boolean(assetStatus.lottyModelName),
-      detail: assetStatus.lottyModelName ?? 'Missing (procedural Lotty active)',
+      detail: assetStatus.lottyModelName ?? 'Load .vsplat (falls back to Hero .vsplat)',
     },
     {
       label: 'Standing Idle (.glb)',
@@ -396,12 +596,9 @@ export default function App() {
       detail: `${assetStatus.clipsLoaded.length} clip(s)`,
     },
     {
-      label: 'Bedroom Room (.spz)',
-      ok: assetStatus.roomType === 'spz',
-      detail:
-        assetStatus.roomType === 'spz' && assetStatus.roomName
-          ? `${assetStatus.roomName} (${(assetStatus.roomSplatCount / 1000).toFixed(0)}k)`
-          : 'Missing (gothic bedroom fallback)',
+      label: 'Bedroom Geometry (Scene 2)',
+      ok: true,
+      detail: 'Real 3D bedroom & bed active',
     },
     {
       label: 'Video / Audio Track',
@@ -417,6 +614,14 @@ export default function App() {
       label: 'Jaw Lip-Sync (.json)',
       ok: Boolean(assetStatus.jawJsonName),
       detail: assetStatus.jawJsonName ?? 'Optional',
+    },
+    {
+      label: 'Monarch B&W Stills (*-bw.jpg)',
+      ok: assetStatus.monarchImageCount > 0,
+      detail:
+        assetStatus.monarchImageCount > 0
+          ? `${assetStatus.monarchImageCount} loaded`
+          : 'Optional (Scene 17 CRT)',
     },
   ];
 
@@ -440,7 +645,7 @@ export default function App() {
       {draggingFiles && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-2 border-dashed border-zinc-400 bg-black/75">
           <div className="rounded-lg border border-zinc-700 bg-zinc-950 px-6 py-4 text-center text-sm text-zinc-100">
-            Drop .vsplat, .glb, .spz, .mp4/.wav, or .json files anywhere to auto-sort and save
+            Drop .vsplat, .glb, .spz, .mp4/.wav, .json, or *-bw.jpg stills anywhere to auto-sort and save
           </div>
         </div>
       )}
@@ -465,7 +670,7 @@ export default function App() {
           <div ref={canvasMountRef} className="h-full w-full" />
 
           {/* Restrained MK Ultra Found Footage Camcorder Overlay — ONLY on Scene 7 */}
-          {sceneId === 7 && (
+          {activeDisplaySceneId === 7 && (
             <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 font-mono text-[11px] tracking-widest text-zinc-200/80">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-2">
@@ -482,6 +687,14 @@ export default function App() {
                 <span className="font-mono-tabular">{formatTimecode(timeSec)}</span>
               </div>
             </div>
+          )}
+
+          {/* Shared 2:47 AM Infomercial Broadcast HUD Canvas — ONLY on Scene 22 (matches exported renders 1:1) */}
+          {activeDisplaySceneId === 22 && (
+            <canvas
+              ref={scene22HudCanvasRef}
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
           )}
         </div>
       </div>
@@ -550,26 +763,61 @@ export default function App() {
             </span>
           </div>
 
-          {/* Row 2: 1-17 Scene Selector + Sequence/One-Take + Sound + Assets + Clean Mode */}
+          {/* Row 2: 1-22 Scene Selector + Cinematic Mix / Remix + Sequence/One-Take + Sound + Assets + Render + Clean Mode */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-              {SCENES.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setSceneId(s.id)}
-                  className={`px-2 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
-                    sceneId === s.id
-                      ? 'bg-zinc-100 text-zinc-950 font-medium'
-                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
-                  }`}
-                >
-                  {s.id}. {s.title}
-                </button>
-              ))}
+              {SCENES.map((s) => {
+                const isActive = mixEnabled ? activeDisplaySceneId === s.id : sceneId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setMixEnabled(false);
+                      setExportTarget('scene');
+                      setSceneId(s.id);
+                    }}
+                    className={`px-2 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                      isActive
+                        ? mixEnabled
+                          ? 'bg-amber-300 text-zinc-950 font-medium'
+                          : 'bg-zinc-100 text-zinc-950 font-medium'
+                        : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
+                    }`}
+                  >
+                    {s.id}. {s.title}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleMix}
+                title="Automatic bar-aligned Cinematic Mix across all 23 rooms"
+                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                  mixEnabled
+                    ? 'bg-amber-300 text-zinc-950 font-medium'
+                    : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                }`}
+              >
+                <Clapperboard className="h-3.5 w-3.5" />
+                <span>{mixEnabled ? `Mix #${mixSeed}` : 'Cinematic Mix'}</span>
+              </button>
+
+              {mixEnabled && (
+                <button
+                  type="button"
+                  onClick={handleRemix}
+                  title={`Generate a new deterministic cut pattern (current #${mixSeed}: ${mixEval.cut.sceneTitle})`}
+                  className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-zinc-900 text-amber-300 hover:bg-zinc-800 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  <span>Remix</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() =>
@@ -592,6 +840,25 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() =>
+                  setQualityMode((q) =>
+                    q === 'auto' ? 'fast' : q === 'fast' ? 'high' : 'auto',
+                  )
+                }
+                title="Live render quality: Auto / Fast (Chromebook 2-8 FPS boost) / High"
+                className={`px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                  qualityMode === 'fast'
+                    ? 'bg-sky-300 text-zinc-950 font-medium'
+                    : qualityMode === 'high'
+                      ? 'bg-zinc-200 text-zinc-950 font-medium'
+                      : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                }`}
+              >
+                {qualityMode === 'auto' ? 'Auto' : qualityMode === 'fast' ? 'Fast' : 'High'}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setSoundOn((v) => !v)}
                 className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
@@ -601,7 +868,10 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => setAssetsOpen((v) => !v)}
+                onClick={() => {
+                  setRenderOpen(false);
+                  setAssetsOpen((v) => !v);
+                }}
                 className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
                   assetsOpen
                     ? 'bg-zinc-200 text-black'
@@ -616,6 +886,23 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setAssetsOpen(false);
+                  setRenderOpen((v) => !v);
+                }}
+                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                  renderOpen || isRendering
+                    ? 'bg-emerald-400 text-zinc-950 font-medium'
+                    : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                }`}
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{isRendering ? `${exportProgress?.percent ?? 0}%` : 'Render'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAssetsOpen(false);
+                  setRenderOpen(false);
                   setCleanMode(true);
                 }}
                 title="Hide all controls for recording (H)"
@@ -662,11 +949,11 @@ export default function App() {
                   Select or Drop All Files Together
                 </div>
                 <div className="text-[11px] text-zinc-400">
-                  Auto-sorts .vsplat (hero, crowd, scientist-01..03, lotty), .glb clips, .spz room, .mp4/.wav, vocal stem, & jaw JSON (saved in IndexedDB)
+                  Auto-sorts .vsplat (hero, crowd, scientist-01..03, lotty), .glb clips, .spz room, .mp4/.wav, vocal stem, jaw JSON, &amp; *-bw.jpg stills (saved in IndexedDB)
                 </div>
                 <input
                   type="file"
-                  accept=".vsplat,.glb,.gltf,.spz,.json,video/*,audio/*,.mp4,.mov,.webm,.mp3,.wav,.m4a"
+                  accept=".vsplat,.glb,.gltf,.spz,.json,.jpg,.jpeg,.png,.webp,image/*,video/*,audio/*,.mp4,.mov,.webm,.mp3,.wav,.m4a"
                   multiple
                   className="hidden"
                   onChange={(e) => handleMultiFiles(e.target.files)}
@@ -703,6 +990,162 @@ export default function App() {
                   {loadError ?? assetStatus.roomError ?? assetStatus.notice}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Deterministic Studio Render Drawer */}
+          {renderOpen && (
+            <div className="absolute bottom-[92px] right-4 z-30 w-[390px] rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-300 shadow-2xl">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="font-medium text-zinc-100">
+                  Deterministic Render (4:3 WebM / PNG)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRenderOpen(false)}
+                  aria-label="Close render panel"
+                  className="rounded p-1 text-zinc-400 hover:bg-zinc-900 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="mb-1 text-[11px] text-zinc-400">Target</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isRendering}
+                      onClick={() => setExportTarget('scene')}
+                      className={`rounded px-2.5 py-1.5 text-left transition-colors ${
+                        exportTarget === 'scene'
+                          ? 'bg-zinc-100 text-zinc-950 font-medium'
+                          : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                      }`}
+                    >
+                      Scene {sceneId}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isRendering}
+                      onClick={() => setExportTarget('mix')}
+                      className={`rounded px-2.5 py-1.5 text-left transition-colors ${
+                        exportTarget === 'mix'
+                          ? 'bg-amber-300 text-zinc-950 font-medium'
+                          : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                      }`}
+                    >
+                      Cinematic Mix #{mixSeed}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="mb-1 text-[11px] text-zinc-400">Resolution</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['720p', '1080p'] as const).map((res) => (
+                        <button
+                          key={res}
+                          type="button"
+                          disabled={isRendering}
+                          onClick={() => setExportRes(res)}
+                          className={`rounded px-2 py-1 text-center ${
+                            exportRes === res
+                              ? 'bg-zinc-200 text-black font-medium'
+                              : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                          }`}
+                        >
+                          {res}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1 text-[11px] text-zinc-400">Frame Rate</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {([24, 30] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          disabled={isRendering}
+                          onClick={() => setExportFps(r)}
+                          className={`rounded px-2 py-1 text-center ${
+                            exportFps === r
+                              ? 'bg-zinc-200 text-black font-medium'
+                              : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                          }`}
+                        >
+                          {r} fps
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {!isRendering ? (
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleStartVideoRender}
+                      className="flex items-center justify-center gap-1.5 rounded bg-emerald-400 px-3 py-2 font-medium text-zinc-950 hover:bg-emerald-300 transition-colors"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Render Video</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRenderStill}
+                      className="flex items-center justify-center gap-1.5 rounded bg-zinc-800 px-3 py-2 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      <span>Still Frame</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2 rounded bg-zinc-900/90 p-2.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="truncate text-zinc-200">
+                        {exportProgress?.statusText ?? 'Rendering...'}
+                      </span>
+                      <span className="font-mono-tabular text-emerald-300">
+                        {exportProgress?.percent ?? 0}%
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded bg-zinc-800">
+                      <div
+                        className="h-full bg-emerald-400 transition-all duration-150"
+                        style={{ width: `${exportProgress?.percent ?? 0}%` }}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCancelRender}
+                      className="w-full rounded bg-red-500/20 px-2.5 py-1 text-center text-[11px] font-medium text-red-300 hover:bg-red-500/30"
+                    >
+                      Cancel Render
+                    </button>
+                  </div>
+                )}
+
+                {exportResult && (
+                  <div className="rounded bg-emerald-950/50 border border-emerald-800/60 px-2.5 py-2 text-[11px] text-emerald-200 space-y-0.5">
+                    <div className="font-medium truncate">Saved {exportResult.filename}</div>
+                    <div className="text-emerald-300/80">
+                      {exportResult.width}×{exportResult.height} · {exportResult.fps}fps ·{' '}
+                      {exportResult.codec} · {(exportResult.byteSize / (1024 * 1024)).toFixed(1)} MB
+                    </div>
+                    <div className="text-emerald-300/80">{exportResult.audioNote}</div>
+                  </div>
+                )}
+
+                {exportNotice && (
+                  <div className="rounded bg-zinc-900 px-2.5 py-1.5 text-[11px] text-amber-300">
+                    {exportNotice}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -7,6 +7,8 @@ import { GestureMode, ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 interface LineupSlot {
@@ -38,6 +40,8 @@ export class LineupSimulation implements RoomSimulation {
   private slots: LineupSlot[] = [];
   private sweepSpot!: THREE.SpotLight;
   private sweepCone!: THREE.Mesh;
+  private spotFloorPool!: THREE.Mesh;
+  private spotHousing!: THREE.Mesh;
   private surgeSpots: THREE.PointLight[] = [];
   private dustMesh!: THREE.Points;
   private camPosSmooth = new THREE.Vector3(-1.6, 3.3, 6.5); // opens on the crane, descends
@@ -95,10 +99,13 @@ export class LineupSimulation implements RoomSimulation {
       roughness: 0.78,
     });
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x1b1d21,
+      color: 0x202329,
       map: concrete.map,
-      roughness: 0.48,
-      metalness: 0.12,
+      roughnessMap: concrete.roughnessMap,
+      bumpMap: concrete.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.28,
+      metalness: 0.16,
     });
 
     const floorGeo = new THREE.PlaneGeometry(16, 12);
@@ -112,6 +119,67 @@ export class LineupSimulation implements RoomSimulation {
     backWall.position.set(0, 2.6, -1.05);
     backWall.receiveShadow = true;
     scene.add(backWall);
+
+    // Enclosing side walls, ceiling, baseboard & corner grime
+    const sideWallGeo = new THREE.PlaneGeometry(12, 5.2);
+    for (const sx of [-1, 1]) {
+      const sw = new THREE.Mesh(sideWallGeo, wallMat);
+      sw.position.set(sx * 6.8, 2.6, 3.2);
+      sw.rotation.y = -sx * Math.PI / 2;
+      sw.receiveShadow = true;
+      scene.add(sw);
+    }
+    const ceilGeo = new THREE.PlaneGeometry(16, 12);
+    const ceil = new THREE.Mesh(ceilGeo, wallMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(0, 5.1, 3.0);
+    scene.add(ceil);
+
+    const baseGeo = new THREE.BoxGeometry(14, 0.14, 0.06);
+    const baseMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.8 });
+    const baseboard = new THREE.Mesh(baseGeo, baseMat);
+    baseboard.position.set(0, 0.07, -1.03);
+    scene.add(baseboard);
+
+    const markGeo = new THREE.PlaneGeometry(8.8, 0.045);
+    const markMat = new THREE.MeshBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.45 });
+    const standLine = new THREE.Mesh(markGeo, markMat);
+    standLine.rotation.x = -Math.PI / 2;
+    standLine.position.set(0, 0.003, -0.05);
+    scene.add(standLine);
+
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: getSharedCornerGrimeTexture(), transparent: true, opacity: 0.7, depthWrite: false,
+    });
+    const grimeGeo = new THREE.PlaneGeometry(14, 0.85);
+    const backGrime = new THREE.Mesh(grimeGeo, grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.004, -0.62);
+    scene.add(backGrime);
+
+    // Practical overhead light rail & spotlight housing + floor bounce decal
+    const rigPipeGeo = new THREE.CylinderGeometry(0.028, 0.028, 9.6, 10);
+    rigPipeGeo.rotateZ(Math.PI / 2);
+    const rigPipe = new THREE.Mesh(rigPipeGeo, baseMat);
+    rigPipe.position.set(0, 3.92, 3.25);
+    scene.add(rigPipe);
+    const spotHousingGeo = new THREE.CylinderGeometry(0.11, 0.16, 0.34, 14);
+    this.spotHousing = new THREE.Mesh(spotHousingGeo, baseMat);
+    this.spotHousing.position.set(0, 3.74, 3.25);
+    scene.add(this.spotHousing);
+    const poolGeo = new THREE.PlaneGeometry(2.6, 2.6);
+    const poolMat = new THREE.MeshBasicMaterial({
+      map: getSharedSoftGlowTexture(), color: 0xdbe6f6, transparent: true, opacity: 0.16,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.spotFloorPool = new THREE.Mesh(poolGeo, poolMat);
+    this.spotFloorPool.rotation.x = -Math.PI / 2;
+    this.spotFloorPool.position.set(0, 0.005, -0.35);
+    scene.add(this.spotFloorPool);
+    this.disposables.push(
+      sideWallGeo, ceilGeo, baseGeo, baseMat, markGeo, markMat, grimeMat, grimeGeo,
+      rigPipeGeo, spotHousingGeo, poolGeo, poolMat,
+    );
 
     const lineGeo = new THREE.BoxGeometry(10.5, 0.006, 0.004);
     const lineMat = new THREE.MeshStandardMaterial({ color: 0x565c64, roughness: 0.8 });
@@ -250,6 +318,12 @@ export class LineupSimulation implements RoomSimulation {
     this.sweepSpot.target.position.set(spotX, 1.38, -0.35);
     this.sweepSpot.position.set(spotX * 0.55, 3.65, 3.25);
     this.sweepSpot.intensity = song.isSilence ? 2.2 : 5.4 * (1 - allLit * 0.35);
+
+    this.spotHousing.position.set(spotX * 0.55, 3.74, 3.25);
+    this.spotHousing.lookAt(this.sweepSpot.target.position);
+    this.spotHousing.rotateX(Math.PI / 2);
+    this.spotFloorPool.position.set(spotX, 0.005, -0.35);
+    (this.spotFloorPool.material as THREE.MeshBasicMaterial).opacity = allLit > 0.4 ? 0.06 : 0.17;
 
     this.sweepCone.position.lerpVectors(this.sweepSpot.position, this.sweepSpot.target.position, 0.5);
     this.sweepCone.lookAt(this.sweepSpot.target.position);

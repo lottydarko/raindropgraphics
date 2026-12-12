@@ -4,7 +4,12 @@ import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
-import { createContactShadowTexture } from '../engine/proceduralTextures';
+import {
+  createContactShadowTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
+} from '../engine/proceduralTextures';
 
 /**
  * 14. THE PHONE — mundane mockumentary office (Lotty, Dec 10: "that scene
@@ -225,14 +230,43 @@ export class PhoneSimulation implements RoomSimulation {
       const p = box(scene, 1.2, 0.03, 0.31, panelMat, x, 3.0, z); p.castShadow = false;
     }
 
+    const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
+    const sharedContactTex = createContactShadowTexture();
+    D.push(sharedContactTex);
+    const propShadowGeo = new THREE.PlaneGeometry(1.0, 1.0);
+    const propShadowMat = new THREE.MeshBasicMaterial({
+      map: sharedContactTex,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    D.push(propShadowGeo, propShadowMat);
+    const floorShadow = (x: number, z: number, sx: number, sz: number, parent: THREE.Object3D = scene) => {
+      const m = new THREE.Mesh(propShadowGeo, propShadowMat);
+      m.rotation.x = -Math.PI / 2;
+      m.scale.set(sx, sz, 1);
+      m.position.set(x, 0.004, z);
+      parent.add(m);
+    };
+
     const wallMat = mat(0xcac6ba);
     const partMat = mat(0xa8a294);          // beige cubicle fabric
     const partMat2 = mat(0x979d9c);         // gray-green alternate
-    const trimMat = mat(0x5d5a52, 0.6);
-    const deskMat = mat(0xb9b2a2, 0.75);
-    const darkMat = mat(0x35373c, 0.55);
+    const trimMat = mat(0x5d5a52, 0.52, { roughnessMap: brushed.roughnessMap, bumpMap: brushed.bumpMap, bumpScale: 0.004 });
+    const deskMat = mat(0xb9b2a2, 0.68);
+    const darkMat = mat(0x35373c, 0.48, { roughnessMap: brushed.roughnessMap });
     const paperMat = mat(0xf2f0e8, 1);
-    const screenMat = new THREE.MeshBasicMaterial({ color: 0x9db4c4 }); D.push(screenMat);
+    const screenMat = new THREE.MeshPhysicalMaterial({
+      color: 0x9db4c4,
+      emissive: 0x263844,
+      emissiveIntensity: 0.45,
+      roughness: 0.14,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.1,
+    });
+    D.push(screenMat);
     const chairMat = mat(0x44474f, 0.95);
     const boxMat = mat(0xb08d63, 1);
 
@@ -295,6 +329,8 @@ export class PhoneSimulation implements RoomSimulation {
       box(ch, 0.1, 0.05, 0.62, trimMat, 0, 0.05, 0);
       box(ch, 0.07, 0.05, 0.3, darkMat, -0.3, 0.68, 0);
       box(ch, 0.07, 0.05, 0.3, darkMat, 0.3, 0.68, 0);
+      floorShadow(-0.54, 0, 0.66, 0.82, g);
+      floorShadow(0.05, 0.72, 0.72, 0.72, g);
       return g;
     };
 
@@ -342,11 +378,49 @@ export class PhoneSimulation implements RoomSimulation {
     for (let i = 0; i < 8; i++)
       box(scene, 0.2, 0.27, 0.012, paperMat, -4.95 + (i % 4) * 0.36, 1.95 - Math.floor(i / 4) * 0.42, -6.26, (i % 3 - 1) * 0.05);
 
+    floorShadow(-1.7, -3.3, 0.55, 0.55);
+    floorShadow(2.1, -3.5, 1.35, 0.85);
+    floorShadow(1.75, 2.9, 0.52, 0.52);
+
+    // Baseboard corner grime + subtle overhead fluorescent bounce pools along the aisle
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    });
+    const grimeWallGeo = new THREE.PlaneGeometry(16.4, 0.55);
+    D.push(grimeMat, grimeWallGeo);
+    for (const gz of [-6.3, 7.1]) {
+      const gMesh = new THREE.Mesh(grimeWallGeo, grimeMat);
+      gMesh.rotation.x = -Math.PI / 2;
+      if (gz > 0) gMesh.rotation.z = Math.PI;
+      gMesh.position.set(0, 0.004, gz);
+      scene.add(gMesh);
+    }
+
+    const fluorPoolGeo = new THREE.PlaneGeometry(2.6, 2.6);
+    const fluorPoolMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xf6f9ec,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    D.push(fluorPoolGeo, fluorPoolMat);
+    for (const fz of [-2.7, 0.0, 2.7]) {
+      const fp = new THREE.Mesh(fluorPoolGeo, fluorPoolMat);
+      fp.rotation.x = -Math.PI / 2;
+      fp.position.set(0, 0.003, fz);
+      scene.add(fp);
+    }
+
     // Lotty, standing in the aisle
     this.lotty = new ManActor(assets, this.maxAniso, { lotty: true, modelSlot: 'lotty', cloneMaterials: true });
     this.lotty.root.position.set(0, 0, 0);
     scene.add(this.lotty.root);
-    const shadowTex = createContactShadowTexture(); D.push(shadowTex);
+    const shadowTex = sharedContactTex;
     const shGeo = new THREE.PlaneGeometry(0.9, 0.9); D.push(shGeo);
     const shMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.4, depthWrite: false }); D.push(shMat);
     const sh = new THREE.Mesh(shGeo, shMat);

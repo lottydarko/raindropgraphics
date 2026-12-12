@@ -610,3 +610,341 @@ export function createStainedGlassTexture(maxAniso: number): THREE.CanvasTexture
   return configureTexture(canvas, true, maxAniso, 1, 1);
 }
 
+/**
+ * Shared 256x256 subtle surface micro-bump + wear roughness variation
+ * so untextured architectural surfaces, trim, metal, and wood gain
+ * realistic tactile patina with zero extra draw calls (Chromebook-safe).
+ */
+export function createSharedSurfaceMicroTextures(maxAniso: number): {
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const [bCanvas, bCtx] = createCanvas(size);
+  const [rCanvas, rCtx] = createCanvas(size);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#d4d4d4';
+  rCtx.fillRect(0, 0, size, size);
+
+  let s = 88421;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+
+  // Soft wear blotches in roughness (subtle sheen variation)
+  for (let i = 0; i < 120; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 10 + rand() * 34;
+    const g = rCtx.createRadialGradient(x, y, 0, x, y, rad);
+    const tone = rand() > 0.5 ? 165 : 235;
+    g.addColorStop(0, `rgba(${tone},${tone},${tone},0.22)`);
+    g.addColorStop(1, `rgba(${tone},${tone},${tone},0)`);
+    rCtx.fillStyle = g;
+    rCtx.beginPath();
+    rCtx.arc(x, y, rad, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+
+  // Fine plaster/concrete/metal grain
+  for (let i = 0; i < 2400; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const bv = Math.floor(108 + rand() * 40);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+
+  return {
+    bumpMap: configureTexture(bCanvas, false, maxAniso, 3, 3),
+    roughnessMap: configureTexture(rCanvas, false, maxAniso, 3, 3),
+  };
+}
+
+// ============================================================================
+// Shared Cached Environmental Textures (Chromebook-safe: generated once,
+// never disposed by individual scene cleanups).
+// ============================================================================
+
+let _sharedContactShadow: THREE.CanvasTexture | null = null;
+export function getSharedContactShadowTexture(): THREE.CanvasTexture {
+  if (_sharedContactShadow) return _sharedContactShadow;
+  _sharedContactShadow = createContactShadowTexture();
+  return _sharedContactShadow;
+}
+
+let _sharedSoftGlow: THREE.CanvasTexture | null = null;
+export function getSharedSoftGlowTexture(): THREE.CanvasTexture {
+  if (_sharedSoftGlow) return _sharedSoftGlow;
+  const size = 128;
+  const [canvas, ctx] = createCanvas(size);
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 2, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  grad.addColorStop(0.28, 'rgba(255, 255, 255, 0.45)');
+  grad.addColorStop(0.65, 'rgba(255, 255, 255, 0.12)');
+  grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  _sharedSoftGlow = tex;
+  return tex;
+}
+
+let _sharedCornerGrime: THREE.CanvasTexture | null = null;
+export function getSharedCornerGrimeTexture(): THREE.CanvasTexture {
+  if (_sharedCornerGrime) return _sharedCornerGrime;
+  const size = 128;
+  const [canvas, ctx] = createCanvas(size);
+  const g = ctx.createLinearGradient(0, 0, 0, size);
+  g.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
+  g.addColorStop(0.35, 'rgba(0, 0, 0, 0.24)');
+  g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.needsUpdate = true;
+  _sharedCornerGrime = tex;
+  return tex;
+}
+
+let _sharedBrushedMetal: { roughnessMap: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
+export function getSharedBrushedMetalTextures(maxAniso: number): {
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedBrushedMetal) return _sharedBrushedMetal;
+  const size = 256;
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  rCtx.fillStyle = '#929292';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  let s = 5151;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let y = 0; y < size; y++) {
+    const tone = Math.floor(110 + rand() * 75);
+    rCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
+    rCtx.fillRect(0, y, size, 1);
+    const bt = Math.floor(114 + rand() * 28);
+    bCtx.fillStyle = `rgb(${bt},${bt},${bt})`;
+    bCtx.fillRect(0, y, size, 1);
+  }
+  _sharedBrushedMetal = {
+    roughnessMap: configureTexture(rC, false, maxAniso, 2, 2),
+    bumpMap: configureTexture(bC, false, maxAniso, 2, 2),
+  };
+  return _sharedBrushedMetal;
+}
+
+let _sharedScuffedTile: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedScuffedTileTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedScuffedTile) return _sharedScuffedTile;
+  const size = 512;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  aCtx.fillStyle = '#d4d8dc';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#848484';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#848484';
+  bCtx.fillRect(0, 0, size, size);
+
+  let s = 19283;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  // Subtle tile-to-tile tonal variance
+  const step = 128;
+  for (let ty = 0; ty < 4; ty++) {
+    for (let tx = 0; tx < 4; tx++) {
+      const lum = Math.floor(206 + (rand() - 0.5) * 14);
+      aCtx.fillStyle = `rgb(${lum},${lum + 2},${lum + 4})`;
+      aCtx.fillRect(tx * step + 2, ty * step + 2, step - 4, step - 4);
+      const rough = Math.floor(112 + rand() * 38);
+      rCtx.fillStyle = `rgb(${rough},${rough},${rough})`;
+      rCtx.fillRect(tx * step + 2, ty * step + 2, step - 4, step - 4);
+    }
+  }
+  // Fine terrazzo aggregate & shoe scuffs
+  for (let i = 0; i < 1600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const v = Math.floor(155 + rand() * 75);
+    aCtx.fillStyle = `rgba(${v},${v},${v},0.28)`;
+    aCtx.fillRect(x, y, 2, 2);
+  }
+  for (let i = 0; i < 42; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 10 + rand() * 28;
+    const ang = rand() * Math.PI;
+    aCtx.strokeStyle = 'rgba(70, 74, 80, 0.14)';
+    aCtx.lineWidth = 1.5 + rand() * 1.5;
+    aCtx.beginPath();
+    aCtx.moveTo(x, y);
+    aCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    aCtx.stroke();
+    rCtx.strokeStyle = 'rgba(220, 220, 220, 0.32)';
+    rCtx.lineWidth = 2;
+    rCtx.beginPath();
+    rCtx.moveTo(x, y);
+    rCtx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+    rCtx.stroke();
+  }
+  // Grout seams
+  aCtx.strokeStyle = 'rgba(110, 114, 120, 0.55)';
+  aCtx.lineWidth = 3;
+  rCtx.strokeStyle = '#ececec';
+  rCtx.lineWidth = 4;
+  bCtx.strokeStyle = '#383838';
+  bCtx.lineWidth = 4;
+  for (let g = 0; g <= size; g += step) {
+    for (const c of [aCtx, rCtx, bCtx]) {
+      c.beginPath();
+      c.moveTo(g, 0);
+      c.lineTo(g, size);
+      c.moveTo(0, g);
+      c.lineTo(size, g);
+      c.stroke();
+    }
+  }
+  _sharedScuffedTile = {
+    map: configureTexture(aC, true, maxAniso, 4, 4),
+    roughnessMap: configureTexture(rC, false, maxAniso, 4, 4),
+    bumpMap: configureTexture(bC, false, maxAniso, 4, 4),
+  };
+  return _sharedScuffedTile;
+}
+
+let _sharedMasonryStone: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedMasonryStoneTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedMasonryStone) return _sharedMasonryStone;
+  const size = 512;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  aCtx.fillStyle = '#5c5956';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#cfcfcf';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#8a8a8a';
+  bCtx.fillRect(0, 0, size, size);
+
+  let s = 77312;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  const rows = 8;
+  const rowH = size / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * rowH;
+    const cols = 4;
+    const colW = size / cols;
+    const offset = (r % 2) * (colW * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const x = c * colW + offset;
+      const lum = Math.floor(78 + rand() * 34);
+      aCtx.fillStyle = `rgb(${lum + 4},${lum + 2},${lum - 2})`;
+      aCtx.fillRect(x + 3, y + 3, colW - 6, rowH - 6);
+      const bv = Math.floor(132 + rand() * 32);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x + 3, y + 3, colW - 6, rowH - 6);
+      const rv = Math.floor(175 + rand() * 55);
+      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.fillRect(x + 3, y + 3, colW - 6, rowH - 6);
+    }
+  }
+  // Mineral pitting & damp streaks
+  for (let i = 0; i < 2200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const dark = rand() > 0.5;
+    aCtx.fillStyle = dark ? 'rgba(20,18,16,0.18)' : 'rgba(155,150,142,0.12)';
+    aCtx.fillRect(x, y, 2, 2);
+    const bv = Math.floor(90 + rand() * 75);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+  _sharedMasonryStone = {
+    map: configureTexture(aC, true, maxAniso, 3, 2),
+    roughnessMap: configureTexture(rC, false, maxAniso, 3, 2),
+    bumpMap: configureTexture(bC, false, maxAniso, 3, 2),
+  };
+  return _sharedMasonryStone;
+}
+
+let _sharedCarpet: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedCarpetTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedCarpet) return _sharedCarpet;
+  const size = 256;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  aCtx.fillStyle = '#b4b4ba';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#dedede';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  let s = 33991;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let i = 0; i < 3200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const lum = Math.floor(150 + rand() * 52);
+    aCtx.fillStyle = `rgb(${lum},${lum},${lum + 4})`;
+    aCtx.fillRect(x, y, 2, 2);
+    const bv = Math.floor(105 + rand() * 48);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+  _sharedCarpet = {
+    map: configureTexture(aC, true, maxAniso, 6, 6),
+    roughnessMap: configureTexture(rC, false, maxAniso, 6, 6),
+    bumpMap: configureTexture(bC, false, maxAniso, 6, 6),
+  };
+  return _sharedCarpet;
+}
+
+
+

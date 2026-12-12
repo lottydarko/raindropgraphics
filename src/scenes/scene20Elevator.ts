@@ -4,7 +4,13 @@ import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
-import { createContactShadowTexture } from '../engine/proceduralTextures';
+import {
+  createContactShadowTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedScuffedTileTextures,
+  getSharedSoftGlowTexture,
+} from '../engine/proceduralTextures';
 
 /**
  * 20. THE ELEVATOR
@@ -187,38 +193,49 @@ export class ElevatorSimulation implements RoomSimulation {
 
     const shadowTex = createContactShadowTexture();
     D.push(shadowTex);
+    const brushedSet = getSharedBrushedMetalTextures(this.maxAniso);
+    const tileSet = getSharedScuffedTileTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
 
-    // ---- Elevator Cab + Lobby Corridor Materials
-    const steelMat = mat(0x7c8490, 0.34, 0.84);
-    const darkTrimMat = mat(0x232730, 0.45, 0.7);
-    const bronzeMat = mat(0xa8844c, 0.3, 0.88);
-    const cabWallMat = mat(0x5d6470, 0.42, 0.68);
-    const mirrorMat = mat(0x9fb0c2, 0.14, 0.94);
+    // ---- Elevator Cab + Lobby Corridor Materials (real brushed stainless & bronze)
+    const steelMat = mat(0x7c8490, 0.28, 0.88, {
+      roughnessMap: brushedSet.roughnessMap,
+      bumpMap: brushedSet.bumpMap,
+      bumpScale: 0.006,
+    });
+    const darkTrimMat = mat(0x232730, 0.38, 0.72, {
+      roughnessMap: brushedSet.roughnessMap,
+    });
+    const bronzeMat = mat(0xb08b50, 0.26, 0.9, {
+      roughnessMap: brushedSet.roughnessMap,
+      bumpMap: brushedSet.bumpMap,
+      bumpScale: 0.005,
+    });
+    const cabWallMat = mat(0x5d6470, 0.36, 0.72, {
+      roughnessMap: brushedSet.roughnessMap,
+      bumpMap: brushedSet.bumpMap,
+      bumpScale: 0.007,
+    });
+    const mirrorMat = new THREE.MeshPhysicalMaterial({
+      color: 0xb6c8da,
+      roughness: 0.08,
+      metalness: 0.96,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+    });
+    D.push(mirrorMat);
 
-    // Cab floor (stone tile canvas texture)
-    const tileCv = document.createElement('canvas');
-    tileCv.width = 512;
-    tileCv.height = 512;
-    const tc = tileCv.getContext('2d')!;
-    tc.fillStyle = '#2d3138';
-    tc.fillRect(0, 0, 512, 512);
-    tc.strokeStyle = '#1b1d22';
-    tc.lineWidth = 5;
-    for (let i = 0; i <= 512; i += 128) {
-      tc.beginPath();
-      tc.moveTo(i, 0);
-      tc.lineTo(i, 512);
-      tc.moveTo(0, i);
-      tc.lineTo(512, i);
-      tc.stroke();
-    }
-    const tileTex = new THREE.CanvasTexture(tileCv);
-    tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
-    tileTex.repeat.set(3, 3);
-    tileTex.colorSpace = THREE.SRGBColorSpace;
-    D.push(tileTex);
-
-    const cabFloorMat = new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.45, metalness: 0.18 });
+    // Scuffed polished lobby stone tile floor
+    const cabFloorMat = new THREE.MeshStandardMaterial({
+      map: tileSet.map,
+      roughnessMap: tileSet.roughnessMap,
+      bumpMap: tileSet.bumpMap,
+      bumpScale: 0.01,
+      color: 0x3b404b,
+      roughness: 0.32,
+      metalness: 0.18,
+    });
     D.push(cabFloorMat);
 
     // Cab floor + ceiling
@@ -232,12 +249,14 @@ export class ElevatorSimulation implements RoomSimulation {
     cabCeiling.position.y = CAB_H;
     scene.add(cabCeiling);
 
-    // Warm frosted overhead light diffuser cove
+    // Warm frosted overhead light diffuser cove + bronze frame
     const coveMat = new THREE.MeshBasicMaterial({ color: 0xfff3dc });
     const cove = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.04, 1.72), coveMat);
     cove.position.set(0, CAB_H - 0.03, -0.05);
-    scene.add(cove);
-    D.push(cabFloor.geometry, cabCeiling.geometry, coveMat, cove.geometry);
+    const coveFrame = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.03, 1.82), bronzeMat);
+    coveFrame.position.set(0, CAB_H - 0.015, -0.05);
+    scene.add(coveFrame, cove);
+    D.push(cabFloor.geometry, cabCeiling.geometry, coveMat, cove.geometry, coveFrame.geometry);
 
     // Side & rear cab walls
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(CAB_W, CAB_H, 0.08), cabWallMat);
@@ -247,7 +266,9 @@ export class ElevatorSimulation implements RoomSimulation {
 
     const backMirror = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.15), mirrorMat);
     backMirror.position.set(0, 1.68, -CAB_D / 2 + 0.008);
-    scene.add(backMirror);
+    const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.93, 1.23, 0.016), bronzeMat);
+    mirrorFrame.position.set(0, 1.68, -CAB_D / 2 + 0.001);
+    scene.add(mirrorFrame, backMirror);
 
     [-CAB_W / 2 - 0.04, CAB_W / 2 + 0.04].forEach((x) => {
       const sw = new THREE.Mesh(new THREE.BoxGeometry(0.08, CAB_H, CAB_D), cabWallMat);
@@ -256,6 +277,32 @@ export class ElevatorSimulation implements RoomSimulation {
       scene.add(sw);
       D.push(sw.geometry);
     });
+
+    // Stainless kickplates, threshold brass track sill & corner wear grime
+    const backKick = new THREE.Mesh(new THREE.BoxGeometry(CAB_W - 0.04, 0.14, 0.025), darkTrimMat);
+    backKick.position.set(0, 0.07, -CAB_D / 2 + 0.012);
+    scene.add(backKick);
+    [-CAB_W / 2 + 0.012, CAB_W / 2 - 0.012].forEach((kx) => {
+      const sk = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.14, CAB_D - 0.04), darkTrimMat);
+      sk.position.set(kx, 0.07, 0);
+      scene.add(sk);
+      D.push(sk.geometry);
+    });
+    const doorSill = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.012, 0.16), bronzeMat);
+    doorSill.position.set(0, 0.004, DOOR_Z);
+    scene.add(doorSill);
+
+    const cabGrimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const cabBackGrime = new THREE.Mesh(new THREE.PlaneGeometry(CAB_W - 0.04, 0.36), cabGrimeMat);
+    cabBackGrime.rotation.x = -Math.PI / 2;
+    cabBackGrime.position.set(0, 0.003, -CAB_D / 2 + 0.19);
+    scene.add(cabBackGrime);
+    D.push(backKick.geometry, doorSill.geometry, cabGrimeMat, cabBackGrime.geometry, mirrorFrame.geometry);
 
     // Brass handrails (inset cleanly on back & side walls)
     const railBack = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, CAB_W - 0.24, 14), bronzeMat);
@@ -346,19 +393,66 @@ export class ElevatorSimulation implements RoomSimulation {
     corrFloor.receiveShadow = true;
     scene.add(corrFloor);
 
-    const corrWallMat = mat(0x3a3f4a, 0.8, 0.1);
+    const corrWallMat = mat(0x3a3f4a, 0.82, 0.08);
     const corrEndWall = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 3.2), corrWallMat);
     corrEndWall.position.set(0, 1.6, 7.4);
     corrEndWall.rotation.y = Math.PI;
     scene.add(corrEndWall);
+
+    const corrWainscotMat = mat(0x282522, 0.52, 0.14);
+    const sconceMat = new THREE.MeshBasicMaterial({ color: 0xffdfad });
+    const sconceHaloMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffd296,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sconceGeo = new THREE.BoxGeometry(0.14, 0.24, 0.08);
+    const sconceHaloGeo = new THREE.PlaneGeometry(0.95, 0.95);
+    D.push(corrWainscotMat, sconceMat, sconceHaloMat, sconceGeo, sconceHaloGeo);
 
     [-2.4, 2.4].forEach((x) => {
       const cw = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.2), corrWallMat);
       cw.position.set(x, 1.6, 4.2);
       cw.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
       scene.add(cw);
-      D.push(cw.geometry);
+      const cwWain = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.05, 6.4), corrWainscotMat);
+      cwWain.position.set(x < 0 ? x + 0.03 : x - 0.03, 0.525, 4.2);
+      scene.add(cwWain);
+      const sconce = new THREE.Mesh(sconceGeo, sconceMat);
+      sconce.position.set(x < 0 ? x + 0.05 : x - 0.05, 1.92, 2.95);
+      const halo = new THREE.Mesh(sconceHaloGeo, sconceHaloMat);
+      halo.position.set(x < 0 ? x + 0.02 : x - 0.02, 1.92, 2.95);
+      halo.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(sconce, halo);
+      D.push(cw.geometry, cwWain.geometry);
     });
+    // Lobby door surround & warm elevator threshold spill
+    const lobbyWallMat = mat(0x323640, 0.72, 0.18);
+    [-1.85, 1.85].forEach((lx) => {
+      const lw = new THREE.Mesh(new THREE.BoxGeometry(1.15, 3.1, 0.12), lobbyWallMat);
+      lw.position.set(lx, 1.55, DOOR_Z + 0.06);
+      scene.add(lw);
+      D.push(lw.geometry);
+    });
+    const spillPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 1.85),
+      new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: 0xffdfa8,
+        transparent: true,
+        opacity: 0.18,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    spillPool.rotation.x = -Math.PI / 2;
+    spillPool.position.set(0, 0.004, 1.95);
+    scene.add(spillPool);
+    D.push(spillPool.geometry, spillPool.material);
+
     const corrCeil = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 6.2), darkTrimMat);
     corrCeil.rotation.x = Math.PI / 2;
     corrCeil.position.set(0, 3.1, 4.35);

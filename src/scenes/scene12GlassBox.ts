@@ -7,6 +7,9 @@ import { ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 const FROST_VERT = `
@@ -85,16 +88,22 @@ export class GlassBoxSimulation implements RoomSimulation {
     this.rimLight.position.set(-2.4, 3.2, -2.8);
     scene.add(this.rimLight);
 
+    const metalTex = getSharedBrushedMetalTextures(this.maxAniso);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x161920,
+      color: 0x1a1e26,
       map: concrete.map,
       roughnessMap: concrete.roughnessMap,
-      roughness: 0.24,
-      metalness: 0.25,
+      bumpMap: concrete.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.22,
+      metalness: 0.26,
     });
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x0f1216,
-      roughness: 0.88,
+      color: 0x11151b,
+      map: concrete.map,
+      bumpMap: concrete.bumpMap,
+      bumpScale: 0.01,
+      roughness: 0.86,
     });
 
     const floorGeo = new THREE.PlaneGeometry(18, 18);
@@ -108,17 +117,87 @@ export class GlassBoxSimulation implements RoomSimulation {
     backWall.position.set(0, 4, -5.2);
     scene.add(backWall);
 
-    // Steel containment plinth + corner brackets
+    // Enclosing concrete side walls, ceiling & structural pilasters + corner grime
+    for (const sx of [-1, 1]) {
+      const sw = new THREE.Mesh(wallGeo, wallMat);
+      sw.position.set(sx * 7.6, 4, 0.8);
+      sw.rotation.y = -sx * Math.PI / 2;
+      scene.add(sw);
+    }
+    const ceil = new THREE.Mesh(floorGeo, wallMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(0, 5.6, 0.5);
+    scene.add(ceil);
+
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: getSharedCornerGrimeTexture(), transparent: true, opacity: 0.65, depthWrite: false,
+    });
+    const grimeGeo = new THREE.PlaneGeometry(15.2, 0.9);
+    const backGrime = new THREE.Mesh(grimeGeo, grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.004, -4.75);
+    scene.add(backGrime);
+
+    // Steel containment plinth + brushed metal + corner bolts + plinth contact shadow
     const steelMat = new THREE.MeshPhysicalMaterial({
-      color: 0x9aa4b2,
+      color: 0xa2acb8,
       metalness: 0.9,
       roughness: 0.24,
+      roughnessMap: metalTex.roughnessMap,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.003,
+      clearcoat: 0.25,
     });
     const plinthGeo = new THREE.BoxGeometry(2.26, 0.08, 2.26);
     const plinth = new THREE.Mesh(plinthGeo, steelMat);
     plinth.position.y = 0.04;
     plinth.receiveShadow = true;
     scene.add(plinth);
+
+    const plinthShGeo = new THREE.PlaneGeometry(3.2, 3.2);
+    const plinthShMat = new THREE.MeshBasicMaterial({
+      map: shadowTex, transparent: true, opacity: 0.72, depthWrite: false,
+    });
+    const plinthSh = new THREE.Mesh(plinthShGeo, plinthShMat);
+    plinthSh.rotation.x = -Math.PI / 2;
+    plinthSh.position.y = 0.003;
+    scene.add(plinthSh);
+
+    const floorPoolGeo = new THREE.PlaneGeometry(4.4, 4.4);
+    const floorPoolMat = new THREE.MeshBasicMaterial({
+      map: getSharedSoftGlowTexture(), color: 0xbfd8ff, transparent: true, opacity: 0.14,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const floorPool = new THREE.Mesh(floorPoolGeo, floorPoolMat);
+    floorPool.rotation.x = -Math.PI / 2;
+    floorPool.position.y = 0.005;
+    scene.add(floorPool);
+
+    // Overhead spotlight truss & heavy floor power conduit to rear wall
+    const trussGeo = new THREE.BoxGeometry(6.8, 0.16, 0.16);
+    const truss = new THREE.Mesh(trussGeo, steelMat);
+    truss.position.set(0, 4.95, 1.6);
+    scene.add(truss);
+    const lampCanGeo = new THREE.CylinderGeometry(0.14, 0.19, 0.34, 14);
+    const lampCan = new THREE.Mesh(lampCanGeo, steelMat);
+    lampCan.position.set(0.4, 4.78, 1.6);
+    lampCan.lookAt(0, 1.1, 0);
+    lampCan.rotateX(Math.PI / 2);
+    scene.add(lampCan);
+    const cableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.95, 0.03, -1.1),
+      new THREE.Vector3(-1.35, 0.022, -2.2),
+      new THREE.Vector3(-0.85, 0.022, -3.6),
+      new THREE.Vector3(-1.1, 0.025, -5.15),
+    ]);
+    const cableGeo = new THREE.TubeGeometry(cableCurve, 24, 0.024, 8, false);
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.65 });
+    scene.add(new THREE.Mesh(cableGeo, cableMat));
+
+    this.disposables.push(
+      grimeMat, grimeGeo, plinthShGeo, plinthShMat, floorPoolGeo, floorPoolMat,
+      trussGeo, lampCanGeo, cableGeo, cableMat,
+    );
 
     const topFrameGeo = new THREE.BoxGeometry(2.26, 0.08, 2.26);
     const topFrame = new THREE.Mesh(topFrameGeo, steelMat);

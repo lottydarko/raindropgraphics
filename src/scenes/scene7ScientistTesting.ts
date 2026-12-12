@@ -8,6 +8,10 @@ import { GestureMode, ManActor } from '../engine/characterRig';
 import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedScuffedTileTextures,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 /**
@@ -463,21 +467,74 @@ export class ScientistTestingSimulation implements RoomSimulation {
     this.flashLight.position.set(0.8, 1.8, 2.4);
     scene.add(this.flashLight);
 
+    const metalTex = getSharedBrushedMetalTextures(this.maxAniso);
+    const tileTex = getSharedScuffedTileTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowPoolTex = getSharedSoftGlowTexture();
+
     // Shared everything: one unit box, one unit plane, a handful of
     // materials and canvas textures build every computer in the room.
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
     const unitPlane = new THREE.PlaneGeometry(1, 1);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x2a2f36, map: whiteTex.map, bumpMap: whiteTex.bumpMap,
-      bumpScale: 0.004, roughness: 0.42, metalness: 0.18,
+      color: 0x383f49,
+      map: tileTex.map,
+      roughnessMap: tileTex.roughnessMap,
+      bumpMap: tileTex.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.34,
+      metalness: 0.22,
     });
-    const wallPanelMat = new THREE.MeshStandardMaterial({ color: 0x161c23, roughness: 0.85, metalness: 0.15 });
-    const steelMat = new THREE.MeshPhysicalMaterial({ color: 0xbcc4ce, metalness: 0.84, roughness: 0.28 });
+    const wallPanelMat = new THREE.MeshStandardMaterial({
+      color: 0x181f27,
+      map: whiteTex.map,
+      bumpMap: whiteTex.bumpMap,
+      bumpScale: 0.004,
+      roughness: 0.82,
+      metalness: 0.16,
+    });
+    const steelMat = new THREE.MeshPhysicalMaterial({
+      color: 0xc2cad4,
+      metalness: 0.86,
+      roughness: 0.28,
+      roughnessMap: metalTex.roughnessMap,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.003,
+      clearcoat: 0.22,
+    });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.65, metalness: 0.3 });
-    const consoleMat = new THREE.MeshStandardMaterial({ color: 0x252d37, roughness: 0.48, metalness: 0.45 });
-    const deskTopMat = new THREE.MeshStandardMaterial({ color: 0x39434f, roughness: 0.35, metalness: 0.55 });
+    const consoleMat = new THREE.MeshStandardMaterial({
+      color: 0x252d37,
+      roughness: 0.48,
+      metalness: 0.45,
+      roughnessMap: metalTex.roughnessMap,
+    });
+    const deskTopMat = new THREE.MeshStandardMaterial({
+      color: 0x39434f,
+      roughness: 0.34,
+      metalness: 0.55,
+      roughnessMap: metalTex.roughnessMap,
+    });
     const glowMat = new THREE.MeshBasicMaterial({ color: 0x3fe8a4 });
-    this.disposables.push(unitBox, unitPlane, floorMat, wallPanelMat, steelMat, trimMat, consoleMat, deskTopMat, glowMat);
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex, transparent: true, opacity: 0.6, depthWrite: false,
+    });
+    const cyanPoolMat = new THREE.MeshBasicMaterial({
+      map: glowPoolTex, color: 0x3fe8a4, transparent: true, opacity: 0.14,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const screenPoolMat = new THREE.MeshBasicMaterial({
+      map: glowPoolTex, color: 0x8cc2ff, transparent: true, opacity: 0.12,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x111419, roughness: 0.9, metalness: 0.05 });
+    const propShadowMat = new THREE.MeshBasicMaterial({
+      map: shadowTex, transparent: true, opacity: 0.55, depthWrite: false,
+    });
+    this.disposables.push(
+      unitBox, unitPlane, floorMat, wallPanelMat, steelMat, trimMat, consoleMat, deskTopMat,
+      glowMat, grimeMat, cyanPoolMat, screenPoolMat, rubberMat, propShadowMat,
+    );
 
     const box = (
       parent: THREE.Object3D, mat: THREE.Material,
@@ -510,12 +567,49 @@ export class ScientistTestingSimulation implements RoomSimulation {
     scene.add(floor);
     this.disposables.push(floor.geometry);
 
-    // Lab shell: back and side panels so the crane overhead reads a room
-    box(scene, wallPanelMat, 15, 6.4, 0.15, 0, 3.2, -4.15);
-    box(scene, wallPanelMat, 0.15, 6.4, 11, -6.2, 3.2, 0.6);
-    box(scene, wallPanelMat, 0.15, 6.4, 11, 6.2, 3.2, 0.6);
-    for (let x = -5.4; x <= 5.4; x += 1.8) box(scene, trimMat, 0.05, 6.4, 0.05, x, 3.2, -4.05);
+    // Lab shell: back, side panels, ceiling (clears CRANE_MAIN max y=6.1) & overhead light fixtures
+    box(scene, wallPanelMat, 15, 6.5, 0.15, 0, 3.25, -4.15);
+    box(scene, wallPanelMat, 0.15, 6.5, 11, -6.2, 3.25, 0.6);
+    box(scene, wallPanelMat, 0.15, 6.5, 11, 6.2, 3.25, 0.6);
+    box(scene, wallPanelMat, 14, 0.14, 12, 0, 6.55, 1.0);
+    for (let x = -5.4; x <= 5.4; x += 1.8) box(scene, trimMat, 0.05, 6.5, 0.05, x, 3.25, -4.05);
     box(scene, glowMat, 12.4, 0.025, 0.025, 0, 4.55, -4.04);
+    // Baseboard trim + corner grime + overhead cable tray & recessed lab lights
+    box(scene, trimMat, 12.4, 0.14, 0.06, 0, 0.07, -4.05);
+    for (const sx of [-1, 1]) box(scene, trimMat, 0.06, 0.14, 11, sx * 6.1, 0.07, 0.6);
+    const backGrime = plane(scene, grimeMat, 12.6, 0.9, 0, 0.004, -3.65);
+    backGrime.rotation.x = -Math.PI / 2;
+    for (const sx of [-1, 1]) {
+      const sg = plane(scene, grimeMat, 11, 0.9, sx * 5.7, 0.004, 0.6, sx * Math.PI / 2);
+      sg.rotation.x = -Math.PI / 2;
+    }
+    const fixtureMat = new THREE.MeshBasicMaterial({ color: 0xe6f2ff });
+    this.disposables.push(fixtureMat);
+    for (const z of [-2.4, 0.4, 3.2]) {
+      box(scene, trimMat, 7.6, 0.06, 0.26, 0, 6.45, z);
+      box(scene, fixtureMat, 7.2, 0.03, 0.18, 0, 6.41, z);
+    }
+    // Rubber anti-fatigue mat under treadmill + glow pools under screens & pump tank
+    box(scene, rubberMat, 2.5, 0.012, 3.1, 0, 0.006, 0);
+    const pumpPool = plane(scene, cyanPoolMat, 2.2, 2.2, 0.85, 0.005, -2.35);
+    pumpPool.rotation.x = -Math.PI / 2;
+    for (const sx of [-1, 1]) {
+      const sp = plane(scene, screenPoolMat, 3.0, 2.2, sx * 3.1, 0.005, -1.1, -sx * 0.52);
+      sp.rotation.x = -Math.PI / 2;
+    }
+    const wallBounce = plane(scene, screenPoolMat, 5.2, 2.4, 0, 0.005, -2.6);
+    wallBounce.rotation.x = -Math.PI / 2;
+    // Contact shadows under major lab stations
+    for (const [cx, cz, sx, sz] of [
+      [1.3, -2.62, 1.8, 1.3],
+      [-1.95, -2.55, 1.35, 0.75],
+      [2.35, -2.6, 1.35, 0.75],
+      [-3.35, -1.35, 3.2, 1.25],
+      [3.35, -1.35, 3.2, 1.25],
+    ] as const) {
+      const cs = plane(scene, propShadowMat, sx, sz, cx, 0.003, cz);
+      cs.rotation.x = -Math.PI / 2;
+    }
 
     // Video wall, now a mounted screen with room for computers around it
     this.fallbackWallCanvas = document.createElement('canvas');

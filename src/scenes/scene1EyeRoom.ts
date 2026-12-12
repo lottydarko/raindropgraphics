@@ -4,6 +4,7 @@ import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
+import { getSharedMasonryStoneTextures } from '../engine/proceduralTextures';
 
 /**
  * Scene 1 — THE EYE ROOM.
@@ -490,9 +491,18 @@ export class EyeRoomSimulation implements RoomSimulation {
     this.rimLight.position.set(-1.6, 4.2, -0.6);
     scene.add(this.rimLight);
 
-    // Black room, one flat wall for the domes to bulge out of.
+    // Black room: dark masonry wall with subtle stone relief & pilasters (floor stays pitch-black unlit)
     const wallGeo = new THREE.PlaneGeometry(24, 14);
-    const wallMat = new THREE.MeshLambertMaterial({ color: 0x030304 });
+    const masonry = getSharedMasonryStoneTextures(this.maxAniso);
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x090a0d,
+      map: masonry.map,
+      roughnessMap: masonry.roughnessMap,
+      bumpMap: masonry.bumpMap,
+      bumpScale: 0.022,
+      roughness: 0.78,
+      metalness: 0.06,
+    });
     const wall = new THREE.Mesh(wallGeo, wallMat);
     wall.position.set(0, 3.2, -1.72);
     wall.receiveShadow = true;
@@ -509,6 +519,12 @@ export class EyeRoomSimulation implements RoomSimulation {
     rightWall.position.set(6.5, 3.2, 2.5);
     scene.add(rightWall);
 
+    const ceilMat = new THREE.MeshLambertMaterial({ color: 0x020203 });
+    const ceiling = new THREE.Mesh(wallGeo, ceilMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 7.2, 2.5);
+    scene.add(ceiling);
+
     const floorGeo = new THREE.PlaneGeometry(24, 18);
     // Literally pitch black (Lotty): unlit, so no grey plane, horizon,
     // reflection or texture can ever come up out of it.
@@ -516,18 +532,29 @@ export class EyeRoomSimulation implements RoomSimulation {
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
-    this.disposables.push(wallGeo, wallMat, sideGeo, floorGeo, floorMat);
+    this.disposables.push(wallGeo, wallMat, ceilMat, sideGeo, floorGeo, floorMat);
 
-    // Subtle foreground column framing edges for cinematic depth
+    // Subtle foreground column framing edges + architectural pilaster ribs
     const colGeo = new THREE.BoxGeometry(0.45, 7, 0.45);
-    const colMat = new THREE.MeshLambertMaterial({ color: 0x020202 });
+    const colMat = new THREE.MeshStandardMaterial({
+      color: 0x060709,
+      roughnessMap: masonry.roughnessMap,
+      roughness: 0.72,
+      metalness: 0.12,
+    });
     [-3.65, 3.65].forEach((cx) => {
       const col = new THREE.Mesh(colGeo, colMat);
       col.position.set(cx, 3.5, 3.85);
       col.castShadow = true;
       scene.add(col);
     });
-    this.disposables.push(colGeo, colMat);
+    const ribGeo = new THREE.BoxGeometry(0.24, 8, 0.14);
+    [-5.35, 5.35].forEach((rx) => {
+      const rib = new THREE.Mesh(ribGeo, colMat);
+      rib.position.set(rx, 3.5, -1.68);
+      scene.add(rib);
+    });
+    this.disposables.push(colGeo, colMat, ribGeo);
 
     // --- The wall of eyes -------------------------------------------------
     // Glint lights for the domes alone: they live on EYE_GLINT_LAYER with

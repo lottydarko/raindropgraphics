@@ -7,6 +7,10 @@ import { ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
+  getSharedBrushedMetalTextures,
+  getSharedCarpetTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 interface AudienceSlot {
@@ -56,18 +60,34 @@ export class LectureSimulation implements RoomSimulation {
     this.screenBounce.position.set(0, 2.25, -3.9);
     scene.add(this.screenBounce);
 
+    const carpetTex = getSharedCarpetTextures(this.maxAniso);
+    const metalTex = getSharedBrushedMetalTextures(this.maxAniso);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x16181c,
-      map: concrete.map,
-      roughness: 0.72,
-      metalness: 0.08,
+      color: 0x1e2128,
+      map: carpetTex.map,
+      roughnessMap: carpetTex.roughnessMap,
+      bumpMap: carpetTex.bumpMap,
+      bumpScale: 0.01,
+      roughness: 0.92,
+      metalness: 0.04,
     });
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x0d0f13,
-      roughness: 0.9,
+      color: 0x101318,
+      map: concrete.map,
+      bumpMap: concrete.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.88,
+    });
+    const frameMat = new THREE.MeshStandardMaterial({
+      color: 0x1f242c,
+      roughnessMap: metalTex.roughnessMap,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.004,
+      metalness: 0.65,
+      roughness: 0.42,
     });
 
-    // Cinema auditorium floor & stepped seating tiers
+    // Cinema auditorium floor & stepped carpeted seating tiers
     const floorGeo = new THREE.PlaneGeometry(16, 16);
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -75,20 +95,85 @@ export class LectureSimulation implements RoomSimulation {
     scene.add(floor);
 
     const tierGeo = new THREE.BoxGeometry(10.5, 0.24, 1.45);
+    const stepStripGeo = new THREE.BoxGeometry(10.5, 0.018, 0.024);
+    const stepStripMat = new THREE.MeshBasicMaterial({ color: 0xffb35c, transparent: true, opacity: 0.55 });
     [
       { z: 0.7, y: 0.12 },
       { z: 2.15, y: 0.36 },
     ].forEach((t) => {
-      const tier = new THREE.Mesh(tierGeo, wallMat);
+      const tier = new THREE.Mesh(tierGeo, floorMat);
       tier.position.set(0, t.y, t.z);
       tier.receiveShadow = true;
       scene.add(tier);
+
+      const strip = new THREE.Mesh(stepStripGeo, stepStripMat);
+      strip.position.set(0, t.y + 0.116, t.z - 0.718);
+      scene.add(strip);
     });
 
     const backWallGeo = new THREE.PlaneGeometry(16, 8);
     const screenWall = new THREE.Mesh(backWallGeo, wallMat);
     screenWall.position.set(0, 4.0, -4.75);
     scene.add(screenWall);
+
+    // Enclosing acoustic side walls, ceiling, fluted ribs & wall sconces
+    const sideWallGeo = new THREE.PlaneGeometry(16, 8);
+    const ribGeo = new THREE.BoxGeometry(0.16, 5.6, 0.24);
+    const sconceGeo = new THREE.BoxGeometry(0.08, 0.28, 0.14);
+    for (const sx of [-1, 1]) {
+      const sw = new THREE.Mesh(sideWallGeo, wallMat);
+      sw.position.set(sx * 7.2, 4.0, 0.5);
+      sw.rotation.y = -sx * Math.PI / 2;
+      scene.add(sw);
+      for (const rz of [-3.2, -0.8, 1.6, 4.0]) {
+        const rib = new THREE.Mesh(ribGeo, frameMat);
+        rib.position.set(sx * 7.12, 2.8, rz);
+        scene.add(rib);
+      }
+      for (const sz of [-2.0, 0.4, 2.8]) {
+        const sconce = new THREE.Mesh(sconceGeo, stepStripMat);
+        sconce.position.set(sx * 7.06, 2.1, sz);
+        scene.add(sconce);
+      }
+    }
+    const ceil = new THREE.Mesh(floorGeo, wallMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(0, 5.55, 0);
+    scene.add(ceil);
+
+    // Projector booth housing at rear ceiling & corner grime
+    const projBoxGeo = new THREE.BoxGeometry(0.75, 0.42, 0.65);
+    const projBox = new THREE.Mesh(projBoxGeo, frameMat);
+    projBox.position.set(0, 4.45, 5.2);
+    scene.add(projBox);
+    const grimeGeo = new THREE.PlaneGeometry(14.4, 0.85);
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: getSharedCornerGrimeTexture(), transparent: true, opacity: 0.65, depthWrite: false,
+    });
+    const backGrime = new THREE.Mesh(grimeGeo, grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.004, -4.32);
+    scene.add(backGrime);
+
+    // Screen spill floor glow pool + brushed bezel frame
+    const bezelGeo = new THREE.BoxGeometry(7.72, 3.92, 0.08);
+    const bezel = new THREE.Mesh(bezelGeo, frameMat);
+    bezel.position.set(0, 2.35, -4.7);
+    scene.add(bezel);
+    const screenPoolGeo = new THREE.PlaneGeometry(7.8, 3.6);
+    const screenPoolMat = new THREE.MeshBasicMaterial({
+      map: getSharedSoftGlowTexture(), color: 0x8fb4f0, transparent: true, opacity: 0.16,
+      depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const screenPool = new THREE.Mesh(screenPoolGeo, screenPoolMat);
+    screenPool.rotation.x = -Math.PI / 2;
+    screenPool.position.set(0, 0.005, -2.9);
+    scene.add(screenPool);
+
+    this.disposables.push(
+      frameMat, stepStripGeo, stepStripMat, sideWallGeo, ribGeo, sconceGeo,
+      projBoxGeo, grimeGeo, grimeMat, bezelGeo, screenPoolGeo, screenPoolMat,
+    );
 
     // Giant cinema screen synced to music video (or monochrome signal fallback)
     this.fallbackCanvas = document.createElement('canvas');

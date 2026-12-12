@@ -5,7 +5,12 @@ import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
-import { createContactShadowTexture } from '../engine/proceduralTextures';
+import {
+  createContactShadowTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
+} from '../engine/proceduralTextures';
 
 /**
  * 18. THE CONVEYOR BELT
@@ -210,6 +215,8 @@ export class ConveyorBeltSimulation implements RoomSimulation {
 
   private floorGroup = new THREE.Group();
   private overheadTrack!: THREE.Mesh;
+  private scannerPool!: THREE.Mesh;
+  private scannerPoolMat!: THREE.MeshBasicMaterial;
   private keyLight!: THREE.DirectionalLight;
   private scannerSpot!: THREE.PointLight;
   private followLight!: THREE.PointLight;
@@ -284,19 +291,73 @@ export class ConveyorBeltSimulation implements RoomSimulation {
     floorTex.colorSpace = THREE.SRGBColorSpace;
     D.push(floorTex);
 
+    const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
+
     const floorGeo = new THREE.PlaneGeometry(46, 22);
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.12 });
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: floorTex,
+      roughnessMap: brushed.roughnessMap,
+      bumpMap: brushed.bumpMap,
+      bumpScale: 0.01,
+      roughness: 0.4,
+      metalness: 0.18,
+    });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.floorGroup.add(floor);
 
-    // Side safety walls / dark acoustic panels
+    // Side safety walls / dark acoustic panels + ceiling deck + structural pilasters
     const wallGeo = new THREE.PlaneGeometry(46, 6.2);
-    const wallMat = mat(0x181e26, 0.88, 0.1);
+    const wallMat = mat(0x181e26, 0.88, 0.12);
     const backWall = new THREE.Mesh(wallGeo, wallMat);
     backWall.position.set(0, 3.1, -6.2);
+    backWall.receiveShadow = true;
     this.floorGroup.add(backWall);
+
+    const ceilGeo = new THREE.PlaneGeometry(46, 20);
+    const ceil = new THREE.Mesh(ceilGeo, mat(0x10141a, 0.9, 0.15));
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(0, 4.65, 1.5);
+    this.floorGroup.add(ceil);
+
+    const pilGeo = new THREE.BoxGeometry(0.45, 4.7, 0.38);
+    const pilMat = mat(0x202733, 0.62, 0.45);
+    for (let px = -20; px <= 20; px += 8) {
+      const pil = new THREE.Mesh(pilGeo, pilMat);
+      pil.position.set(px, 2.35, -6.02);
+      pil.receiveShadow = true;
+      this.floorGroup.add(pil);
+    }
+
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.46,
+      depthWrite: false,
+    });
+    const grimeBackGeo = new THREE.PlaneGeometry(46, 0.9);
+    const grimeBack = new THREE.Mesh(grimeBackGeo, grimeMat);
+    grimeBack.rotation.x = -Math.PI / 2;
+    grimeBack.position.set(0, 0.008, -5.75);
+    this.floorGroup.add(grimeBack);
+
+    const scannerPoolGeo = new THREE.PlaneGeometry(3.4, 3.4);
+    this.scannerPoolMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0x45dcff,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.scannerPool = new THREE.Mesh(scannerPoolGeo, this.scannerPoolMat);
+    this.scannerPool.rotation.x = -Math.PI / 2;
+    this.scannerPool.position.set(0, 0.01, 0);
+    scene.add(this.scannerPool);
+    D.push(ceilGeo, pilGeo, grimeMat, grimeBackGeo, scannerPoolGeo, this.scannerPoolMat);
 
     const overheadTrackGeo = new THREE.BoxGeometry(46, 0.14, 0.22);
     const darkSteel = mat(0x232933, 0.45, 0.75);
@@ -653,6 +714,8 @@ export class ConveyorBeltSimulation implements RoomSimulation {
     }
     this.scannerSpot.position.set(nearestScannerX, 2.25, 0.2);
     this.scannerSpot.intensity = 1.6 + song.climaxFactor * 2.8 + song.beatPulse * 0.9;
+    this.scannerPool.position.set(nearestScannerX, 0.012, 0);
+    this.scannerPoolMat.opacity = clamp01(0.14 + song.climaxFactor * 0.2 + song.beatPulse * 0.08);
 
     // ---- Pose Hero (wakes early at 0:20, looks around confused while riding the belt)
     // and Dormant Clone Trays

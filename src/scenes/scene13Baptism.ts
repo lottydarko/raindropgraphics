@@ -7,6 +7,9 @@ import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
+  getSharedCornerGrimeTexture,
+  getSharedMasonryStoneTextures,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 const POOL_VERT = `
@@ -83,41 +86,135 @@ export class BaptismSimulation implements RoomSimulation {
     scene.add(this.skylight);
     scene.add(this.skylight.target);
 
+    const masonry = getSharedMasonryStoneTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
+
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1d22,
+      color: 0x262930,
+      map: masonry.map,
+      roughnessMap: masonry.roughnessMap,
+      bumpMap: masonry.bumpMap,
+      bumpScale: 0.02,
+      roughness: 0.82,
+    });
+    const floorStoneMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2127,
       map: concrete.map,
+      roughnessMap: concrete.roughnessMap,
       bumpMap: concrete.bumpMap,
       bumpScale: 0.014,
-      roughness: 0.72,
+      roughness: 0.56,
+      metalness: 0.06,
     });
 
     // Sanctuary stone floor surround + sunken pool rim
     const floorGeo = new THREE.PlaneGeometry(16, 16);
-    const floor = new THREE.Mesh(floorGeo, stoneMat);
+    const floor = new THREE.Mesh(floorGeo, floorStoneMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
 
+    // Enclosed sanctuary masonry walls + pilasters + ceiling with skylight oculus
     const wallGeo = new THREE.PlaneGeometry(16, 7);
     const backWall = new THREE.Mesh(wallGeo, stoneMat);
     backWall.position.set(0, 3.5, -4.8);
+    backWall.receiveShadow = true;
     scene.add(backWall);
+
+    const sideWallGeo = new THREE.PlaneGeometry(16, 7);
+    for (const sx of [-1, 1]) {
+      const sideWall = new THREE.Mesh(sideWallGeo, stoneMat);
+      sideWall.position.set(sx * 6.2, 3.5, 0.2);
+      sideWall.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
+      sideWall.receiveShadow = true;
+      scene.add(sideWall);
+    }
+
+    const ceilingGeo = new THREE.PlaneGeometry(14, 14);
+    const ceiling = new THREE.Mesh(ceilingGeo, stoneMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.set(0, 6.2, 0.2);
+    scene.add(ceiling);
+
+    const skyFrameGeo = new THREE.BoxGeometry(3.1, 0.28, 2.05);
+    const skyGlassGeo = new THREE.PlaneGeometry(2.7, 1.7);
+    const skyGlassMat = new THREE.MeshBasicMaterial({ color: 0xbcd4f2 });
+    const skyFrame = new THREE.Mesh(skyFrameGeo, stoneMat);
+    skyFrame.position.set(0, 6.08, 0.35);
+    scene.add(skyFrame);
+    const skyGlass = new THREE.Mesh(skyGlassGeo, skyGlassMat);
+    skyGlass.rotation.x = Math.PI / 2;
+    skyGlass.position.set(0, 5.93, 0.35);
+    scene.add(skyGlass);
+
+    const pilasterGeo = new THREE.BoxGeometry(0.45, 6.2, 0.36);
+    for (const px of [-4.2, -1.9, 1.9, 4.2]) {
+      const pil = new THREE.Mesh(pilasterGeo, stoneMat);
+      pil.position.set(px, 3.1, -4.64);
+      pil.castShadow = true;
+      pil.receiveShadow = true;
+      scene.add(pil);
+    }
+
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const grimeBackGeo = new THREE.PlaneGeometry(12.6, 0.85);
+    const grimeBack = new THREE.Mesh(grimeBackGeo, grimeMat);
+    grimeBack.rotation.x = -Math.PI / 2;
+    grimeBack.position.set(0, 0.008, -4.38);
+    scene.add(grimeBack);
+
+    // Dark wet basin floor + glossy wet stone coping caps
+    const basinGeo = new THREE.PlaneGeometry(2.94, 1.78);
+    const basinMat = new THREE.MeshStandardMaterial({
+      color: 0x090e14,
+      roughness: 0.24,
+      metalness: 0.1,
+    });
+    const basin = new THREE.Mesh(basinGeo, basinMat);
+    basin.rotation.x = -Math.PI / 2;
+    basin.position.set(0, 0.018, 0);
+    basin.receiveShadow = true;
+    scene.add(basin);
+
+    const wetCopingMat = new THREE.MeshPhysicalMaterial({
+      color: 0x20242c,
+      map: masonry.map,
+      roughness: 0.22,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.15,
+    });
 
     // Sunken stone pool curbs
     const curbLongGeo = new THREE.BoxGeometry(3.2, 0.24, 0.22);
     const curbShortGeo = new THREE.BoxGeometry(0.22, 0.24, 2.0);
+    const capLongGeo = new THREE.BoxGeometry(3.26, 0.03, 0.26);
+    const capShortGeo = new THREE.BoxGeometry(0.26, 0.03, 2.04);
     [-0.95, 0.95].forEach((cz) => {
       const c = new THREE.Mesh(curbLongGeo, stoneMat);
       c.position.set(0, 0.12, cz);
       c.castShadow = true;
       c.receiveShadow = true;
       scene.add(c);
+      const cap = new THREE.Mesh(capLongGeo, wetCopingMat);
+      cap.position.set(0, 0.245, cz);
+      cap.receiveShadow = true;
+      scene.add(cap);
     });
     [-1.55, 1.55].forEach((cx) => {
       const c = new THREE.Mesh(curbShortGeo, stoneMat);
       c.position.set(cx, 0.12, 0);
       c.castShadow = true;
       scene.add(c);
+      const cap = new THREE.Mesh(capShortGeo, wetCopingMat);
+      cap.position.set(cx, 0.245, 0);
+      cap.receiveShadow = true;
+      scene.add(cap);
     });
 
     // Animated ring-ripple water surface inside pool
@@ -143,6 +240,22 @@ export class BaptismSimulation implements RoomSimulation {
     const flameGeo = new THREE.ConeGeometry(0.014, 0.055, 6);
     const waxMat = new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: 0.65 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd28c });
+    const candleGlowGeo = new THREE.PlaneGeometry(0.95, 0.95);
+    const candleGlowMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffb35c,
+      transparent: true,
+      opacity: 0.24,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const candleShGeo = new THREE.PlaneGeometry(0.16, 0.16);
+    const candleShMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      opacity: 0.5,
+      depthWrite: false,
+    });
     [
       [-1.55, -0.95],
       [1.55, -0.95],
@@ -152,10 +265,18 @@ export class BaptismSimulation implements RoomSimulation {
       const c = new THREE.Mesh(candleGeo, waxMat);
       c.position.set(cx, 0.36, cz);
       scene.add(c);
+      const cSh = new THREE.Mesh(candleShGeo, candleShMat);
+      cSh.rotation.x = -Math.PI / 2;
+      cSh.position.set(cx, 0.262, cz);
+      scene.add(cSh);
+      const cGlow = new THREE.Mesh(candleGlowGeo, candleGlowMat);
+      cGlow.rotation.x = -Math.PI / 2;
+      cGlow.position.set(cx * 1.12, 0.008, cz * 1.12);
+      scene.add(cGlow);
       const fl = new THREE.Mesh(flameGeo, flameMat);
       fl.position.set(cx, 0.51, cz);
       scene.add(fl);
-      const pt = new THREE.PointLight(0xffcb82, 0.45, 3.2, 2);
+      const pt = new THREE.PointLight(0xffcb82, 0.52, 3.4, 2);
       pt.position.set(cx, 0.54, cz);
       scene.add(pt);
       this.candleFlames.push({ mesh: fl, light: pt, phase: idx * 1.6 });
@@ -173,16 +294,34 @@ export class BaptismSimulation implements RoomSimulation {
 
     this.disposables.push(
       stoneMat,
+      floorStoneMat,
+      skyGlassMat,
+      grimeMat,
+      basinMat,
+      wetCopingMat,
+      candleGlowMat,
+      candleShMat,
       this.poolMat,
       waxMat,
       flameMat,
       floorGeo,
       wallGeo,
+      sideWallGeo,
+      ceilingGeo,
+      skyFrameGeo,
+      skyGlassGeo,
+      pilasterGeo,
+      grimeBackGeo,
+      basinGeo,
       curbLongGeo,
       curbShortGeo,
+      capLongGeo,
+      capShortGeo,
       poolGeo,
       candleGeo,
       flameGeo,
+      candleGlowGeo,
+      candleShGeo,
     );
 
     camera.position.set(-1.8, 2.55, 3.8);

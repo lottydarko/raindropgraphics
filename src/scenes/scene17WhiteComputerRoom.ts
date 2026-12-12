@@ -7,6 +7,12 @@ import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
 import { createContactShadowTexture } from '../engine/proceduralTextures';
+import {
+  CrtPlate,
+  buildClinicalCrtPlates,
+  drawMaxHeadroomHijack,
+  drawRainOnGlass,
+} from './scene17CrtLibrary';
 
 /**
  * 17. WHITE COMPUTER ROOM — Lotty, in his own words across one night:
@@ -791,12 +797,32 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
 
   private sceneRef!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
+  private rendererRef!: THREE.WebGLRenderer;
   private lotty!: ManActor;
   private videoMat!: THREE.MeshBasicMaterial;
   private fallbackTex!: THREE.CanvasTexture;
   private desktopTex!: THREE.CanvasTexture;
   private monarchTex: THREE.CanvasTexture[] = [];
   private popups: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+
+  private crtPlates: CrtPlate[] = [];
+  private flashMesh!: THREE.Mesh;
+  private flashMat!: THREE.MeshBasicMaterial;
+  private rainCanvas!: HTMLCanvasElement;
+  private rainCtx!: CanvasRenderingContext2D;
+  private rainTex!: THREE.CanvasTexture;
+  private hijackCanvas!: HTMLCanvasElement;
+  private hijackCtx!: CanvasRenderingContext2D;
+  private hijackTex!: THREE.CanvasTexture;
+  private recursiveRTs: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null = null;
+  private recursiveFlip = 0;
+  private recursiveCam!: THREE.PerspectiveCamera;
+  private recursiveMesh!: THREE.Mesh;
+  private recursiveMat!: THREE.MeshBasicMaterial;
+  private lastRecursiveRender = -999;
+  private currentFlashSource: CanvasImageSource | null = null;
+  private currentFlashOpacity = 0;
+  private currentRecursiveOpacity = 0;
 
   private hemi!: THREE.HemisphereLight;
   private keyLight!: THREE.DirectionalLight;
@@ -814,7 +840,7 @@ export class WhiteComputerRoomSimulation implements RoomSimulation {
   private hoseOuterMat!: THREE.MeshPhysicalMaterial;
   private bondiMat!: THREE.MeshPhysicalMaterial;
 
-  // Throttled live screen sampler (desktop + active Raindrops video + Monarch popups)
+  // Throttled live screen sampler (desktop + active Raindrops video + Monarch/CRT program)
   private desktopSampleCanvas!: HTMLCanvasElement;
   private sampleCanvas!: HTMLCanvasElement;
   private sampleCtx!: CanvasRenderingContext2D;
@@ -900,6 +926,7 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
   init(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, assets: AssetStore): void {
     this.sceneRef = scene;
     this.camera = camera;
+    this.rendererRef = renderer;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
     this.roomFadeMats = [];
     this.envScaledMats = [];
@@ -910,8 +937,13 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     this.cuffs = [];
     this.forearmStraps = [];
     this.shinStraps = [];
+    this.crtPlates = [];
     this.lastSampleTime = -999;
     this.lastUpdateT = -999;
+    this.lastRecursiveRender = -999;
+    this.currentFlashSource = null;
+    this.currentFlashOpacity = 0;
+    this.currentRecursiveOpacity = 0;
 
     scene.background = new THREE.Color(0x160203);
     this.fogRef = new THREE.FogExp2(0x140203, 0.032);
@@ -1209,10 +1241,75 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
       const g = new THREE.PlaneGeometry(1, 0.75);
       D.push(g);
       const mesh = new THREE.Mesh(g, m);
-      mesh.position.z = SCREEN_C.z + 0.0032 + i * 0.0013;
+      mesh.position.z = SCREEN_C.z + 0.0032 + i * 0.0011;
       scene.add(mesh);
       this.popups.push({ mesh, mat: m });
     }
+
+    // Full-screen CRT programming flash bank (B&W clinical plates, actual *-bw.jpg stills, rain-on-glass, Max Headroom)
+    this.crtPlates = buildClinicalCrtPlates();
+    this.crtPlates.forEach((p) => D.push(p.texture));
+
+    this.rainCanvas = document.createElement('canvas');
+    this.rainCanvas.width = 320;
+    this.rainCanvas.height = 240;
+    this.rainCtx = this.rainCanvas.getContext('2d')!;
+    this.rainTex = new THREE.CanvasTexture(this.rainCanvas);
+    this.rainTex.colorSpace = THREE.SRGBColorSpace;
+    D.push(this.rainTex);
+
+    this.hijackCanvas = document.createElement('canvas');
+    this.hijackCanvas.width = 320;
+    this.hijackCanvas.height = 240;
+    this.hijackCtx = this.hijackCanvas.getContext('2d')!;
+    this.hijackTex = new THREE.CanvasTexture(this.hijackCanvas);
+    this.hijackTex.colorSpace = THREE.SRGBColorSpace;
+    D.push(this.hijackTex);
+
+    this.flashMat = new THREE.MeshBasicMaterial({
+      map: this.crtPlates[0].texture,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    D.push(this.flashMat);
+    const flashGeo = new THREE.PlaneGeometry(SCREEN_W, SCREEN_H);
+    D.push(flashGeo);
+    this.flashMesh = new THREE.Mesh(flashGeo, this.flashMat);
+    this.flashMesh.position.set(SCREEN_C.x, SCREEN_C.y, SCREEN_C.z + 0.0094);
+    this.flashMesh.visible = false;
+    scene.add(this.flashMesh);
+
+    // Ping-pong render targets for 1:18 live recursive camera behind Lotty
+    const rtA = new THREE.WebGLRenderTarget(320, 240, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      type: THREE.UnsignedByteType,
+    });
+    const rtB = new THREE.WebGLRenderTarget(320, 240, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      type: THREE.UnsignedByteType,
+    });
+    this.recursiveRTs = [rtA, rtB];
+    D.push(rtA, rtB);
+    this.recursiveCam = new THREE.PerspectiveCamera(44, 4 / 3, 0.08, 36);
+    this.recursiveCam.position.set(0.16, 1.34, 1.92);
+    this.recursiveCam.lookAt(0, 1.03, 0.34);
+
+    this.recursiveMat = new THREE.MeshBasicMaterial({
+      map: rtA.texture,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    D.push(this.recursiveMat);
+    const recGeo = new THREE.PlaneGeometry(SCREEN_W, SCREEN_H);
+    D.push(recGeo);
+    this.recursiveMesh = new THREE.Mesh(recGeo, this.recursiveMat);
+    this.recursiveMesh.position.set(SCREEN_C.x, SCREEN_C.y, SCREEN_C.z + 0.0102);
+    this.recursiveMesh.visible = false;
+    scene.add(this.recursiveMesh);
     // CRT glass sheen over everything
     const sheenTex = canvasTex(256, 192, (c) => {
       c.clearRect(0, 0, 256, 192);
@@ -1671,7 +1768,8 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     }
 
     this.updateBodyAttachments(song);
-    this.updateScreen(song);
+    this.updateScreen(song, assets);
+    this.updateRecursiveFeed(song);
     this.sampleScreenLight(song, dt, assets);
     this.updateButterflies(song);
 
@@ -1765,7 +1863,7 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
 
       for (const pop of this.popups) {
         if (!pop.mesh.visible || pop.mat.opacity <= 0.02) continue;
-        const img = (pop.mat.map as THREE.CanvasTexture | null)?.image as CanvasImageSource | undefined;
+        const img = (pop.mat.map as THREE.Texture | null)?.image as CanvasImageSource | undefined;
         if (!img) continue;
         const pw = (pop.mesh.scale.x / SCREEN_W) * 32;
         const ph = ((pop.mesh.scale.y * 0.75) / SCREEN_H) * 24;
@@ -1773,6 +1871,15 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
         const cy = (0.5 - (pop.mesh.position.y - SCREEN_C.y) / SCREEN_H) * 24;
         ctx.globalAlpha = pop.mat.opacity;
         ctx.drawImage(img, cx - pw * 0.5, cy - ph * 0.5, pw, ph);
+      }
+      if (this.currentFlashOpacity > 0.02 && this.currentFlashSource) {
+        ctx.globalAlpha = clamp01(this.currentFlashOpacity);
+        ctx.drawImage(this.currentFlashSource, 0, 0, 32, 24);
+      }
+      if (this.currentRecursiveOpacity > 0.02) {
+        ctx.globalAlpha = clamp01(this.currentRecursiveOpacity);
+        ctx.fillStyle = '#aeb6c4';
+        ctx.fillRect(0, 0, 32, 24);
       }
       ctx.globalAlpha = 1;
 
@@ -1923,35 +2030,97 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     });
   }
 
-  /** Monarch windows circulating through and over the one screen. */
-  private updateScreen(song: SongState): void {
+  /**
+   * 1:18 Live recursive self-feed: renders Scene 17 from behind Lotty into
+   * alternating ping-pong render targets so the one CRT monitor shows him
+   * strapped in watching himself (one frame inside the next).
+   */
+  private updateRecursiveFeed(song: SongState): void {
     const t = song.time;
+    const recOp = smoothstep(77.2, 78.0, t) * (1 - smoothstep(82.4, 83.4, t));
+    this.currentRecursiveOpacity = recOp;
+    this.recursiveMesh.visible = recOp > 0.015;
+    this.recursiveMat.opacity = recOp;
+    if (!this.recursiveMesh.visible || !this.recursiveRTs) return;
+
+    const jumped = Math.abs(t - this.lastRecursiveRender) > 0.35;
+    if (!jumped && Math.abs(t - this.lastRecursiveRender) < 0.05) return;
+    this.lastRecursiveRender = t;
+
+    const readIdx = 1 - this.recursiveFlip;
+    const writeIdx = this.recursiveFlip;
+    this.recursiveMat.map = this.recursiveRTs[readIdx].texture;
+    this.recursiveMat.needsUpdate = true;
+
+    const prevTarget = this.rendererRef.getRenderTarget();
+    const prevExposure = this.rendererRef.toneMappingExposure;
+    this.rendererRef.toneMappingExposure = 1.12;
+    this.rendererRef.setRenderTarget(this.recursiveRTs[writeIdx]);
+    this.rendererRef.clear();
+    this.rendererRef.render(this.sceneRef, this.recursiveCam);
+    this.rendererRef.setRenderTarget(prevTarget);
+    this.rendererRef.toneMappingExposure = prevExposure;
+    this.recursiveFlip = readIdx;
+  }
+
+  /**
+   * One-screen programming: XP desktop + actual Raindrops video early,
+   * Monarch popups + accelerating clinical B&W sequences + actual *-bw.jpg stills
+   * + rain-on-glass wipes + 1:18 recursive feed + Max Headroom hijack in darkness.
+   * Every image lives inside the one CRT screen only.
+   */
+  private updateScreen(song: SongState, assets: AssetStore): void {
+    const t = song.time;
+    const stills = assets.monarchStills;
+    const inRecursive = t >= 77.2 && t < 83.4;
+    const inMaxHeadroom = t >= 93.5 && t < 98.4;
+
     const clock = t / 7 + 2.6 * smoothstep(71, 83, t) + 1.3 * smoothstep(190, 200, t);
-    const active = 3.2 + song.firstLiftFactor * 0.8 + song.climaxFactor * 2.7
-      + song.surgeFactor * 1.6 - song.valleyFactor * 0.7;
+    const active =
+      inRecursive || inMaxHeadroom
+        ? 0
+        : 2.2 +
+          song.firstLiftFactor * 1.1 +
+          song.climaxFactor * 2.4 +
+          song.surgeFactor * 1.4 -
+          song.valleyFactor * 1.1;
+
     const slots: [number, number, number][] = [
       [-0.112, 0.072, 0.138], [0.118, 0.078, 0.128], [-0.118, -0.068, 0.124],
       [0.122, -0.062, 0.142], [-0.02, 0.092, 0.112], [-0.045, -0.092, 0.118],
       [0.075, 0.012, 0.152], [-0.082, 0.004, 0.134],
     ];
+
     this.popups.forEach((pop, i) => {
+      if (inRecursive || inMaxHeadroom) {
+        pop.mesh.visible = false;
+        pop.mat.opacity = 0;
+        return;
+      }
       if (i === 4) {
-        // The 1:18 takeover: the butterfly itself, centre screen
-        const k = clamp01(song.climaxFactor * 1.15 + song.surgeFactor * 0.55);
+        // Monarch emblem popup swelling as the tension rises & in the quiet valley
+        const k = clamp01(song.climaxFactor * 0.85 + song.surgeFactor * 0.55 + song.valleyFactor * 0.38);
         pop.mat.map = this.monarchTex[0];
         pop.mat.opacity = k;
         pop.mesh.visible = k > 0.02;
-        const s = lerp(0.15, 0.215, k);
+        const s = lerp(0.14, 0.21, k);
         pop.mesh.scale.set(s, s, 1);
-        pop.mesh.position.x = SCREEN_C.x + 0.02;
+        pop.mesh.position.x = SCREEN_C.x + 0.018;
         pop.mesh.position.y = SCREEN_C.y + 0.008;
         return;
       }
       const local = clock + i * 0.41;
       const step = Math.floor(local);
       const frac = local - step;
-      const image = ((step * 3 + i * 2 + 1) % 9 + 9) % 9;
-      if (pop.mat.map !== this.monarchTex[image]) pop.mat.map = this.monarchTex[image];
+      // Mix Monarch painted windows + real loaded *-bw.jpg stills inside floating windows after 20s
+      const useRealStill = t >= 20 && stills.length > 0 && (step + i) % 3 === 0;
+      const targetMap: THREE.Texture = useRealStill
+        ? stills[((step + i * 3) % stills.length + stills.length) % stills.length].texture
+        : this.monarchTex[((step * 3 + i * 2 + 1) % 9 + 9) % 9];
+      if (pop.mat.map !== targetMap) {
+        pop.mat.map = targetMap;
+        pop.mat.needsUpdate = true;
+      }
       const slot = slots[((step + i * 3) % 8 + 8) % 8];
       const fade = smoothstep(0, 0.1, frac) * (1 - smoothstep(0.9, 1, frac));
       pop.mat.opacity = fade * clamp01(active - i);
@@ -1961,8 +2130,127 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
       pop.mesh.position.x = SCREEN_C.x + slot[0] + Math.sin(t * 0.4 + i * 2.1) * 0.004;
       pop.mesh.position.y = SCREEN_C.y + slot[1] + Math.cos(t * 0.33 + i * 1.7) * 0.003;
     });
+
+    // Full-screen B&W flash / Rain-on-glass / Max Headroom Hijack layer
+    if (inRecursive) {
+      this.flashMesh.visible = false;
+      this.flashMat.opacity = 0;
+      this.currentFlashOpacity = 0;
+      this.currentFlashSource = null;
+    } else if (inMaxHeadroom) {
+      drawMaxHeadroomHijack(this.hijackCtx, 320, 240, t);
+      this.hijackTex.needsUpdate = true;
+      if (this.flashMat.map !== this.hijackTex) {
+        this.flashMat.map = this.hijackTex;
+        this.flashMat.needsUpdate = true;
+      }
+      const fadeEdge = smoothstep(93.5, 93.75, t) * (1 - smoothstep(98.1, 98.4, t));
+      this.flashMat.opacity = 0.96 * fadeEdge;
+      this.flashMesh.visible = this.flashMat.opacity > 0.02;
+      this.currentFlashOpacity = this.flashMat.opacity;
+      this.currentFlashSource = this.hijackCanvas;
+    } else {
+      // Progressive programming cadence: gentle early -> dense climax barrage -> quiet valley/end
+      const rateHz =
+        t < 18
+          ? 0.65
+          : t < 46
+            ? 1.5
+            : t < 77.2
+              ? 4.6 + smoothstep(46, 77, t) * 4.2
+              : t < 126
+                ? 4.2 - smoothstep(84, 126, t) * 2.6
+                : t < 188
+                  ? 0.65
+                  : t < 201
+                    ? 2.8
+                    : 0.55;
+
+      const phase = t * rateHz;
+      const step = Math.floor(phase);
+      const frac = phase - step;
+
+      // Rain on glass transitions occupy the tail of bursts
+      const isRainSlice = frac > 0.72 && t >= 12;
+      let op = 0;
+      if (t < 12) {
+        op = 0;
+      } else if (t < 24) {
+        op = frac < 0.35 ? 0.32 * smoothstep(12, 24, t) : 0;
+      } else if (t < 46) {
+        op = frac < 0.52 ? 0.62 : isRainSlice ? 0.42 : 0.14;
+      } else if (t < 77.2) {
+        op = isRainSlice ? 0.78 : 0.94;
+      } else if (t < 126) {
+        op = isRainSlice ? 0.62 : lerp(0.88, 0.38, smoothstep(84, 126, t));
+      } else if (t < 188) {
+        // Quiet valley: occasional whispered rain/monarch flash, video mostly visible
+        op = step % 4 === 0 && frac < 0.42 ? 0.36 : 0;
+      } else if (t < 201) {
+        op = frac < 0.65 ? 0.72 : 0.35;
+      } else {
+        // Clean ending: video + subtle rain/butterfly only
+        op = isRainSlice && step % 3 === 0 ? 0.2 : 0;
+      }
+
+      if (op > 0.02) {
+        if (isRainSlice) {
+          drawRainOnGlass(this.rainCtx, 320, 240, t);
+          this.rainTex.needsUpdate = true;
+          if (this.flashMat.map !== this.rainTex) {
+            this.flashMat.map = this.rainTex;
+            this.flashMat.needsUpdate = true;
+          }
+          this.currentFlashSource = this.rainCanvas;
+        } else {
+          // Pick sequence-aware clinical plate OR actual loaded *-bw.jpg still
+          // Early (<24): childhood/monarch; Mid-rise (24..52): Columbine/Towers/Clinical/Propaganda/Stills;
+          // Peak build (52..77.2): All categories + all real *-bw.jpg stills + Room flashbacks + Da Hip Hop Witch
+          const pool = this.selectPlatesForTime(t);
+          const mixRealStills = stills.length > 0 && t >= 22 && (step % 3 === 1 || (t >= 54 && step % 2 === 1));
+          if (mixRealStills) {
+            const still = stills[(step * 7) % stills.length];
+            if (this.flashMat.map !== still.texture) {
+              this.flashMat.map = still.texture;
+              this.flashMat.needsUpdate = true;
+            }
+            this.currentFlashSource = still.image;
+          } else {
+            const plate = pool[(step * 5 + Math.floor(t * 0.5)) % pool.length];
+            if (this.flashMat.map !== plate.texture) {
+              this.flashMat.map = plate.texture;
+              this.flashMat.needsUpdate = true;
+            }
+            this.currentFlashSource = plate.canvas;
+          }
+        }
+        this.flashMat.opacity = op;
+        this.flashMesh.visible = true;
+        this.currentFlashOpacity = op;
+      } else {
+        this.flashMesh.visible = false;
+        this.flashMat.opacity = 0;
+        this.currentFlashOpacity = 0;
+        this.currentFlashSource = null;
+      }
+    }
+
     const g = 0.94 + song.intensity * 0.1;
     this.videoMat.color.setScalar(g);
+  }
+
+  private selectPlatesForTime(t: number): CrtPlate[] {
+    if (t < 28) {
+      const early = this.crtPlates.filter((p) => p.category === 'childhood' || p.category === 'monarch');
+      return early.length ? early : this.crtPlates;
+    }
+    if (t < 48) {
+      const mid = this.crtPlates.filter(
+        (p) => p.category === 'columbine' || p.category === 'clinical' || p.category === 'propaganda' || p.category === 'monarch',
+      );
+      return mid.length ? mid : this.crtPlates;
+    }
+    return this.crtPlates;
   }
 
   private butterflyPos(b: Butterfly, t: number, out: THREE.Vector3): void {

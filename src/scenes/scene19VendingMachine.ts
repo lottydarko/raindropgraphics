@@ -5,7 +5,14 @@ import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { ManActor } from '../engine/characterRig';
-import { createContactShadowTexture } from '../engine/proceduralTextures';
+import {
+  createContactShadowTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedMasonryStoneTextures,
+  getSharedScuffedTileTextures,
+  getSharedSoftGlowTexture,
+} from '../engine/proceduralTextures';
 
 /**
  * 19. VENDING MACHINE
@@ -177,39 +184,41 @@ export class VendingMachineSimulation implements RoomSimulation {
 
     const shadowTex = createContactShadowTexture();
     D.push(shadowTex);
+    const tileSet = getSharedScuffedTileTextures(this.maxAniso);
+    const masonrySet = getSharedMasonryStoneTextures(this.maxAniso);
+    const brushedSet = getSharedBrushedMetalTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
 
-    // ---- Room floor + concrete alcove walls
-    const floorCv = document.createElement('canvas');
-    floorCv.width = 512;
-    floorCv.height = 512;
-    const fc = floorCv.getContext('2d')!;
-    fc.fillStyle = '#1d222b';
-    fc.fillRect(0, 0, 512, 512);
-    fc.strokeStyle = 'rgba(255,255,255,0.07)';
-    fc.lineWidth = 3;
-    for (let g = 0; g <= 512; g += 128) {
-      fc.beginPath();
-      fc.moveTo(g, 0);
-      fc.lineTo(g, 512);
-      fc.moveTo(0, g);
-      fc.lineTo(512, g);
-      fc.stroke();
-    }
-    const floorTex = new THREE.CanvasTexture(floorCv);
-    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
-    floorTex.repeat.set(9, 7);
-    floorTex.colorSpace = THREE.SRGBColorSpace;
-    D.push(floorTex);
-
+    // ---- Scuffed dark terrazzo concrete tile floor catching cabinet reflections
     const floorGeo = new THREE.PlaneGeometry(24, 20);
-    const floorMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.62, metalness: 0.14 });
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: tileSet.map,
+      roughnessMap: tileSet.roughnessMap,
+      bumpMap: tileSet.bumpMap,
+      bumpScale: 0.012,
+      color: 0x262d38,
+      roughness: 0.38,
+      metalness: 0.16,
+    });
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
     D.push(floorGeo, floorMat);
 
-    const wallMat = mat(0x1b2029, 0.85, 0.08);
+    // ---- Concrete masonry alcove walls, baseboards, corner grime, and ceiling
+    const wallMat = new THREE.MeshStandardMaterial({
+      map: masonrySet.map,
+      roughnessMap: masonrySet.roughnessMap,
+      bumpMap: masonrySet.bumpMap,
+      bumpScale: 0.025,
+      color: 0x272e3a,
+      roughness: 0.88,
+      metalness: 0.06,
+    });
+    D.push(wallMat);
+
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(24, 9), wallMat);
     backWall.position.set(0, 4.5, -2.5);
     backWall.receiveShadow = true;
@@ -220,26 +229,118 @@ export class VendingMachineSimulation implements RoomSimulation {
       const side = new THREE.Mesh(new THREE.PlaneGeometry(16, 9), wallMat);
       side.position.set(x, 4.5, 2.5);
       side.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+      side.receiveShadow = true;
       scene.add(side);
       D.push(side.geometry);
     });
 
-    // Overhead alcove light fixture bars
+    const alcoveCeil = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), mat(0x12161d, 0.9, 0.08));
+    alcoveCeil.rotation.x = Math.PI / 2;
+    alcoveCeil.position.set(0, 7.15, 2.0);
+    scene.add(alcoveCeil);
+    D.push(alcoveCeil.geometry);
+
+    const baseTrimMat = mat(0x101319, 0.65, 0.2);
+    const backBase = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.16, 0.06), baseTrimMat);
+    backBase.position.set(0, 0.08, -2.47);
+    scene.add(backBase);
+    [-6.17, 6.17].forEach((bx) => {
+      const sb = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 12), baseTrimMat);
+      sb.position.set(bx, 0.08, 2.5);
+      scene.add(sb);
+      D.push(sb.geometry);
+    });
+    D.push(backBase.geometry);
+
+    // Corner grime & wall-floor wear decals
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+    });
+    D.push(grimeMat);
+    const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 0.85), grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.004, -2.08);
+    scene.add(backGrime);
+    D.push(backGrime.geometry);
+
+    // Recessed overhead alcove light fixtures + conduits
+    const housingMat = mat(0x1d232c, 0.45, 0.65, {
+      roughnessMap: brushedSet.roughnessMap,
+      bumpMap: brushedSet.bumpMap,
+      bumpScale: 0.008,
+    });
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xe6f2ff });
     const lampGeo = new THREE.BoxGeometry(3.8, 0.08, 0.25);
-    D.push(lampMat, lampGeo);
+    const housingGeo = new THREE.BoxGeometry(4.0, 0.1, 0.42);
+    const rodGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.45, 8);
+    D.push(housingMat, lampMat, lampGeo, housingGeo, rodGeo);
     [-2.4, 2.4].forEach((x) => {
+      const hood = new THREE.Mesh(housingGeo, housingMat);
+      hood.position.set(x, 6.86, 1.8);
       const bar = new THREE.Mesh(lampGeo, lampMat);
       bar.position.set(x, 6.8, 1.8);
-      scene.add(bar);
+      const rod = new THREE.Mesh(rodGeo, housingMat);
+      rod.position.set(x, 7.05, 1.8);
+      scene.add(hood, bar, rod);
     });
 
-    // ---- Giant Vending Machine Structure (no logos or brand text)
-    const shellMat = mat(0x1c212b, 0.36, 0.72);
-    const innerMat = mat(0x2d3544, 0.55, 0.45);
-    const chromeMat = mat(0xcfd7e3, 0.22, 0.92);
-    const shelfMat = mat(0x3a4352, 0.32, 0.78);
-    const chuteMat = mat(0x13171f, 0.65, 0.45);
+    // Practical power conduit & junction box running down back alcove wall
+    const pipeMat = mat(0x313946, 0.42, 0.78, {
+      roughnessMap: brushedSet.roughnessMap,
+    });
+    const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 7.1, 10), pipeMat);
+    conduit.position.set(2.25, 3.55, -2.44);
+    const jBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.14), pipeMat);
+    jBox.position.set(2.25, 1.35, -2.42);
+    const powerCord = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.65, 8), mat(0x0b0d12, 0.7, 0.1));
+    powerCord.rotation.x = Math.PI / 2;
+    powerCord.position.set(1.85, 0.35, -1.7);
+    scene.add(conduit, jBox, powerCord);
+    D.push(conduit.geometry, jBox.geometry, powerCord.geometry);
+
+    // ---- Giant Vending Machine Structure (brushed steel & powder-coat patina, zero logos)
+    const shellMat = mat(0x1d232e, 0.34, 0.72, {
+      roughnessMap: brushedSet.roughnessMap,
+      bumpMap: brushedSet.bumpMap,
+      bumpScale: 0.008,
+    });
+    const innerMat = mat(0x2d3544, 0.52, 0.45);
+    const chromeMat = mat(0xcfd7e3, 0.2, 0.92, {
+      roughnessMap: brushedSet.roughnessMap,
+      bumpMap: brushedSet.bumpMap,
+      bumpScale: 0.005,
+    });
+    const shelfMat = mat(0x3a4352, 0.3, 0.78, {
+      roughnessMap: brushedSet.roughnessMap,
+    });
+    const chuteMat = mat(0x13171f, 0.62, 0.45);
+
+    // Grounding contact shadow + soft floor bounce glow pools under vending machine
+    const cabShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.4, 2.55),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.76, depthWrite: false }),
+    );
+    cabShadow.rotation.x = -Math.PI / 2;
+    cabShadow.position.set(0, 0.005, -0.18);
+    scene.add(cabShadow);
+    const cabGlowPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 3.2),
+      new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: 0xaad8ff,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    cabGlowPool.rotation.x = -Math.PI / 2;
+    cabGlowPool.position.set(-0.35, 0.006, 1.35);
+    scene.add(cabGlowPool);
+    D.push(cabShadow.geometry, cabShadow.material, cabGlowPool.geometry, cabGlowPool.material);
 
     const machine = new THREE.Group();
     scene.add(machine);
@@ -301,6 +402,13 @@ export class VendingMachineSimulation implements RoomSimulation {
     const glassBotTrim = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.12, 0.12), chromeMat);
     glassBotTrim.position.set(-0.35, 1.18, GLASS_Z);
     machine.add(glassBotTrim);
+    const sideBevelGeo = new THREE.BoxGeometry(0.08, 4.52, 0.1);
+    [-1.57, 0.87].forEach((bx) => {
+      const sb = new THREE.Mesh(sideBevelGeo, chromeMat);
+      sb.position.set(bx, 3.42, GLASS_Z);
+      machine.add(sb);
+    });
+    D.push(sideBevelGeo);
 
     // Hinged translucent pickup flap at bottom (rotates outward around y = 1.12, z = 0.62)
     this.flapPivot.position.set(-0.35, 1.12, 0.62);

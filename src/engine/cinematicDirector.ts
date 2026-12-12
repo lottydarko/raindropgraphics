@@ -465,6 +465,14 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 0, endBar: 32, focalMm: 26, focalMmB: 34, posA: [-2.4, 2.75, 4.1], posB: [0.85, 1.72, 1.45], lookA: [0, 1.55, -0.2], lookB: [0, 1.6, -0.1], aperture: 0.07 },
     { startBar: 32, endBar: 96, focalMm: 30, focalMmB: 26, posA: [-1.35, 2.15, 2.15], posB: [-2.2, 2.45, 4.15], lookA: [0.1, 2.25, -0.45], lookB: [0, 1.52, -0.25], aperture: 0.07 },
   ],
+  22: [
+    { startBar: 0, endBar: 32, focalMm: 30, focalMmB: 42, posA: [0, 1.45, 4.6], posB: [0.9, 1.52, 3.4], lookA: [0, 1.18, 0], lookB: [0, 1.24, 0], aperture: 0.04 },
+    { startBar: 32, endBar: 96, focalMm: 28, focalMmB: 36, posA: [-1.4, 1.85, 5.2], posB: [0, 1.42, 4.4], lookA: [0, 1.15, 0], lookB: [0, 1.2, 0], aperture: 0.04 },
+  ],
+  23: [
+    { startBar: 0, endBar: 32, focalMm: 28, focalMmB: 44, posA: [-2.2, 1.72, 1.95], posB: [0.42, 1.24, 0.3], lookA: [0, 1.08, -0.55], lookB: [0, 1.07, -0.55], aperture: 0.05 },
+    { startBar: 32, endBar: 96, focalMm: 36, focalMmB: 26, posA: [-0.36, 1.16, -0.22], posB: [-2.35, 1.8, 2.1], lookA: [0, 1.16, 0.32], lookB: [0.35, 1.12, -1.1], aperture: 0.05 },
+  ],
 };
 
 const _pA = new THREE.Vector3();

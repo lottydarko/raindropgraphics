@@ -7,6 +7,9 @@ import { ManActor } from '../engine/characterRig';
 import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedScuffedTileTextures,
 } from '../engine/proceduralTextures';
 
 /**
@@ -195,7 +198,11 @@ export class TubeRowSimulation implements RoomSimulation {
     rim.position.set(-2, 4.5, -3.5);
     scene.add(rim);
 
-    // Pure white clinical architectural room (walls, recessed joints, baseboards, floor cables)
+    const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const tileSet = getSharedScuffedTileTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+
+    // Clean clinical laboratory room (scuffed epoxy floor, enclosing walls, ceiling trusses)
     const whiteMat = new THREE.MeshStandardMaterial({
       color: 0xf1f3f6,
       map: whiteTex.map,
@@ -204,17 +211,32 @@ export class TubeRowSimulation implements RoomSimulation {
       roughness: 0.8,
       metalness: 0.02,
     });
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xe6ebf0,
+      map: tileSet.map,
+      roughnessMap: tileSet.roughnessMap,
+      bumpMap: tileSet.bumpMap,
+      bumpScale: 0.006,
+      roughness: 0.22,
+      metalness: 0.1,
+    });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0xdfe3e9,
       roughness: 0.6,
       metalness: 0.08,
     });
+    this.disposables.push(floorMat);
 
     const floorGeo = new THREE.PlaneGeometry(30, 18);
-    const floor = new THREE.Mesh(floorGeo, whiteMat);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
+
+    const ceiling = new THREE.Mesh(floorGeo, whiteMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = 6.4;
+    scene.add(ceiling);
 
     const wallGeo = new THREE.PlaneGeometry(30, 8);
     const backWall = new THREE.Mesh(wallGeo, whiteMat);
@@ -222,21 +244,51 @@ export class TubeRowSimulation implements RoomSimulation {
     backWall.receiveShadow = true;
     scene.add(backWall);
 
+    const sideWallGeo = new THREE.PlaneGeometry(18, 8);
+    [-8.4, 8.4].forEach((wx) => {
+      const sw = new THREE.Mesh(sideWallGeo, whiteMat);
+      sw.position.set(wx, 4, 2.5);
+      sw.rotation.y = wx < 0 ? Math.PI / 2 : -Math.PI / 2;
+      scene.add(sw);
+    });
+    const trussGeo = new THREE.BoxGeometry(17.2, 0.16, 0.22);
+    [-1.8, 0.8, 3.4].forEach((tz) => {
+      const tr = new THREE.Mesh(trussGeo, trimMat);
+      tr.position.set(0, 6.2, tz);
+      scene.add(tr);
+    });
+
     const baseGeo = new THREE.BoxGeometry(30, 0.14, 0.08);
     const baseBoard = new THREE.Mesh(baseGeo, trimMat);
     baseBoard.position.set(0, 0.07, -3.16);
     scene.add(baseBoard);
 
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+    });
+    const wallGrime = new THREE.Mesh(new THREE.PlaneGeometry(17, 0.6), grimeMat);
+    wallGrime.rotation.x = -Math.PI / 2;
+    wallGrime.position.set(0, 0.003, -2.86);
+    scene.add(wallGrime);
+    this.disposables.push(sideWallGeo, trussGeo, grimeMat, wallGrime.geometry);
+
     const cableMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.55 });
     const collarMat = new THREE.MeshStandardMaterial({
       color: 0xe7e9ed,
-      roughness: 0.34,
-      metalness: 0.08,
+      roughnessMap: brushed.roughnessMap,
+      roughness: 0.28,
+      metalness: 0.14,
     });
     const innerRingMat = new THREE.MeshStandardMaterial({
       color: 0xd0d4da,
-      roughness: 0.25,
-      metalness: 0.55,
+      roughnessMap: brushed.roughnessMap,
+      bumpMap: brushed.bumpMap,
+      bumpScale: 0.005,
+      roughness: 0.22,
+      metalness: 0.72,
     });
     const shMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
@@ -266,13 +318,17 @@ export class TubeRowSimulation implements RoomSimulation {
 
     const monolithMat = new THREE.MeshStandardMaterial({
       color: 0x14181e,
-      roughness: 0.42,
-      metalness: 0.55,
+      roughnessMap: brushed.roughnessMap,
+      bumpMap: brushed.bumpMap,
+      bumpScale: 0.006,
+      roughness: 0.36,
+      metalness: 0.62,
     });
     const darkTrimMat = new THREE.MeshStandardMaterial({
       color: 0x232a33,
-      roughness: 0.35,
-      metalness: 0.7,
+      roughnessMap: brushed.roughnessMap,
+      roughness: 0.3,
+      metalness: 0.75,
     });
     const slotMat = new THREE.MeshStandardMaterial({
       color: 0x07090c,
@@ -281,6 +337,13 @@ export class TubeRowSimulation implements RoomSimulation {
     });
     this.ledMat = new THREE.MeshBasicMaterial({ color: 0x53e6c8 });
     this.disposables.push(monolithMat, darkTrimMat, slotMat, this.ledMat);
+
+    // Grounding contact shadow beneath monolith & server towers
+    const monoSh = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 1.9), shMat);
+    monoSh.rotation.x = -Math.PI / 2;
+    monoSh.position.set(0, 0.004, -2.8);
+    scene.add(monoSh);
+    this.disposables.push(monoSh.geometry);
 
     const main = new THREE.Group();
     scene.add(main);

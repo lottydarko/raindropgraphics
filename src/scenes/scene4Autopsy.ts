@@ -8,6 +8,10 @@ import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
   createPolaroidDossierTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedScuffedTileTextures,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 interface HologramOrgan {
@@ -118,7 +122,12 @@ export class AutopsySimulation implements RoomSimulation {
     fill.position.set(-3, 2.5, 2.5);
     scene.add(fill);
 
-    // Architectural matte laboratory room with panel seams & ceiling soffit
+    const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const tileSet = getSharedScuffedTileTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
+
+    // Architectural matte laboratory room with scuffed terrazzo floor, panel seams & ceiling soffit
     const whiteMat = new THREE.MeshStandardMaterial({
       color: 0xd4d9df,
       map: whiteTex.map,
@@ -127,17 +136,32 @@ export class AutopsySimulation implements RoomSimulation {
       roughness: 0.82,
       metalness: 0.02,
     });
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xd6dce2,
+      map: tileSet.map,
+      roughnessMap: tileSet.roughnessMap,
+      bumpMap: tileSet.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.34,
+      metalness: 0.08,
+    });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0xb2b8c2,
       roughness: 0.58,
       metalness: 0.14,
     });
+    this.disposables.push(floorMat);
 
     const floorGeo = new THREE.PlaneGeometry(16, 16);
-    const floor = new THREE.Mesh(floorGeo, whiteMat);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
+
+    const ceiling = new THREE.Mesh(floorGeo, whiteMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = 4.5;
+    scene.add(ceiling);
 
     const backWallGeo = new THREE.PlaneGeometry(16, 6.5);
     const backWall = new THREE.Mesh(backWallGeo, whiteMat);
@@ -156,7 +180,7 @@ export class AutopsySimulation implements RoomSimulation {
     rightWall.position.set(4.8, 3.25, 0);
     scene.add(rightWall);
 
-    // Recessed architectural wall mullions (real laboratory depth, zero text)
+    // Recessed architectural wall mullions + baseboard corner wear
     const ribGeo = new THREE.BoxGeometry(0.08, 6.2, 0.06);
     [-3.2, -1.6, 0, 1.6, 3.2].forEach((rx) => {
       const rib = new THREE.Mesh(ribGeo, trimMat);
@@ -168,11 +192,26 @@ export class AutopsySimulation implements RoomSimulation {
     baseboard.position.set(0, 0.07, -4.37);
     scene.add(baseboard);
 
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(10, 0.6), grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.003, -4.08);
+    scene.add(backGrime);
+    this.disposables.push(grimeMat, backGrime.geometry);
+
     // Swinging overhead surgical lamp arm + luminaire
     const steelMat = new THREE.MeshPhysicalMaterial({
       color: 0xcdd2d9,
+      roughnessMap: brushed.roughnessMap,
+      bumpMap: brushed.bumpMap,
+      bumpScale: 0.004,
       metalness: 0.9,
-      roughness: 0.24,
+      roughness: 0.22,
       anisotropy: 0.65,
     });
     this.lampPivot = new THREE.Group();
@@ -273,9 +312,17 @@ export class AutopsySimulation implements RoomSimulation {
     });
     const folder = new THREE.Mesh(folderGeo, folderMat);
     folder.rotation.x = -Math.PI / 2;
-    folder.position.set(0, 0.783, 0);
+    folder.position.set(-0.08, 0.783, 0);
     sideTable.add(folder);
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.018, 0.28), steelMat);
+    tray.position.set(0.24, 0.789, 0.02);
+    sideTable.add(tray);
+    const stShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.68), shMat);
+    stShadow.rotation.x = -Math.PI / 2;
+    stShadow.position.y = 0.004;
+    sideTable.add(stShadow);
     scene.add(sideTable);
+    this.disposables.push(tray.geometry, stShadow.geometry);
 
     // Bedside live ECG monitor cart facing camera (diegetic clinical telemetry, no screen labels)
     const monitorStand = new THREE.Group();
@@ -285,6 +332,26 @@ export class AutopsySimulation implements RoomSimulation {
     const mPost = new THREE.Mesh(mPostGeo, steelMat);
     mPost.position.y = 0.69;
     monitorStand.add(mPost);
+
+    const mShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), shMat);
+    mShadow.rotation.x = -Math.PI / 2;
+    mShadow.position.y = 0.004;
+    monitorStand.add(mShadow);
+    const mGlowPool = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.1, 1.1),
+      new THREE.MeshBasicMaterial({
+        map: glowTex,
+        color: 0x55d8b2,
+        transparent: true,
+        opacity: 0.16,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mGlowPool.rotation.x = -Math.PI / 2;
+    mGlowPool.position.set(0, 0.006, 0.35);
+    monitorStand.add(mGlowPool);
+    this.disposables.push(mShadow.geometry, mGlowPool.geometry, mGlowPool.material);
 
     const mFrameGeo = new THREE.BoxGeometry(0.54, 0.36, 0.06);
     const mFrameMat = new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.45, metalness: 0.4 });

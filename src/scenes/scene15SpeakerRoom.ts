@@ -14,6 +14,9 @@ import { ManActor } from '../engine/characterRig';
 import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 /**
@@ -479,13 +482,28 @@ export class SpeakerRoomSimulation implements RoomSimulation {
         color: 0x131416, roughness: 0.94, metalness: 0,
       }),
       flange: new THREE.MeshStandardMaterial({
-        color: 0x3a3e44, roughness: 0.38, metalness: 0.82,
+        color: 0x3a3e44,
+        roughnessMap: getSharedBrushedMetalTextures(aniso).roughnessMap,
+        bumpMap: getSharedBrushedMetalTextures(aniso).bumpMap,
+        bumpScale: 0.004,
+        roughness: 0.38,
+        metalness: 0.82,
       }),
       aluminium: new THREE.MeshStandardMaterial({
-        color: 0x9ba1a9, roughness: 0.3, metalness: 0.9,
+        color: 0x9ba1a9,
+        roughnessMap: getSharedBrushedMetalTextures(aniso).roughnessMap,
+        bumpMap: getSharedBrushedMetalTextures(aniso).bumpMap,
+        bumpScale: 0.005,
+        roughness: 0.3,
+        metalness: 0.9,
       }),
       steelDark: new THREE.MeshStandardMaterial({
-        color: 0x555b63, roughness: 0.34, metalness: 0.88,
+        color: 0x555b63,
+        roughnessMap: getSharedBrushedMetalTextures(aniso).roughnessMap,
+        bumpMap: getSharedBrushedMetalTextures(aniso).bumpMap,
+        bumpScale: 0.004,
+        roughness: 0.34,
+        metalness: 0.88,
       }),
       horn: new THREE.MeshStandardMaterial({
         color: 0x1e2023, roughness: 0.32, metalness: 0.12, side: THREE.DoubleSide,
@@ -750,6 +768,19 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     board.castShadow = true;
     board.receiveShadow = true;
     g.add(board);
+    const towerSh = new THREE.Mesh(
+      this.geos.plane,
+      new THREE.MeshBasicMaterial({
+        map: createContactShadowTexture(),
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+      }),
+    );
+    towerSh.rotation.x = -Math.PI / 2;
+    towerSh.scale.set(CAB_W + 0.65, CAB_D + 0.65, 1);
+    towerSh.position.y = 0.006;
+    g.add(towerSh);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
         const c = new THREE.Mesh(this.geos.caster, this.mats.rubber);
@@ -884,6 +915,41 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     skirt.scale.set(38, 0.22, 0.06);
     skirt.position.set(0, 0.11, -10.44);
     this.root.add(skirt);
+
+    const grimeTex = getSharedCornerGrimeTexture();
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.35,
+      depthWrite: false,
+    });
+    const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(36, 1.0), grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.008, -10.0);
+    this.root.add(backGrime);
+    for (const sx of [-1, 1]) {
+      const sideGrime = new THREE.Mesh(new THREE.PlaneGeometry(32, 1.0), grimeMat);
+      sideGrime.rotation.x = -Math.PI / 2;
+      sideGrime.rotation.z = sx < 0 ? -Math.PI / 2 : Math.PI / 2;
+      sideGrime.position.set(sx * 16.5, 0.008, 2);
+      this.root.add(sideGrime);
+    }
+
+    const warmPoolMat = new THREE.MeshBasicMaterial({
+      map: getSharedSoftGlowTexture(),
+      color: 0xffd9ae,
+      transparent: true,
+      opacity: 0.18,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    for (const x of [-4.8, 0, 4.8]) {
+      const wp = new THREE.Mesh(this.geos.plane, warmPoolMat);
+      wp.rotation.x = -Math.PI / 2;
+      wp.scale.set(6.4, 5.2, 1);
+      wp.position.set(x, 0.01, -3.4);
+      this.root.add(wp);
+    }
   }
 
   private buildLights(): void {
@@ -993,6 +1059,20 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       rack.position.set(s * 4.7, 0, -6.55);
       rack.rotation.y = -s * 0.22;
       this.root.add(rack);
+      const rackSh = new THREE.Mesh(
+        this.geos.plane,
+        new THREE.MeshBasicMaterial({
+          map: createContactShadowTexture(),
+          transparent: true,
+          opacity: 0.5,
+          depthWrite: false,
+        }),
+      );
+      rackSh.rotation.x = -Math.PI / 2;
+      rackSh.scale.set(1.55, 1.1, 1);
+      rackSh.position.set(s * 4.7, 0.007, -6.55);
+      rackSh.rotation.z = -s * 0.22;
+      this.root.add(rackSh);
       rackTops.push(new THREE.Vector3(s * 4.7, 0.1, -6.9));
     }
 

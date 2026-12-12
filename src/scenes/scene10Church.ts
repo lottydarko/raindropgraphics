@@ -8,6 +8,10 @@ import {
   createContactShadowTexture,
   createDarkWoodPlankTextures,
   createStainedGlassTexture,
+  getSharedCarpetTextures,
+  getSharedCornerGrimeTexture,
+  getSharedMasonryStoneTextures,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 interface PewCloneSlot {
@@ -59,18 +63,35 @@ export class ChurchSimulation implements RoomSimulation {
     scene.add(this.altarLight);
     scene.add(this.altarLight.target);
 
+    const stoneTex = getSharedMasonryStoneTextures(this.maxAniso);
+    const carpetTex = getSharedCarpetTextures(this.maxAniso);
+    const glowPoolTex = getSharedSoftGlowTexture();
+    const grimeTex = getSharedCornerGrimeTexture();
+
     const darkWoodMat = new THREE.MeshStandardMaterial({
-      color: 0x261c15,
+      color: 0x2a1f18,
       map: woodTex.map,
       bumpMap: woodTex.bumpMap,
       bumpScale: 0.015,
-      roughness: 0.68,
-      metalness: 0.04,
+      roughness: 0.56,
+      metalness: 0.05,
     });
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: 0x16181c,
-      roughness: 0.9,
-      metalness: 0.02,
+      color: 0x272a30,
+      map: stoneTex.map,
+      roughnessMap: stoneTex.roughnessMap,
+      bumpMap: stoneTex.bumpMap,
+      bumpScale: 0.024,
+      roughness: 0.88,
+      metalness: 0.04,
+    });
+    const runnerMat = new THREE.MeshStandardMaterial({
+      color: 0x4b1d1d,
+      map: carpetTex.map,
+      roughnessMap: carpetTex.roughnessMap,
+      bumpMap: carpetTex.bumpMap,
+      bumpScale: 0.012,
+      roughness: 0.92,
     });
     const stainedMat = new THREE.MeshBasicMaterial({
       map: glassTex,
@@ -78,12 +99,19 @@ export class ChurchSimulation implements RoomSimulation {
       opacity: 0.85,
     });
 
-    // Nave floor, stone side walls & altar back wall
+    // Nave floor, stone side walls, altar back wall & timbered ceiling
     const floorGeo = new THREE.PlaneGeometry(14, 22);
     const floor = new THREE.Mesh(floorGeo, darkWoodMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
+
+    const runnerGeo = new THREE.PlaneGeometry(1.16, 13.5);
+    const runner = new THREE.Mesh(runnerGeo, runnerMat);
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(0, 0.003, 0.6);
+    runner.receiveShadow = true;
+    scene.add(runner);
 
     const backWallGeo = new THREE.PlaneGeometry(14, 9);
     const backWall = new THREE.Mesh(backWallGeo, stoneMat);
@@ -102,9 +130,42 @@ export class ChurchSimulation implements RoomSimulation {
     rightWall.position.set(4.8, 4.5, 1.5);
     scene.add(rightWall);
 
-    // Tall stained glass lancet windows + angled volumetric light shafts
+    const ceilGeo = new THREE.PlaneGeometry(14, 22);
+    const ceil = new THREE.Mesh(ceilGeo, stoneMat);
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.set(0, 8.75, 1.0);
+    scene.add(ceil);
+
+    const pierGeo = new THREE.BoxGeometry(0.38, 8.8, 0.42);
+    const rafterGeo = new THREE.BoxGeometry(9.8, 0.28, 0.28);
+    for (const pz of [-4.6, -2.0, 0.6, 3.2]) {
+      for (const sx of [-1, 1]) {
+        const pier = new THREE.Mesh(pierGeo, stoneMat);
+        pier.position.set(sx * 4.68, 4.4, pz);
+        scene.add(pier);
+      }
+      const rafter = new THREE.Mesh(rafterGeo, darkWoodMat);
+      rafter.position.set(0, 8.55, pz);
+      scene.add(rafter);
+    }
+
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex, transparent: true, opacity: 0.68, depthWrite: false,
+    });
+    const grimeBackGeo = new THREE.PlaneGeometry(10, 0.9);
+    const grimeBack = new THREE.Mesh(grimeBackGeo, grimeMat);
+    grimeBack.rotation.x = -Math.PI / 2;
+    grimeBack.position.set(0, 0.004, -5.35);
+    scene.add(grimeBack);
+
+    this.disposables.push(
+      runnerMat, runnerGeo, ceilGeo, pierGeo, rafterGeo, grimeMat, grimeBackGeo,
+    );
+
+    // Tall stained glass lancet windows + angled volumetric light shafts + floor light pools
     const winGeo = new THREE.PlaneGeometry(0.95, 3.2);
     const shaftGeo = new THREE.ConeGeometry(1.15, 6.2, 16, 1, true);
+    const stainedPoolGeo = new THREE.PlaneGeometry(2.1, 2.8);
     [-1.4, 0, 1.4].forEach((wx, idx) => {
       const win = new THREE.Mesh(winGeo, stainedMat);
       win.position.set(wx, 3.85, -5.76);
@@ -124,9 +185,24 @@ export class ChurchSimulation implements RoomSimulation {
       scene.add(shaft);
       this.shaftMats.push(sMat);
       this.disposables.push(sMat);
-    });
 
-    // Altar table + brass candlesticks
+      const poolMat = new THREE.MeshBasicMaterial({
+        map: glowPoolTex,
+        color: shaftColors[idx % shaftColors.length],
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      });
+      const sp = new THREE.Mesh(stainedPoolGeo, poolMat);
+      sp.rotation.x = -Math.PI / 2;
+      sp.position.set(wx * 0.65, 0.005, -2.1);
+      scene.add(sp);
+      this.disposables.push(poolMat);
+    });
+    this.disposables.push(stainedPoolGeo);
+
+    // Altar table + brass candlesticks + contact shadow
     const altarGeo = new THREE.BoxGeometry(2.4, 1.0, 0.9);
     const altar = new THREE.Mesh(altarGeo, darkWoodMat);
     altar.position.set(0, 0.5, -4.4);
@@ -151,7 +227,17 @@ export class ChurchSimulation implements RoomSimulation {
       this.candleFlames.push({ mesh: fl, light: pl, phase: idx * 2.3 });
     });
 
-    // Low aisle candle pools flanking central nave
+    // Low aisle candle pools flanking central nave (with contact shadow + warm amber floor pool)
+    const candlePoolGeo = new THREE.PlaneGeometry(1.15, 1.15);
+    const candlePoolMat = new THREE.MeshBasicMaterial({
+      map: glowPoolTex,
+      color: 0xffb866,
+      transparent: true,
+      opacity: 0.18,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.disposables.push(candlePoolGeo, candlePoolMat);
     [
       [-0.68, 1.42],
       [0.68, 1.42],
@@ -167,6 +253,10 @@ export class ChurchSimulation implements RoomSimulation {
       const pl = new THREE.PointLight(0xffcb82, 0.42, 3.2, 2);
       pl.position.set(ax, 0.34, az);
       scene.add(pl);
+      const cp = new THREE.Mesh(candlePoolGeo, candlePoolMat);
+      cp.rotation.x = -Math.PI / 2;
+      cp.position.set(ax, 0.005, az);
+      scene.add(cp);
       this.candleFlames.push({ mesh: fl, light: pl, phase: (idx + 3) * 1.4 });
     });
 

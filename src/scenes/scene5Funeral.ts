@@ -8,6 +8,9 @@ import {
   createClinicalWhiteTexture,
   createContactShadowTexture,
   createMahoganyTexture,
+  getSharedCornerGrimeTexture,
+  getSharedScuffedTileTextures,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 export class FuneralSimulation implements RoomSimulation {
@@ -54,7 +57,11 @@ export class FuneralSimulation implements RoomSimulation {
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
-    // Matte architectural chapel gallery with pilasters & wainscot
+    const tileSet = getSharedScuffedTileTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
+
+    // Matte architectural chapel gallery with pilasters, ceiling beams & polished stone floor
     const whiteMat = new THREE.MeshStandardMaterial({
       color: 0xd2d7de,
       map: whiteTex.map,
@@ -63,16 +70,31 @@ export class FuneralSimulation implements RoomSimulation {
       roughness: 0.84,
       metalness: 0.02,
     });
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0xc9ced6,
+      map: tileSet.map,
+      roughnessMap: tileSet.roughnessMap,
+      bumpMap: tileSet.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.28,
+      metalness: 0.12,
+    });
     const trimMat = new THREE.MeshStandardMaterial({
       color: 0xb0b6c0,
       roughness: 0.72,
     });
+    this.disposables.push(floorMat);
 
     const floorGeo = new THREE.PlaneGeometry(16, 16);
-    const floor = new THREE.Mesh(floorGeo, whiteMat);
+    const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
+
+    const ceiling = new THREE.Mesh(floorGeo, whiteMat);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = 6.2;
+    scene.add(ceiling);
 
     const wallGeo = new THREE.PlaneGeometry(16, 7);
     const backWall = new THREE.Mesh(wallGeo, whiteMat);
@@ -91,7 +113,7 @@ export class FuneralSimulation implements RoomSimulation {
     rightWall.position.set(4.6, 3.5, 0);
     scene.add(rightWall);
 
-    // Vertical pilasters & baseboard molding
+    // Vertical pilasters, ceiling beams, baseboard molding & corner grime
     const pilasterGeo = new THREE.BoxGeometry(0.18, 6.8, 0.08);
     [-3.4, -1.7, 1.7, 3.4].forEach((px) => {
       const pil = new THREE.Mesh(pilasterGeo, trimMat);
@@ -99,16 +121,36 @@ export class FuneralSimulation implements RoomSimulation {
       pil.receiveShadow = true;
       scene.add(pil);
     });
+    const beamGeo = new THREE.BoxGeometry(9.6, 0.22, 0.24);
+    [-2.0, 0, 2.0].forEach((bz) => {
+      const beam = new THREE.Mesh(beamGeo, trimMat);
+      beam.position.set(0, 6.08, bz);
+      scene.add(beam);
+    });
     const baseTrimGeo = new THREE.BoxGeometry(16, 0.16, 0.09);
     const baseTrim = new THREE.Mesh(baseTrimGeo, trimMat);
     baseTrim.position.set(0, 0.08, -3.55);
     scene.add(baseTrim);
 
-    // Dark mahogany casket with grain, tufted black lining, brass rails, openable lid
-    const woodMat = new THREE.MeshStandardMaterial({
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+    });
+    const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 0.6), grimeMat);
+    backGrime.rotation.x = -Math.PI / 2;
+    backGrime.position.set(0, 0.003, -3.28);
+    scene.add(backGrime);
+    this.disposables.push(beamGeo, grimeMat, backGrime.geometry);
+
+    // Dark mahogany casket with clearcoat varnish gloss, tufted black lining, brass rails
+    const woodMat = new THREE.MeshPhysicalMaterial({
       map: woodTex,
-      roughness: 0.3,
-      metalness: 0.08,
+      roughness: 0.24,
+      metalness: 0.06,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.12,
     });
     const liningMat = new THREE.MeshStandardMaterial({
       color: 0x070709,
@@ -239,6 +281,18 @@ export class FuneralSimulation implements RoomSimulation {
     const waxMat = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.6 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd28c });
 
+    const cGlowMat = new THREE.MeshBasicMaterial({
+      map: glowTex,
+      color: 0xffc66e,
+      transparent: true,
+      opacity: 0.2,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const cBaseShGeo = new THREE.PlaneGeometry(0.45, 0.45);
+    const cGlowGeo = new THREE.PlaneGeometry(1.15, 1.15);
+    this.disposables.push(cGlowMat, cBaseShGeo, cGlowGeo);
+
     [
       [-1.32, -0.62],
       [1.32, -0.62],
@@ -247,6 +301,14 @@ export class FuneralSimulation implements RoomSimulation {
       stand.position.set(cx, 0.41, cz);
       stand.castShadow = true;
       scene.add(stand);
+
+      const cSh = new THREE.Mesh(cBaseShGeo, shMat);
+      cSh.rotation.x = -Math.PI / 2;
+      cSh.position.set(cx, 0.004, cz);
+      const cGl = new THREE.Mesh(cGlowGeo, cGlowMat);
+      cGl.rotation.x = -Math.PI / 2;
+      cGl.position.set(cx, 0.006, cz);
+      scene.add(cSh, cGl);
 
       const wax = new THREE.Mesh(waxGeo, waxMat);
       wax.position.set(cx, 0.94, cz);
@@ -272,6 +334,13 @@ export class FuneralSimulation implements RoomSimulation {
       sStand.scale.set(0.85, 0.55, 0.85);
       sStand.position.set(sx, 0.23, sz);
       scene.add(sStand);
+      const sSh = new THREE.Mesh(cBaseShGeo, shMat);
+      sSh.rotation.x = -Math.PI / 2;
+      sSh.position.set(sx, 0.004, sz);
+      const sGl = new THREE.Mesh(cGlowGeo, cGlowMat);
+      sGl.rotation.x = -Math.PI / 2;
+      sGl.position.set(sx, 0.006, sz);
+      scene.add(sSh, sGl);
       const sWax = new THREE.Mesh(waxGeo, waxMat);
       sWax.position.set(sx, 0.55, sz);
       scene.add(sWax);

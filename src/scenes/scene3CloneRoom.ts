@@ -7,6 +7,9 @@ import { ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   createDampConcreteTextures,
+  getSharedBrushedMetalTextures,
+  getSharedCornerGrimeTexture,
+  getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 
 interface CloneSlot {
@@ -114,11 +117,18 @@ export class CloneRoomSimulation implements RoomSimulation {
     backWall.position.set(0, 1.8, -19.2);
     scene.add(backWall);
 
+    const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const grimeTex = getSharedCornerGrimeTexture();
+    const glowTex = getSharedSoftGlowTexture();
+
     const ductGeo = new THREE.BoxGeometry(0.65, 0.45, 26);
     const ductMat = new THREE.MeshStandardMaterial({
       color: 0x262d29,
-      roughness: 0.6,
-      metalness: 0.4,
+      roughnessMap: brushed.roughnessMap,
+      bumpMap: brushed.bumpMap,
+      bumpScale: 0.008,
+      roughness: 0.48,
+      metalness: 0.58,
     });
     [-3.12, 3.12].forEach((dx) => {
       const duct = new THREE.Mesh(ductGeo, ductMat);
@@ -126,10 +136,73 @@ export class CloneRoomSimulation implements RoomSimulation {
       scene.add(duct);
     });
 
-    // Fluorescent ceiling tubes front to back (die from back row forward during valley)
+    // Concrete wall pilaster ribs, baseboards & damp floor-wall grime
+    const pilasterGeo = new THREE.BoxGeometry(0.16, 3.55, 0.24);
+    const pilMat = new THREE.MeshStandardMaterial({
+      color: 0x2b312d,
+      roughnessMap: concrete.roughnessMap,
+      bumpMap: concrete.bumpMap,
+      bumpScale: 0.014,
+      roughness: 0.78,
+    });
+    const grimeMat = new THREE.MeshBasicMaterial({
+      map: grimeTex,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    });
+    for (let z = 1.5; z >= -16.5; z -= 4.5) {
+      [-3.38, 3.38].forEach((px) => {
+        const pil = new THREE.Mesh(pilasterGeo, pilMat);
+        pil.position.set(px, 1.775, z);
+        scene.add(pil);
+      });
+    }
+    [-3.15, 3.15].forEach((gx) => {
+      const grime = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 26), grimeMat);
+      grime.rotation.x = -Math.PI / 2;
+      grime.rotation.z = gx < 0 ? -Math.PI / 2 : Math.PI / 2;
+      grime.position.set(gx, 0.003, -6.5);
+      scene.add(grime);
+      this.disposables.push(grime.geometry);
+    });
+
+    // Glossy damp puddle specular patches catching fluorescent strips
+    const puddleMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1e2823,
+      roughness: 0.08,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.36,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      alphaMap: glowTex,
+      depthWrite: false,
+    });
+    const puddleCoords: [number, number, number, number][] = [
+      [-0.6, -1.2, 2.2, 1.6],
+      [1.1, -4.4, 2.5, 1.9],
+      [-0.8, -8.2, 2.8, 2.0],
+      [0.4, -12.0, 2.4, 1.7],
+    ];
+    puddleCoords.forEach(([px, pz, pw, pd]) => {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), puddleMat);
+      p.rotation.x = -Math.PI / 2;
+      p.position.set(px, 0.003, pz);
+      scene.add(p);
+      this.disposables.push(p.geometry);
+    });
+    this.disposables.push(pilasterGeo, pilMat, grimeMat, puddleMat);
+
+    // Fluorescent ceiling tubes front to back + aluminum fixture hoods
     const tubeGeo = new THREE.BoxGeometry(1.5, 0.06, 0.16);
+    const hoodGeo = new THREE.BoxGeometry(1.62, 0.05, 0.28);
+    this.disposables.push(hoodGeo);
     const tubeZs = [1.5, -2.0, -5.5, -9.0, -12.5, -16.0];
     tubeZs.forEach((z, idx) => {
+      const hood = new THREE.Mesh(hoodGeo, ductMat);
+      hood.position.set(0, 3.52, z);
+      scene.add(hood);
       const tMat = new THREE.MeshBasicMaterial({ color: 0xdff6ea });
       const tube = new THREE.Mesh(tubeGeo, tMat);
       tube.position.set(0, 3.48, z);

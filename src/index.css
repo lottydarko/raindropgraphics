@@ -54,3 +54,18 @@ input[type='range'].studio-scrubber::-moz-range-thumb {
   border: none;
   background: #ffffff;
 }
+
+@keyframes commercial-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.commercial-marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: commercial-marquee 14s linear infinite;
+}

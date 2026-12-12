@@ -62,9 +62,35 @@ export interface JawFrameSample {
   jaw: number;
 }
 
+export interface MonarchStill {
+  key: string;
+  filename: string;
+  image: HTMLImageElement;
+  texture: THREE.Texture;
+}
+
+const BUNDLED_MONARCH_STILLS: readonly { key: string; url: string }[] = [
+  { key: 'acdc-bw.jpg', url: '/assets/aistudio/acdc-bw_c9fb241c.jpg' },
+  { key: 'buy-a-lotty-infomercial-bw.jpg', url: '/assets/aistudio/buy-a-lotty-infomercial-bw_42d7c682.jpg' },
+  { key: 'da-hip-hop-witch-eminem-bw.jpg', url: '/assets/aistudio/da-hip-hop-witch-eminem-bw_4ce3ef23.jpg' },
+  { key: 'emma-stone-dance-bw.jpg', url: '/assets/aistudio/emma-stone-dance-bw_bbfad53f.jpg' },
+  { key: 'full-house-bw.jpg', url: '/assets/aistudio/full-house-bw_21a80fd4.jpg' },
+  { key: 'guitar-hero-3-bw.jpg', url: '/assets/aistudio/guitar-hero-3-bw_ee783490.jpg' },
+  { key: 'hereditary-bw.jpg', url: '/assets/aistudio/hereditary-bw_1d6aae7e.jpg' },
+  { key: 'hot-lotty-near-you-bw.jpg', url: '/assets/aistudio/hot-lotty-near-you-bw_124f8c92.jpg' },
+  { key: 'hot-lotty-website-bw.jpg', url: '/assets/aistudio/hot-lotty-website-bw_50427155.jpg' },
+  { key: 'mj-scream-bw.jpg', url: '/assets/aistudio/mj-scream-bw_9e720358.jpg' },
+  { key: 'mj-thriller-bw.jpg', url: '/assets/aistudio/mj-thriller-bw_150bdcc5.jpg' },
+  { key: 'naked-brothers-bw.jpg', url: '/assets/aistudio/naked-brothers-bw_55c009e0.jpg' },
+  { key: 'party-rock-bw.jpg', url: '/assets/aistudio/party-rock-bw_7a3569c2.jpg' },
+  { key: 'psy-gangnam-bw.jpg', url: '/assets/aistudio/psy-gangnam-bw_44e66ab8.jpg' },
+  { key: 'school-of-rock-bw.jpg', url: '/assets/aistudio/school-of-rock-bw_11b89742.jpg' },
+  { key: 'will-smith-slap-bw.jpg', url: '/assets/aistudio/will-smith-slap-bw_93f0d7a2.jpg' },
+];
+
 export interface AssetStatus {
   heroModelName: string | null;
-  heroType: 'procedural' | 'vsplat' | 'glb-fallback';
+  heroType: 'none' | 'vsplat';
   perfModelName: string | null;
   scientistNames: [string | null, string | null, string | null];
   lottyModelName: string | null;
@@ -79,6 +105,8 @@ export interface AssetStatus {
   isVideoStream: boolean;
   vocalStemName: string | null;
   jawJsonName: string | null;
+  monarchImageCount: number;
+  monarchImageNames: string[];
   notice: string | null;
   restoringFromDb: boolean;
   hasSavedCache: boolean;
@@ -382,10 +410,12 @@ export class AssetStore {
   public vocalEnvelope: Float32Array | null = null;
   public vocalPhrases: VocalPhrase[] = buildProceduralFallbackPhrases();
   public jawSamples: JawFrameSample[] | null = null;
+  public monarchStills: MonarchStill[] = [];
+  private monarchUrls: string[] = [];
 
   public status: AssetStatus = {
     heroModelName: null,
-    heroType: 'procedural',
+    heroType: 'none',
     perfModelName: null,
     scientistNames: [null, null, null],
     lottyModelName: null,
@@ -400,12 +430,18 @@ export class AssetStore {
     isVideoStream: false,
     vocalStemName: null,
     jawJsonName: null,
+    monarchImageCount: 0,
+    monarchImageNames: [],
     notice: null,
     restoringFromDb: false,
     hasSavedCache: false,
   };
 
   private listeners = new Set<() => void>();
+
+  constructor() {
+    void this.preloadBundledMonarchStills();
+  }
 
   public subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -414,6 +450,82 @@ export class AssetStore {
 
   private emit(): void {
     this.listeners.forEach((fn) => fn());
+  }
+
+  private async loadImageElement(src: string): Promise<HTMLImageElement | null> {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img.naturalWidth > 0 ? img : null);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  private sortAndSyncMonarchStills(): void {
+    this.monarchStills.sort((a, b) =>
+      a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    this.status.monarchImageCount = this.monarchStills.length;
+    this.status.monarchImageNames = this.monarchStills.map((s) => s.filename);
+  }
+
+  private upsertMonarchStill(key: string, filename: string, img: HTMLImageElement): void {
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    const existingIdx = this.monarchStills.findIndex((s) => s.key === key || s.filename === filename);
+    if (existingIdx >= 0) {
+      this.monarchStills[existingIdx].texture.dispose();
+      this.monarchStills[existingIdx] = { key, filename, image: img, texture: tex };
+    } else {
+      this.monarchStills.push({ key, filename, image: img, texture: tex });
+    }
+    this.sortAndSyncMonarchStills();
+  }
+
+  public async preloadBundledMonarchStills(): Promise<void> {
+    const sorted = [...BUNDLED_MONARCH_STILLS].sort((a, b) =>
+      a.key.localeCompare(b.key, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    await Promise.all(
+      sorted.map(async ({ key, url }) => {
+        if (this.monarchStills.some((s) => s.key === key)) return;
+        const img = await this.loadImageElement(url);
+        if (img && !this.monarchStills.some((s) => s.key === key)) {
+          this.upsertMonarchStill(key, key, img);
+        }
+      }),
+    );
+    this.emit();
+  }
+
+  public async loadMonarchImageFiles(
+    files: FileList | File[],
+    persist = true,
+  ): Promise<void> {
+    const sorted = Array.from(files).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    for (const file of sorted) {
+      const buf = await file.arrayBuffer();
+      const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'image/jpeg' }));
+      const img = await this.loadImageElement(url);
+      if (!img) {
+        URL.revokeObjectURL(url);
+        continue;
+      }
+      this.monarchUrls.push(url);
+      const normKey = file.name.toLowerCase().replace(/_[0-9a-f]{6,}(\.[a-z0-9]+)$/i, '$1');
+      this.upsertMonarchStill(normKey, file.name, img);
+      if (persist) {
+        await saveStoredAsset(`monarch:${file.name}`, file.name, file.type || 'image/jpeg', buf);
+        this.status.hasSavedCache = true;
+      }
+    }
+    this.emit();
   }
 
   public evaluateVocalAndJaw(timeSec: number): {
@@ -525,6 +637,7 @@ export class AssetStore {
     if (list.length === 0) return;
 
     const animQueue: File[] = [];
+    const imageQueue: File[] = [];
     const errors: string[] = [];
     for (const file of list) {
       try {
@@ -542,7 +655,9 @@ export class AssetStore {
         if (lower.includes('character') || lower.includes('fallback-model')) await this.loadModelFile(file,'hero',persist);
         else animQueue.push(file);
       } else if (ext === 'json') await this.loadJawJsonFile(file,persist);
-      else if (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(lower)) {
+      else if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(lower)) {
+        imageQueue.push(file);
+      } else if (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(lower)) {
         if (lower.includes('vocal')||lower.includes('stem')||lower.includes('acapella')) await this.loadVocalStemFile(file,persist);
         else await this.loadMediaFile(file,persist);
       } else if (file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(lower)) await this.loadMediaFile(file,persist);
@@ -550,6 +665,9 @@ export class AssetStore {
     }
     if (animQueue.length > 0) {
       try { await this.loadAnimationFiles(animQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
+    }
+    if (imageQueue.length > 0) {
+      try { await this.loadMonarchImageFiles(imageQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
     }
     if(errors.length) this.status.notice=`Loaded with ${errors.length} skipped file(s): ${errors.join(' | ')}`;
     this.emit();
@@ -597,29 +715,7 @@ export class AssetStore {
       }
     }
 
-    if (ext === 'glb' || ext === 'gltf') {
-      const gltfLoader = new GLTFLoader();
-      const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
-        gltfLoader.parse(buf, '', resolve, reject);
-      });
-      this.fallbackGlbScene = gltf.scene;
-      if (this.heroSplat) {
-        this.heroSplat.dispose();
-        this.heroSplat = null;
-      }
-      this.status.heroModelName = file.name;
-      this.status.heroType = 'glb-fallback';
-      this.status.notice =
-        'Using static GLB fallback (no rig). Load .vsplat for full gaussian-splat rig.';
-      if (persist) {
-        await saveStoredAsset('model:hero', file.name, file.type, buf);
-        this.status.hasSavedCache = true;
-      }
-      this.emit();
-      return;
-    }
-
-    throw new Error('Unsupported model format. Load .vsplat (primary) or .glb (fallback).');
+    throw new Error('Load real .vsplat models only (procedural/GLB mannequins disabled).');
   }
 
   public async loadScientistModelFile(
@@ -857,5 +953,9 @@ export class AssetStore {
     if(this.lottySplat!==this.heroSplat) this.lottySplat?.dispose();
     this.roomSplat?.dispose();
     Object.values(this.clips).forEach((c) => c?.dispose());
+    this.monarchStills.forEach((s) => s.texture.dispose());
+    this.monarchStills = [];
+    this.monarchUrls.forEach((u) => URL.revokeObjectURL(u));
+    this.monarchUrls = [];
   }
 }
