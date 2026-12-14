@@ -5,13 +5,22 @@ import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
 import { CENTERED_SUPINE_HALF_LEN, ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
-  createClinicalWhiteTexture,
   createContactShadowTexture,
   createMahoganyTexture,
   getSharedCornerGrimeTexture,
   getSharedScuffedTileTextures,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addBaseboardBox,
+  addChromeJewelryCables,
+  addHologramButterflies,
+  addLedStrip,
+  addRealAlbumPlaques,
+  createRetroMaterials,
+  HologramButterflySystem,
+  RetroMaterialKit,
+} from '../engine/roomDetails';
 
 export class FuneralSimulation implements RoomSimulation {
   public readonly id = 5;
@@ -28,6 +37,8 @@ export class FuneralSimulation implements RoomSimulation {
   private keyLight!: THREE.DirectionalLight;
   private dustMesh!: THREE.Points;
   private maxAniso = 1;
+  private retroKit!: RetroMaterialKit;
+  private butterflies!: HologramButterflySystem;
   private disposables: { dispose(): void }[] = [];
 
   init(
@@ -39,51 +50,56 @@ export class FuneralSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0xcbd0d7);
-    scene.fog = new THREE.Fog(0xcbd0d7, 7.5, 18);
+    // Japanese retrofuturist memorial sanctuary: royal navy base, frosted pink lancets, purple velvet, brushed gold, iridescent floor
+    scene.background = new THREE.Color(0x0c0b24);
+    scene.fog = new THREE.Fog(0x0c0b24, 10.5, 24);
 
-    const whiteTex = createClinicalWhiteTexture(this.maxAniso);
     const woodTex = createMahoganyTexture(this.maxAniso);
     const shadowTex = createContactShadowTexture();
-    this.disposables.push(whiteTex.map, whiteTex.bumpMap, woodTex, shadowTex);
+    this.disposables.push(woodTex, shadowTex);
 
-    const hemi = new THREE.HemisphereLight(0xeef2f7, 0x9aa0aa, 0.85);
+    const hemi = new THREE.HemisphereLight(0xf8b4e6, 0x161234, 1.05);
     scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
-    this.keyLight.position.set(1.8, 5.2, 3.8);
+    this.keyLight = new THREE.DirectionalLight(0xffdbf2, 1.42);
+    this.keyLight.position.set(2.8, 5.4, 3.2);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
+    const windowFill = new THREE.DirectionalLight(0xb87cff, 0.78);
+    windowFill.position.set(-4.2, 3.6, 0.8);
+    scene.add(windowFill);
+
     const tileSet = getSharedScuffedTileTextures(this.maxAniso);
     const grimeTex = getSharedCornerGrimeTexture();
     const glowTex = getSharedSoftGlowTexture();
+    this.retroKit = createRetroMaterials(this.maxAniso);
+    this.disposables.push(this.retroKit);
 
-    // Matte architectural chapel gallery with pilasters, ceiling beams & polished stone floor
-    const whiteMat = new THREE.MeshStandardMaterial({
-      color: 0xd2d7de,
-      map: whiteTex.map,
-      bumpMap: whiteTex.bumpMap,
-      bumpScale: 0.005,
-      roughness: 0.84,
-      metalness: 0.02,
+    // Royal navy walls, deep purple smoked floor, and walnut/gold trim (zero white/cream)
+    const wallPlumMat = this.retroKit.navyWallMat;
+    const darkWalnutMat = new THREE.MeshPhysicalMaterial({
+      color: 0x3b2248,
+      map: woodTex,
+      roughness: 0.3,
+      metalness: 0.14,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.18,
     });
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0xc9ced6,
-      map: tileSet.map,
-      roughnessMap: tileSet.roughnessMap,
-      bumpMap: tileSet.bumpMap,
-      bumpScale: 0.008,
-      roughness: 0.28,
-      metalness: 0.12,
+    const floorMat = this.retroKit.oilSlickFloorMat;
+    const windowGlassMat = this.retroKit.frostedPinkGlassMat;
+    const shaftMat = new THREE.MeshBasicMaterial({
+      color: 0xff4cb8,
+      transparent: true,
+      opacity: 0.08,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
     });
-    const trimMat = new THREE.MeshStandardMaterial({
-      color: 0xb0b6c0,
-      roughness: 0.72,
-    });
-    this.disposables.push(floorMat);
+    const velvetMat = this.retroKit.purpleVelvetMat;
+    this.disposables.push(darkWalnutMat, shaftMat);
 
     const floorGeo = new THREE.PlaneGeometry(16, 16);
     const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -91,61 +107,236 @@ export class FuneralSimulation implements RoomSimulation {
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const ceiling = new THREE.Mesh(floorGeo, whiteMat);
+    const ceiling = new THREE.Mesh(floorGeo, wallPlumMat);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = 6.2;
     scene.add(ceiling);
 
     const wallGeo = new THREE.PlaneGeometry(16, 7);
-    const backWall = new THREE.Mesh(wallGeo, whiteMat);
+    const backWall = new THREE.Mesh(wallGeo, wallPlumMat);
     backWall.position.set(0, 3.5, -3.6);
     backWall.receiveShadow = true;
     scene.add(backWall);
 
     const sideWallGeo = new THREE.PlaneGeometry(12, 7);
-    const leftWall = new THREE.Mesh(sideWallGeo, whiteMat);
+    const leftWall = new THREE.Mesh(sideWallGeo, wallPlumMat);
     leftWall.rotation.y = Math.PI / 2;
     leftWall.position.set(-4.6, 3.5, 0);
+    leftWall.receiveShadow = true;
     scene.add(leftWall);
 
-    const rightWall = new THREE.Mesh(sideWallGeo, whiteMat);
+    const rightWall = new THREE.Mesh(sideWallGeo, wallPlumMat);
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.position.set(4.6, 3.5, 0);
+    rightWall.receiveShadow = true;
     scene.add(rightWall);
+    void tileSet;
 
-    // Vertical pilasters, ceiling beams, baseboard molding & corner grime
-    const pilasterGeo = new THREE.BoxGeometry(0.18, 6.8, 0.08);
-    [-3.4, -1.7, 1.7, 3.4].forEach((px) => {
-      const pil = new THREE.Mesh(pilasterGeo, trimMat);
-      pil.position.set(px, 3.4, -3.56);
+    // Navy leather & violet wainscoting panels, brushed gold rails, fluted pilasters & glowing pink/violet/gold LED strips
+    const backWainscotGeo = new THREE.BoxGeometry(9.3, 1.42, 0.07);
+    const backWainscot = new THREE.Mesh(backWainscotGeo, this.retroKit.navyLeatherMat);
+    backWainscot.position.set(0, 0.71, -3.57);
+    backWainscot.receiveShadow = true;
+    scene.add(backWainscot);
+    const sideWainscotGeo = new THREE.BoxGeometry(0.07, 1.42, 12);
+    for (const sx of [-1, 1]) {
+      const sw = new THREE.Mesh(sideWainscotGeo, this.retroKit.navyLeatherMat);
+      sw.position.set(sx * 4.565, 0.71, 0);
+      sw.receiveShadow = true;
+      scene.add(sw);
+      addBaseboardBox(scene, 0.11, 0.08, 12, sx * 4.54, 1.44, 0, 0, 0x261448, this.disposables);
+      addLedStrip(scene, 0.018, 0.018, 11.4, sx * 4.51, 1.49, 0, 0xff2da4, 0, 0, 0, false);
+      addLedStrip(scene, 0.016, 0.016, 11.4, sx * 4.51, 5.92, 0, 0xa838ff, 0, 0, 0, false);
+    }
+    const backDadoGeo = new THREE.BoxGeometry(9.3, 0.09, 0.11);
+    const backDado = new THREE.Mesh(backDadoGeo, this.retroKit.brushedGoldMat);
+    backDado.position.set(0, 1.44, -3.55);
+    scene.add(backDado);
+    addLedStrip(scene, 9.1, 0.02, 0.02, 0, 1.5, -3.52, 0xff2da4);
+    addLedStrip(scene, 9.1, 0.018, 0.02, 0, 5.92, -3.52, 0xa838ff);
+    this.disposables.push(backWainscotGeo, sideWainscotGeo, backDadoGeo);
+
+    const pilasterGeo = new THREE.BoxGeometry(0.24, 6.8, 0.14);
+    [-3.4, -1.7, 1.7, 3.4].forEach((px, idx) => {
+      const pil = new THREE.Mesh(pilasterGeo, darkWalnutMat);
+      pil.position.set(px, 3.4, -3.54);
       pil.receiveShadow = true;
       scene.add(pil);
+      addLedStrip(scene, 0.016, 4.1, 0.02, px, 3.65, -3.46, idx % 2 === 0 ? 0xff2da4 : 0xa838ff);
     });
-    const beamGeo = new THREE.BoxGeometry(9.6, 0.22, 0.24);
+    const beamGeo = new THREE.BoxGeometry(9.6, 0.28, 0.28);
     [-2.0, 0, 2.0].forEach((bz) => {
-      const beam = new THREE.Mesh(beamGeo, trimMat);
-      beam.position.set(0, 6.08, bz);
+      const beam = new THREE.Mesh(beamGeo, darkWalnutMat);
+      beam.position.set(0, 6.06, bz);
       scene.add(beam);
+      addLedStrip(scene, 8.8, 0.016, 0.02, 0, 5.91, bz + 0.15, 0xffcf54, 0, 0, 0, false);
     });
-    const baseTrimGeo = new THREE.BoxGeometry(16, 0.16, 0.09);
-    const baseTrim = new THREE.Mesh(baseTrimGeo, trimMat);
-    baseTrim.position.set(0, 0.08, -3.55);
+    // Chrome jewelry cable drapes & real album plaques + hologram butterflies
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(-3.4, 4.45, -3.42),
+        new THREE.Vector3(-1.7, 3.65, -3.28),
+        new THREE.Vector3(0, 4.15, -3.38),
+        new THREE.Vector3(1.7, 3.65, -3.28),
+        new THREE.Vector3(3.4, 4.45, -3.42),
+      ],
+      0.016,
+      this.retroKit.chromeMat,
+      this.retroKit.brushedGoldMat,
+    );
+    addRealAlbumPlaques(
+      scene,
+      [
+        { x: -0.82, y: 2.38, z: -3.52, ry: 0, size: 0.72 },
+        { x: 0.82, y: 2.38, z: -3.52, ry: 0, size: 0.72 },
+      ],
+      assets,
+      this.retroKit,
+    );
+    this.butterflies = addHologramButterflies(scene, 14, [0, 2.15, 0.1], [2.4, 0.9, 1.8], 505);
+    const baseTrimGeo = new THREE.BoxGeometry(16, 0.18, 0.11);
+    const baseTrim = new THREE.Mesh(baseTrimGeo, darkWalnutMat);
+    baseTrim.position.set(0, 0.09, -3.54);
     scene.add(baseTrim);
+
+    // Tall sunlit frosted architectural windows with walnut mullions + soft volumetric light shafts
+    const winFrameGeo = new THREE.BoxGeometry(1.18, 3.35, 0.09);
+    const winPaneGeo = new THREE.PlaneGeometry(0.98, 3.12);
+    const winMullionGeo = new THREE.BoxGeometry(0.05, 3.16, 0.11);
+    const winShaftGeo = new THREE.PlaneGeometry(1.4, 4.4);
+    for (const sx of [-1, 1]) {
+      for (const wz of [-1.45, 1.45]) {
+        const wGrp = new THREE.Group();
+        wGrp.position.set(sx * 4.54, 3.55, wz);
+        wGrp.rotation.y = -sx * Math.PI / 2;
+        wGrp.add(new THREE.Mesh(winFrameGeo, darkWalnutMat));
+        const pane = new THREE.Mesh(winPaneGeo, windowGlassMat);
+        pane.position.z = 0.05;
+        wGrp.add(pane);
+        const mul = new THREE.Mesh(winMullionGeo, darkWalnutMat);
+        mul.position.z = 0.03;
+        wGrp.add(mul);
+        scene.add(wGrp);
+
+        const shaft = new THREE.Mesh(winShaftGeo, shaftMat);
+        shaft.position.set(sx * 2.95, 2.55, wz);
+        shaft.rotation.y = -sx * Math.PI / 2;
+        shaft.rotation.x = sx * 0.42;
+        scene.add(shaft);
+      }
+    }
+    for (const wx of [-2.55, 2.55]) {
+      const bWin = new THREE.Group();
+      bWin.position.set(wx, 3.65, -3.54);
+      bWin.add(new THREE.Mesh(winFrameGeo, darkWalnutMat));
+      const bPane = new THREE.Mesh(winPaneGeo, windowGlassMat);
+      bPane.position.z = 0.05;
+      bWin.add(bPane);
+      const bMul = new THREE.Mesh(winMullionGeo, darkWalnutMat);
+      bMul.position.z = 0.03;
+      bWin.add(bMul);
+      scene.add(bWin);
+    }
+    this.disposables.push(winFrameGeo, winPaneGeo, winMullionGeo, winShaftGeo);
+
+    // Traditional architectural wall paneling frames on rear chapel wall (zero screens/racks)
+    const moldingHGeo = new THREE.BoxGeometry(1.18, 0.045, 0.04);
+    const moldingVGeo = new THREE.BoxGeometry(0.045, 0.92, 0.04);
+    for (const mx of [-0.82, 0.82]) {
+      for (const my of [1.94, 2.82]) {
+        const mh = new THREE.Mesh(moldingHGeo, darkWalnutMat);
+        mh.position.set(mx, my, -3.55);
+        scene.add(mh);
+      }
+      for (const ox of [-0.57, 0.57]) {
+        const mv = new THREE.Mesh(moldingVGeo, darkWalnutMat);
+        mv.position.set(mx + ox, 2.38, -3.55);
+        scene.add(mv);
+      }
+    }
+    this.disposables.push(moldingHGeo, moldingVGeo);
+
+    // Dark walnut chapel benches / pews along back corners & outer side aisles
+    const pewSeatGeo = new THREE.BoxGeometry(1.75, 0.07, 0.46);
+    const pewBackGeo = new THREE.BoxGeometry(1.75, 0.48, 0.07);
+    const pewLegGeo = new THREE.BoxGeometry(0.08, 0.44, 0.44);
+    const pewSpecs = [
+      { x: -2.65, z: -2.28, ry: 0.24 },
+      { x: 2.65, z: -2.28, ry: -0.24 },
+      { x: -3.55, z: 0.55, ry: Math.PI / 2 },
+      { x: 3.55, z: 0.55, ry: -Math.PI / 2 },
+    ];
+    pewSpecs.forEach((ps, idx) => {
+      const pew = new THREE.Group();
+      pew.position.set(ps.x, 0, ps.z);
+      pew.rotation.y = ps.ry;
+      const seat = new THREE.Mesh(pewSeatGeo, idx % 2 === 0 ? velvetMat : this.retroKit.greenCorduroyMat);
+      seat.position.set(0, 0.44, 0);
+      seat.castShadow = true;
+      seat.receiveShadow = true;
+      pew.add(seat);
+      const pBack = new THREE.Mesh(pewBackGeo, darkWalnutMat);
+      pBack.position.set(0, 0.68, -0.2);
+      pBack.castShadow = true;
+      pew.add(pBack);
+      for (const lx of [-0.78, 0.78]) {
+        const leg = new THREE.Mesh(pewLegGeo, darkWalnutMat);
+        leg.position.set(lx, 0.22, 0);
+        leg.castShadow = true;
+        pew.add(leg);
+      }
+      scene.add(pew);
+    });
+    this.disposables.push(pewSeatGeo, pewBackGeo, pewLegGeo);
+
+    // Stepped dark walnut casket dais with recessed warm-amber perimeter LED cove
+    const daisGeo = new THREE.BoxGeometry(2.95, 0.08, 1.56);
+    const dais = new THREE.Mesh(daisGeo, this.retroKit.wetBlackTileMat);
+    dais.position.set(0, 0.04, 0);
+    dais.receiveShadow = true;
+    scene.add(dais);
+    addLedStrip(scene, 2.92, 0.018, 0.02, 0, 0.02, 0.79, 0xff2da4, 0, 0, 0, false);
+    addLedStrip(scene, 2.92, 0.018, 0.02, 0, 0.02, -0.79, 0xa838ff, 0, 0, 0, false);
+    this.disposables.push(daisGeo);
+
+    // Memorial brass urn pedestals with dark cypress foliage cones flanking rear alcoves
+    const urnPedGeo = new THREE.BoxGeometry(0.42, 0.95, 0.42);
+    const foliageGeo = new THREE.ConeGeometry(0.28, 0.86, 12);
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1e2c24, roughness: 0.85 });
+    [
+      [-3.55, -2.95],
+      [3.55, -2.95],
+    ].forEach(([ux, uz]) => {
+      const ped = new THREE.Mesh(urnPedGeo, darkWalnutMat);
+      ped.position.set(ux, 0.475, uz);
+      ped.castShadow = true;
+      scene.add(ped);
+      const f = new THREE.Mesh(foliageGeo, foliageMat);
+      f.position.set(ux, 1.38, uz);
+      f.castShadow = true;
+      scene.add(f);
+    });
+    this.disposables.push(urnPedGeo, foliageGeo, foliageMat);
 
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
       transparent: true,
-      opacity: 0.26,
+      opacity: 0.34,
       depthWrite: false,
     });
     const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 0.6), grimeMat);
     backGrime.rotation.x = -Math.PI / 2;
     backGrime.position.set(0, 0.003, -3.28);
     scene.add(backGrime);
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.07, 0.18, 12, sx * 4.56, 0.09, 0, 0, 0x3b261b, this.disposables);
+    }
     this.disposables.push(beamGeo, grimeMat, backGrime.geometry);
 
-    // Dark mahogany casket with clearcoat varnish gloss, tufted black lining, brass rails
+    // Rich mahogany casket with clearcoat varnish gloss, tufted black lining, brass rails
     const woodMat = new THREE.MeshPhysicalMaterial({
+      color: 0x8f553b,
       map: woodTex,
       roughness: 0.24,
       metalness: 0.06,
@@ -163,7 +354,7 @@ export class FuneralSimulation implements RoomSimulation {
     });
 
     const casketGroup = new THREE.Group();
-    casketGroup.position.set(0, 0, 0);
+    casketGroup.position.set(0, 0.08, 0);
 
     const basePlinthGeo = new THREE.BoxGeometry(2.22, 0.09, 0.9);
     const basePlinth = new THREE.Mesh(basePlinthGeo, woodMat);
@@ -278,7 +469,7 @@ export class FuneralSimulation implements RoomSimulation {
     const standGeo = new THREE.CylinderGeometry(0.025, 0.09, 0.82, 12);
     const waxGeo = new THREE.CylinderGeometry(0.022, 0.024, 0.24, 10);
     const flameGeo = new THREE.ConeGeometry(0.014, 0.065, 8);
-    const waxMat = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.6 });
+    const waxMat = new THREE.MeshStandardMaterial({ color: 0xe4d4f2, roughness: 0.6 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd28c });
 
     const cGlowMat = new THREE.MeshBasicMaterial({
@@ -376,8 +567,6 @@ export class FuneralSimulation implements RoomSimulation {
     const mShGeo = new THREE.PlaneGeometry(0.85, 0.85);
 
     this.disposables.push(
-      whiteMat,
-      trimMat,
       woodMat,
       liningMat,
       brassMat,
@@ -539,6 +728,7 @@ export class FuneralSimulation implements RoomSimulation {
       this.keyLight.position.x = 1.8 + Math.sin(t * 0.4) * 0.25;
       this.dustMesh.rotation.y = t * 0.02;
     }
+    this.butterflies.update(t, song.beatPulse);
 
     if (cameraMode === 'one-take') {
       const push = song.climaxFactor * 0.52 + song.surgeFactor * 0.22;

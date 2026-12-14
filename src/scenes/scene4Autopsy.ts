@@ -5,7 +5,6 @@ import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
 import { CENTERED_SUPINE_HALF_LEN, ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
-  createClinicalWhiteTexture,
   createContactShadowTexture,
   createPolaroidDossierTexture,
   getSharedBrushedMetalTextures,
@@ -13,6 +12,19 @@ import {
   getSharedScuffedTileTextures,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addCryoMorgueWallBay,
+  addElectricalOutlet,
+  addFloorCable,
+  addIndustrialPumpTower,
+  addLedStrip,
+  addServerTelemetryRack,
+  addSurgicalCart,
+  addWallTelemetryScreen,
+  getSharedFuturisticPanelTextures,
+} from '../engine/roomDetails';
 
 interface HologramOrgan {
   group: THREE.Group;
@@ -87,7 +99,8 @@ export class AutopsySimulation implements RoomSimulation {
   private ecgTex!: THREE.CanvasTexture;
   private sheetDrape!: THREE.Mesh;
   private mistMesh!: THREE.Points;
-  private surgicalKey!: THREE.DirectionalLight;
+  private surgicalSpot!: THREE.SpotLight;
+  private surgicalTarget = new THREE.Object3D();
   private maxAniso = 1;
   private disposables: { dispose(): void }[] = [];
 
@@ -100,57 +113,69 @@ export class AutopsySimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0xcfd5dc);
-    scene.fog = new THREE.Fog(0xcfd5dc, 7.5, 19);
+    // Cold green-black futuristic morgue atmosphere (DARK, no clinical white)
+    scene.background = new THREE.Color(0x050e0c);
+    scene.fog = new THREE.FogExp2(0x050e0c, 0.088);
 
-    const whiteTex = createClinicalWhiteTexture(this.maxAniso);
     const dossierTex = createPolaroidDossierTexture(this.maxAniso);
     const shadowTex = createContactShadowTexture();
-    this.disposables.push(whiteTex.map, whiteTex.bumpMap, dossierTex, shadowTex);
+    this.disposables.push(dossierTex, shadowTex);
 
-    const hemi = new THREE.HemisphereLight(0xf2f6fa, 0x9aa2ad, 0.85);
+    // Low cold morgue ambient + faint green-teal floor bounce so room reads in deep shadow
+    const hemi = new THREE.HemisphereLight(0x4b746b, 0x050b09, 0.34);
     scene.add(hemi);
 
-    this.surgicalKey = new THREE.DirectionalLight(0xffffff, 1.15);
-    this.surgicalKey.position.set(0.6, 4.8, 1.8);
-    this.surgicalKey.castShadow = true;
-    this.surgicalKey.shadow.mapSize.set(1024, 1024);
-    this.surgicalKey.shadow.bias = -0.0005;
-    scene.add(this.surgicalKey);
+    const rimBounce = new THREE.DirectionalLight(0x28d6b4, 0.28);
+    rimBounce.position.set(-2.8, 1.4, -2.5);
+    scene.add(rimBounce);
 
-    const fill = new THREE.DirectionalLight(0xe4ebf2, 0.45);
-    fill.position.set(-3, 2.5, 2.5);
-    scene.add(fill);
+    // ONE surgical light overhead slicing down onto the patient & steel table
+    this.surgicalTarget.position.set(0, 0.85, 0);
+    scene.add(this.surgicalTarget);
+    this.surgicalSpot = new THREE.SpotLight(0xeefcf8, 28, 12, Math.PI * 0.26, 0.48, 1.35);
+    this.surgicalSpot.position.set(0, 3.14, 0.08);
+    this.surgicalSpot.target = this.surgicalTarget;
+    this.surgicalSpot.castShadow = true;
+    this.surgicalSpot.shadow.mapSize.set(1024, 1024);
+    this.surgicalSpot.shadow.bias = -0.0004;
+    scene.add(this.surgicalSpot);
 
     const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const panelSet = getSharedFuturisticPanelTextures(this.maxAniso);
     const tileSet = getSharedScuffedTileTextures(this.maxAniso);
     const grimeTex = getSharedCornerGrimeTexture();
     const glowTex = getSharedSoftGlowTexture();
 
-    // Architectural matte laboratory room with scuffed terrazzo floor, panel seams & ceiling soffit
-    const whiteMat = new THREE.MeshStandardMaterial({
-      color: 0xd4d9df,
-      map: whiteTex.map,
-      bumpMap: whiteTex.bumpMap,
-      bumpScale: 0.005,
-      roughness: 0.82,
-      metalness: 0.02,
+    // Cold green-black futuristic modular bulkhead walls & wet dark terrazzo floor
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x1b2e2a,
+      map: panelSet.map,
+      bumpMap: panelSet.bumpMap,
+      roughnessMap: panelSet.roughnessMap,
+      bumpScale: 0.012,
+      roughness: 0.56,
+      metalness: 0.32,
     });
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0xd6dce2,
+      color: 0x182724,
       map: tileSet.map,
       roughnessMap: tileSet.roughnessMap,
       bumpMap: tileSet.bumpMap,
-      bumpScale: 0.008,
-      roughness: 0.34,
-      metalness: 0.08,
+      bumpScale: 0.009,
+      roughness: 0.2,
+      metalness: 0.28,
     });
     const trimMat = new THREE.MeshStandardMaterial({
-      color: 0xb2b8c2,
-      roughness: 0.58,
-      metalness: 0.14,
+      color: 0x3b4d4a,
+      roughness: 0.36,
+      metalness: 0.72,
     });
-    this.disposables.push(floorMat);
+    const darkRubberMat = new THREE.MeshStandardMaterial({
+      color: 0x0d1514,
+      roughness: 0.84,
+      metalness: 0.08,
+    });
+    this.disposables.push(wallMat, floorMat, trimMat, darkRubberMat);
 
     const floorGeo = new THREE.PlaneGeometry(16, 16);
     const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -158,35 +183,74 @@ export class AutopsySimulation implements RoomSimulation {
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const ceiling = new THREE.Mesh(floorGeo, whiteMat);
+    const ceiling = new THREE.Mesh(floorGeo, wallMat);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = 4.5;
     scene.add(ceiling);
 
     const backWallGeo = new THREE.PlaneGeometry(16, 6.5);
-    const backWall = new THREE.Mesh(backWallGeo, whiteMat);
+    const backWall = new THREE.Mesh(backWallGeo, wallMat);
     backWall.position.set(0, 3.25, -4.4);
     backWall.receiveShadow = true;
     scene.add(backWall);
 
     const sideWallGeo = new THREE.PlaneGeometry(14, 6.5);
-    const leftWall = new THREE.Mesh(sideWallGeo, whiteMat);
+    const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
     leftWall.rotation.y = Math.PI / 2;
     leftWall.position.set(-4.8, 3.25, 0);
+    leftWall.receiveShadow = true;
     scene.add(leftWall);
 
-    const rightWall = new THREE.Mesh(sideWallGeo, whiteMat);
+    const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.position.set(4.8, 3.25, 0);
+    rightWall.receiveShadow = true;
     scene.add(rightWall);
 
-    // Recessed architectural wall mullions + baseboard corner wear
-    const ribGeo = new THREE.BoxGeometry(0.08, 6.2, 0.06);
-    [-3.2, -1.6, 0, 1.6, 3.2].forEach((rx) => {
+    // Structural dark steel wall ribs, ceiling surgical gantry frame & glowing chromatic LED strips
+    const ribGeo = new THREE.BoxGeometry(0.11, 6.2, 0.09);
+    [-3.6, -1.6, 0, 1.6, 3.6].forEach((rx, idx) => {
       const rib = new THREE.Mesh(ribGeo, trimMat);
-      rib.position.set(rx, 3.1, -4.38);
+      rib.position.set(rx, 3.1, -4.36);
       scene.add(rib);
+      addLedStrip(scene, 0.022, 3.8, 0.024, rx, 2.25, -4.3, idx % 2 === 0 ? 0x26f2ca : 0xd648ff);
     });
+    // Horizontal glowing chromatic LED cove strips along back & side walls + ceiling ribs
+    addLedStrip(scene, 9.4, 0.024, 0.024, 0, 0.17, -4.34, 0x24efc6);
+    addLedStrip(scene, 9.4, 0.024, 0.024, 0, 4.38, -4.34, 0x20d6b8);
+    for (const sx of [-1, 1]) {
+      addLedStrip(scene, 0.024, 0.024, 11.5, sx * 4.74, 0.17, -0.4, 0x24efc6, 0, 0, 0, false);
+      addLedStrip(scene, 0.024, 0.024, 11.5, sx * 4.74, 4.38, -0.4, 0xd648ff, 0, 0, 0, false);
+      addLedStrip(scene, 0.022, 3.6, 0.024, sx * 4.74, 2.2, -2.6, 0x26f2ca, 0, -sx * Math.PI / 2);
+      addLedStrip(scene, 0.022, 3.6, 0.024, sx * 4.74, 2.2, 1.4, 0xd648ff, 0, -sx * Math.PI / 2);
+    }
+
+    // Back & side wall futuristic cryo morgue drawer bays, wall telemetry screens & cooling towers
+    // (kept clear of watcher exit lane z = -1.6..-2.2 near x = ±2.2..±4.6)
+    addCryoMorgueWallBay(scene, -2.6, 0, -4.25, 0, 0x26f2ca, 0xd848ff);
+    addCryoMorgueWallBay(scene, 2.6, 0, -4.25, 0, 0x26f2ca, 0xd848ff);
+    addWallTelemetryScreen(scene, -0.78, 2.08, -4.34, 0, 1.05, 0.64, '#2af2ca', '#d848ff');
+    addWallTelemetryScreen(scene, 0.78, 2.08, -4.34, 0, 1.05, 0.64, '#d848ff', '#2af2ca');
+    addCryoMorgueWallBay(scene, -4.64, 0, 0.45, Math.PI / 2, 0x26f2ca, 0xd848ff);
+    addCryoMorgueWallBay(scene, 4.64, 0, 0.45, -Math.PI / 2, 0x26f2ca, 0xd848ff);
+    addWallTelemetryScreen(scene, -4.74, 1.92, -1.8, Math.PI / 2, 0.92, 0.54, '#2af2ca', '#39a0ff');
+    addWallTelemetryScreen(scene, 4.74, 1.92, -1.8, -Math.PI / 2, 0.92, 0.54, '#d848ff', '#2af2ca');
+
+    addIndustrialPumpTower(scene, -4.2, 0, -3.55, 0.45, 0x24efc6);
+    addIndustrialPumpTower(scene, 4.2, 0, -3.55, -0.45, 0xd848ff);
+    addServerTelemetryRack(scene, -4.22, 0, 2.35, Math.PI / 2, 0x24efc6, 0xd848ff);
+    addServerTelemetryRack(scene, 4.22, 0, 2.35, -Math.PI / 2, 0xd848ff, 0x24efc6);
+    addSurgicalCart(scene, -2.75, 0, 1.05, 0.48, 0x26f2ca);
+    addSurgicalCart(scene, 2.85, 0, -0.75, -0.62, 0xd848ff);
+
+    // Anti-fatigue ribbed rubber surgical mat beneath the autopsy table
+    const floorMatPadGeo = new THREE.BoxGeometry(2.85, 0.018, 1.38);
+    const floorMatPad = new THREE.Mesh(floorMatPadGeo, darkRubberMat);
+    floorMatPad.position.set(0, 0.009, 0);
+    floorMatPad.receiveShadow = true;
+    scene.add(floorMatPad);
+    this.disposables.push(floorMatPadGeo);
+
     const baseGeo = new THREE.BoxGeometry(16, 0.14, 0.08);
     const baseboard = new THREE.Mesh(baseGeo, trimMat);
     baseboard.position.set(0, 0.07, -4.37);
@@ -195,23 +259,62 @@ export class AutopsySimulation implements RoomSimulation {
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.42,
       depthWrite: false,
     });
     const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(10, 0.6), grimeMat);
     backGrime.rotation.x = -Math.PI / 2;
     backGrime.position.set(0, 0.003, -4.08);
     scene.add(backGrime);
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.06, 0.14, 14, sx * 4.77, 0.07, 0, 0, 0x233330, this.disposables);
+      addElectricalOutlet(scene, sx * 4.78, 0.42, -1.4, -sx * Math.PI / 2);
+      addAirVent(scene, sx * 4.78, 3.25, -1.8, -sx * Math.PI / 2, 1.2);
+    }
+    addElectricalOutlet(scene, -2.1, 0.45, -4.38, 0);
+    addElectricalOutlet(scene, 2.2, 0.45, -4.38, 0);
+    addAirVent(scene, 0, 3.65, -4.38, 0, 1.35);
+    addFloorCable(
+      scene,
+      [
+        [-2.1, 0.014, -4.32],
+        [-1.95, 0.012, -3.2],
+        [-1.55, 0.012, -2.2],
+        [-1.35, 0.012, -1.2],
+      ],
+      0.014,
+      this.disposables,
+    );
+    addFloorCable(
+      scene,
+      [
+        [4.1, 0.014, -3.35],
+        [3.2, 0.012, -1.8],
+        [2.75, 0.012, -0.75],
+      ],
+      0.012,
+      this.disposables,
+    );
+    addFloorCable(
+      scene,
+      [
+        [-4.1, 0.014, 2.1],
+        [-3.2, 0.012, 1.45],
+        [-2.65, 0.012, 1.0],
+      ],
+      0.012,
+      this.disposables,
+    );
     this.disposables.push(grimeMat, backGrime.geometry);
 
-    // Swinging overhead surgical lamp arm + luminaire
+    // Swinging overhead surgical lamp arm + brushed steel luminaire + chromatic ring + volumetric beam
     const steelMat = new THREE.MeshPhysicalMaterial({
-      color: 0xcdd2d9,
+      color: 0x899996,
       roughnessMap: brushed.roughnessMap,
       bumpMap: brushed.bumpMap,
-      bumpScale: 0.004,
-      metalness: 0.9,
-      roughness: 0.22,
+      bumpScale: 0.005,
+      metalness: 0.92,
+      roughness: 0.24,
       anisotropy: 0.65,
     });
     this.lampPivot = new THREE.Group();
@@ -227,12 +330,33 @@ export class AutopsySimulation implements RoomSimulation {
     lampDome.castShadow = true;
     this.lampPivot.add(lampDome);
 
-    const lampFaceMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const lampFaceMat = new THREE.MeshBasicMaterial({ color: 0xeafcf7 });
     const lampFaceGeo = new THREE.CircleGeometry(0.66, 32);
     const lampFace = new THREE.Mesh(lampFaceGeo, lampFaceMat);
     lampFace.rotation.x = Math.PI / 2;
     lampFace.position.set(0, -1.235, 0);
     this.lampPivot.add(lampFace);
+
+    const lampLedRingGeo = new THREE.TorusGeometry(0.73, 0.015, 10, 36);
+    const lampLedRingMat = new THREE.MeshBasicMaterial({ color: 0x26f2ca });
+    const lampLedRing = new THREE.Mesh(lampLedRingGeo, lampLedRingMat);
+    lampLedRing.rotation.x = Math.PI / 2;
+    lampLedRing.position.set(0, -1.22, 0);
+    this.lampPivot.add(lampLedRing);
+
+    const beamGeo = new THREE.CylinderGeometry(0.64, 1.48, 2.38, 32, 1, true);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0x8efae4,
+      transparent: true,
+      opacity: 0.055,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const beamCone = new THREE.Mesh(beamGeo, beamMat);
+    beamCone.position.set(0, -2.42, 0);
+    this.lampPivot.add(beamCone);
+    this.disposables.push(lampLedRingGeo, lampLedRingMat, beamGeo, beamMat);
     scene.add(this.lampPivot);
 
     // Stainless steel autopsy table centered at origin
@@ -270,11 +394,11 @@ export class AutopsySimulation implements RoomSimulation {
     tableGroup.add(tableShadow);
     scene.add(tableGroup);
 
-    // Crisp surgical sheet folded neatly across lower torso/legs of supine patient
+    // Dark cold surgical drape across lower torso/legs of supine patient
     const drapeGeo = new THREE.BoxGeometry(0.96, 0.09, 0.68);
     const drapeMat = new THREE.MeshStandardMaterial({
-      color: 0xe7eaee,
-      roughness: 0.9,
+      color: 0x1a312e,
+      roughness: 0.88,
     });
     this.sheetDrape = new THREE.Mesh(drapeGeo, drapeMat);
     this.sheetDrape.position.set(0.32, 0.92, 0);
@@ -417,8 +541,6 @@ export class AutopsySimulation implements RoomSimulation {
     const wShGeo = new THREE.PlaneGeometry(0.85, 0.85);
 
     this.disposables.push(
-      whiteMat,
-      trimMat,
       steelMat,
       lampFaceMat,
       folderMat,
@@ -603,11 +725,12 @@ export class AutopsySimulation implements RoomSimulation {
     this.sheetDrape.position.y = 0.92 + suddenBreath * 0.014;
     this.sheetDrape.rotation.z = song.isSilence ? 0 : Math.sin(t * 0.9) * 0.008;
 
-    // 2. Overhead surgical light gently sways & sweeps subtle highlight across steel table
+    // 2. Overhead surgical light gently sways & sweeps focused beam across steel table
     if (!song.isSilence) {
       this.lampPivot.rotation.z = Math.sin(t * 0.55) * 0.028;
       this.lampPivot.rotation.x = Math.cos(t * 0.42) * 0.018;
-      this.surgicalKey.position.x = 0.6 + Math.sin(t * 0.48) * 0.35;
+      this.surgicalSpot.position.x = Math.sin(t * 0.55) * 0.09;
+      this.surgicalTarget.position.x = -Math.sin(t * 0.55) * 0.12;
       this.mistMesh.rotation.y = t * 0.02;
     }
 

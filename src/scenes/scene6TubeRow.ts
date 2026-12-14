@@ -5,12 +5,25 @@ import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
 import {
-  createClinicalWhiteTexture,
   createContactShadowTexture,
   getSharedBrushedMetalTextures,
   getSharedCornerGrimeTexture,
   getSharedScuffedTileTextures,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addCryoMorgueWallBay,
+  addElectricalOutlet,
+  addFlightCaseCluster,
+  addFloorCable,
+  addIndustrialPumpTower,
+  addLedStrip,
+  addServerTelemetryRack,
+  addSurgicalCart,
+  addWallTelemetryScreen,
+  getSharedFuturisticPanelTextures,
+} from '../engine/roomDetails';
 
 /**
  * SCENE 6 — THE TUBE ROW (punch-up 2026-12-10)
@@ -175,57 +188,59 @@ export class TubeRowSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0xedf0f4);
-    scene.fog = new THREE.Fog(0xedf0f4, 11, 26);
+    // Black futuristic lab with glowing teal tubes and chromatic LED architecture (DARK)
+    scene.background = new THREE.Color(0x04070b);
+    scene.fog = new THREE.FogExp2(0x04070b, 0.052);
 
-    const whiteTex = createClinicalWhiteTexture(this.maxAniso);
     const shadowTex = createContactShadowTexture();
     const bandAlpha = makeFalloffTexture('band');
     const floorAlpha = makeFalloffTexture('ellipse');
-    this.disposables.push(whiteTex.map, whiteTex.bumpMap, shadowTex, bandAlpha, floorAlpha);
+    this.disposables.push(shadowTex, bandAlpha, floorAlpha);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0xd4d9e0, 1.35);
+    const hemi = new THREE.HemisphereLight(0x3a6474, 0x05080c, 0.46);
     scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.42);
+    this.keyLight = new THREE.DirectionalLight(0xe2f6ff, 1.28);
     this.keyLight.position.set(1.5, 5.2, 4.5);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
-    const rim = new THREE.DirectionalLight(0xf6f8fb, 0.85);
-    rim.position.set(-2, 4.5, -3.5);
+    const rim = new THREE.DirectionalLight(0x2ce6dc, 0.85);
+    rim.position.set(-2.5, 4.2, -3.5);
     scene.add(rim);
 
     const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const panelSet = getSharedFuturisticPanelTextures(this.maxAniso);
     const tileSet = getSharedScuffedTileTextures(this.maxAniso);
     const grimeTex = getSharedCornerGrimeTexture();
 
-    // Clean clinical laboratory room (scuffed epoxy floor, enclosing walls, ceiling trusses)
-    const whiteMat = new THREE.MeshStandardMaterial({
-      color: 0xf1f3f6,
-      map: whiteTex.map,
-      bumpMap: whiteTex.bumpMap,
-      bumpScale: 0.003,
-      roughness: 0.8,
-      metalness: 0.02,
+    // Black carbon-graphite futuristic bulkhead lab + dark wet specular epoxy floor
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0x111720,
+      map: panelSet.map,
+      bumpMap: panelSet.bumpMap,
+      roughnessMap: panelSet.roughnessMap,
+      bumpScale: 0.011,
+      roughness: 0.5,
+      metalness: 0.42,
     });
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0xe6ebf0,
+      color: 0x0e141c,
       map: tileSet.map,
       roughnessMap: tileSet.roughnessMap,
       bumpMap: tileSet.bumpMap,
-      bumpScale: 0.006,
-      roughness: 0.22,
-      metalness: 0.1,
+      bumpScale: 0.008,
+      roughness: 0.16,
+      metalness: 0.3,
     });
     const trimMat = new THREE.MeshStandardMaterial({
-      color: 0xdfe3e9,
-      roughness: 0.6,
-      metalness: 0.08,
+      color: 0x242d3b,
+      roughness: 0.36,
+      metalness: 0.72,
     });
-    this.disposables.push(floorMat);
+    this.disposables.push(wallMat, floorMat, trimMat);
 
     const floorGeo = new THREE.PlaneGeometry(30, 18);
     const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -233,30 +248,93 @@ export class TubeRowSimulation implements RoomSimulation {
     floor.receiveShadow = true;
     scene.add(floor);
 
-    const ceiling = new THREE.Mesh(floorGeo, whiteMat);
+    const ceiling = new THREE.Mesh(floorGeo, wallMat);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = 6.4;
     scene.add(ceiling);
 
     const wallGeo = new THREE.PlaneGeometry(30, 8);
-    const backWall = new THREE.Mesh(wallGeo, whiteMat);
+    const backWall = new THREE.Mesh(wallGeo, wallMat);
     backWall.position.set(0, 4, -3.2);
     backWall.receiveShadow = true;
     scene.add(backWall);
 
     const sideWallGeo = new THREE.PlaneGeometry(18, 8);
     [-8.4, 8.4].forEach((wx) => {
-      const sw = new THREE.Mesh(sideWallGeo, whiteMat);
+      const sw = new THREE.Mesh(sideWallGeo, wallMat);
       sw.position.set(wx, 4, 2.5);
       sw.rotation.y = wx < 0 ? Math.PI / 2 : -Math.PI / 2;
+      sw.receiveShadow = true;
       scene.add(sw);
     });
-    const trussGeo = new THREE.BoxGeometry(17.2, 0.16, 0.22);
-    [-1.8, 0.8, 3.4].forEach((tz) => {
+    const trussGeo = new THREE.BoxGeometry(17.2, 0.18, 0.24);
+    const trussPalette = [0x1ef2df, 0xe042ff, 0x2f88ff];
+    [-1.8, 0.8, 3.4].forEach((tz, ti) => {
       const tr = new THREE.Mesh(trussGeo, trimMat);
       tr.position.set(0, 6.2, tz);
       scene.add(tr);
+      addLedStrip(scene, 16.4, 0.028, 0.032, 0, 6.08, tz, trussPalette[ti % trussPalette.length], 0, 0, 0, false);
     });
+
+    // Glowing chromatic LED architecture everywhere: back & side wall vertical columns, baseboards, floor rails
+    const chromaColors = [0x1ef2df, 0xe042ff, 0x2f88ff, 0x24ffbd];
+    [-7.6, -5.8, -4.0, 4.0, 5.8, 7.6].forEach((cx, ci) => {
+      addLedStrip(scene, 0.026, 5.8, 0.026, cx, 3.0, -3.14, chromaColors[ci % chromaColors.length]);
+    });
+    addLedStrip(scene, 16.8, 0.026, 0.026, 0, 0.19, -3.14, 0x1ef2df);
+    addLedStrip(scene, 16.8, 0.026, 0.026, 0, 5.95, -3.14, 0xe042ff);
+    addLedStrip(scene, 11.4, 0.014, 0.024, 0, 0.008, -0.72, 0x1ef2df, 0, 0, 0, false);
+    addLedStrip(scene, 11.4, 0.014, 0.024, 0, 0.008, 0.72, 0x2f88ff, 0, 0, 0, false);
+    for (const sx of [-1, 1]) {
+      addLedStrip(scene, 0.026, 0.026, 17, sx * 8.34, 0.19, 2.4, 0x1ef2df, 0, 0, 0, false);
+      addLedStrip(scene, 0.026, 0.026, 17, sx * 8.34, 5.95, 2.4, 0x2f88ff, 0, 0, 0, false);
+      [-3.2, -0.8, 1.6, 4.0].forEach((lz, li) => {
+        addLedStrip(scene, 0.024, 5.5, 0.026, sx * 8.34, 3.0, lz, chromaColors[(li + (sx > 0 ? 1 : 0)) % chromaColors.length], 0, -sx * Math.PI / 2);
+      });
+    }
+
+    // Fill back flanking bays & side corridors with servers, coolant towers, cryo bays, screens, carts & flight cases
+    addServerTelemetryRack(scene, -4.45, 0, -2.78, 0.08, 0x1ef2df, 0xe042ff, 0.84, 2.6, 0.68);
+    addServerTelemetryRack(scene, 4.45, 0, -2.78, -0.08, 0xe042ff, 0x1ef2df, 0.84, 2.6, 0.68);
+    addIndustrialPumpTower(scene, -5.85, 0, -2.65, 0.3, 0x1ef2df);
+    addIndustrialPumpTower(scene, 5.85, 0, -2.65, -0.3, 0x2f88ff);
+    addServerTelemetryRack(scene, -7.25, 0, -2.7, 0.38, 0x2f88ff, 0x1ef2df, 0.82, 2.4, 0.64);
+    addServerTelemetryRack(scene, 7.25, 0, -2.7, -0.38, 0xe042ff, 0x2f88ff, 0.82, 2.4, 0.64);
+    addWallTelemetryScreen(scene, -5.35, 3.1, -3.12, 0, 1.35, 0.78, '#1ef2df', '#e042ff');
+    addWallTelemetryScreen(scene, 5.35, 3.1, -3.12, 0, 1.35, 0.78, '#e042ff', '#2f88ff');
+
+    // Left & right walls + floor machinery bays (outside tube row x = ±4.95)
+    addCryoMorgueWallBay(scene, -8.22, 0, 0.3, Math.PI / 2, 0x1ef2df, 0xe042ff);
+    addCryoMorgueWallBay(scene, 8.22, 0, 0.3, -Math.PI / 2, 0x2f88ff, 0xe042ff);
+    addWallTelemetryScreen(scene, -8.32, 2.45, -1.6, Math.PI / 2, 1.15, 0.68, '#1ef2df', '#2f88ff');
+    addWallTelemetryScreen(scene, 8.32, 2.45, -1.6, -Math.PI / 2, 1.15, 0.68, '#e042ff', '#1ef2df');
+    addIndustrialPumpTower(scene, -7.1, 0, -0.9, 0.4, 0x1ef2df);
+    addIndustrialPumpTower(scene, 7.1, 0, -0.9, -0.4, 0xe042ff);
+    addSurgicalCart(scene, -6.25, 0, 1.55, 0.55, 0x1ef2df);
+    addSurgicalCart(scene, 6.25, 0, 1.55, -0.55, 0x2f88ff);
+    addServerTelemetryRack(scene, -7.5, 0, 2.8, Math.PI / 2, 0x1ef2df, 0xe042ff);
+    addServerTelemetryRack(scene, 7.5, 0, 2.8, -Math.PI / 2, 0xe042ff, 0x2f88ff);
+    addFlightCaseCluster(scene, -6.65, 0, 3.9, 0.42, 0x1ef2df);
+    addFlightCaseCluster(scene, 6.65, 0, 3.9, -0.42, 0xe042ff);
+
+    addBaseboardBox(scene, 17, 0.15, 0.06, 0, 0.075, -3.17, 0, 0x18202c, this.disposables);
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.06, 0.15, 18, sx * 8.37, 0.075, 2.5, 0, 0x18202c, this.disposables);
+      addElectricalOutlet(scene, sx * 8.38, 0.45, 0.4, -sx * Math.PI / 2);
+      addAirVent(scene, sx * 8.38, 4.4, -0.5, -sx * Math.PI / 2, 1.35);
+      addFloorCable(
+        scene,
+        [
+          [sx * 7.0, 0.014, -0.8],
+          [sx * 6.0, 0.012, -0.3],
+          [sx * 5.2, 0.012, 0.0],
+        ],
+        0.016,
+        this.disposables,
+      );
+    }
+    addAirVent(scene, -4.4, 4.5, -3.18, 0, 1.4);
+    addAirVent(scene, 4.4, 4.5, -3.18, 0, 1.4);
 
     const baseGeo = new THREE.BoxGeometry(30, 0.14, 0.08);
     const baseBoard = new THREE.Mesh(baseGeo, trimMat);
@@ -266,7 +344,7 @@ export class TubeRowSimulation implements RoomSimulation {
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.42,
       depthWrite: false,
     });
     const wallGrime = new THREE.Mesh(new THREE.PlaneGeometry(17, 0.6), grimeMat);
@@ -275,25 +353,25 @@ export class TubeRowSimulation implements RoomSimulation {
     scene.add(wallGrime);
     this.disposables.push(sideWallGeo, trussGeo, grimeMat, wallGrime.geometry);
 
-    const cableMat = new THREE.MeshStandardMaterial({ color: 0x1e2024, roughness: 0.55 });
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0x12151a, roughness: 0.55 });
     const collarMat = new THREE.MeshStandardMaterial({
-      color: 0xe7e9ed,
+      color: 0x1a212b,
       roughnessMap: brushed.roughnessMap,
-      roughness: 0.28,
-      metalness: 0.14,
+      roughness: 0.3,
+      metalness: 0.68,
     });
     const innerRingMat = new THREE.MeshStandardMaterial({
-      color: 0xd0d4da,
+      color: 0x627788,
       roughnessMap: brushed.roughnessMap,
       bumpMap: brushed.bumpMap,
       bumpScale: 0.005,
       roughness: 0.22,
-      metalness: 0.72,
+      metalness: 0.85,
     });
     const shMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.72,
       depthWrite: false,
     });
 
@@ -507,9 +585,34 @@ export class TubeRowSimulation implements RoomSimulation {
     this.dustMesh = new THREE.Points(dGeo, dMat);
     scene.add(this.dustMesh);
 
+    const tealAuraGeo = new THREE.CylinderGeometry(0.505, 0.505, 2.24, 32, 1, true);
+    const tealAuraMat = new THREE.MeshBasicMaterial({
+      color: 0x18f0dc,
+      transparent: true,
+      opacity: 0.09,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.FrontSide,
+    });
+    const tealRingGeo = new THREE.TorusGeometry(0.57, 0.013, 8, 36);
+    tealRingGeo.rotateX(Math.PI / 2);
+    const tealRingMat = new THREE.MeshBasicMaterial({ color: 0x1ef2df });
+    const floorRingGeo = new THREE.RingGeometry(0.57, 0.63, 36);
+    floorRingGeo.rotateX(-Math.PI / 2);
+    const floorRingMat = new THREE.MeshBasicMaterial({
+      color: 0x19e8d4,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+    });
+
     this.disposables.push(
-      whiteMat,
-      trimMat,
+      tealAuraGeo,
+      tealAuraMat,
+      tealRingGeo,
+      tealRingMat,
+      floorRingGeo,
+      floorRingMat,
       cableMat,
       collarMat,
       innerRingMat,
@@ -538,14 +641,16 @@ export class TubeRowSimulation implements RoomSimulation {
       const isAwakeUnit = i === 3;
 
       const glassMat = new THREE.MeshPhysicalMaterial({
-        color: 0xf7fbff,
+        color: 0x4af2e4,
+        attenuationColor: new THREE.Color(0x0ea8a0),
+        attenuationDistance: 1.4,
         roughness: 0.05,
         metalness: 0.0,
-        transmission: isSoftwareGl ? 0 : 0.88,
+        transmission: isSoftwareGl ? 0 : 0.86,
         transparent: true,
-        opacity: isSoftwareGl ? 0.24 : 0.94,
+        opacity: isSoftwareGl ? 0.28 : 0.94,
         ior: 1.5,
-        thickness: 0.12,
+        thickness: 0.14,
         clearcoat: 1.0,
         clearcoatRoughness: 0.05,
         depthWrite: false,
@@ -574,6 +679,23 @@ export class TubeRowSimulation implements RoomSimulation {
       const trimTop = new THREE.Mesh(trimGeo, innerRingMat);
       trimTop.position.y = 2.36;
       tubeGroup.add(trimTop);
+
+      const ledRingBot = new THREE.Mesh(tealRingGeo, tealRingMat);
+      ledRingBot.position.y = 0.145;
+      tubeGroup.add(ledRingBot);
+
+      const ledRingTop = new THREE.Mesh(tealRingGeo, tealRingMat);
+      ledRingTop.position.y = 2.38;
+      tubeGroup.add(ledRingTop);
+
+      const floorHalo = new THREE.Mesh(floorRingGeo, floorRingMat);
+      floorHalo.position.y = 0.008;
+      tubeGroup.add(floorHalo);
+
+      const tealAura = new THREE.Mesh(tealAuraGeo, tealAuraMat);
+      tealAura.position.y = 1.26;
+      tealAura.renderOrder = 2;
+      tubeGroup.add(tealAura);
 
       const glass = new THREE.Mesh(cylGeo, glassMat);
       glass.position.y = 1.26;
@@ -1032,7 +1154,8 @@ export class TubeRowSimulation implements RoomSimulation {
       } else {
         // Valley: other tubes dim darker while asleep
         const valleyDim = 1 - song.valleyFactor * 0.65;
-        tu.glassMat.color.setScalar(0.7 + 0.28 * valleyDim);
+        const tScale = 0.72 + 0.28 * valleyDim;
+        tu.glassMat.color.setRGB(0.28 * tScale, 0.95 * tScale, 0.89 * tScale);
         tu.actor.setPose(
           {
             eyeClosed: 1,

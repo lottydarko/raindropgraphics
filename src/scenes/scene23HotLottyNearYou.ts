@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore, MonarchStill } from '../engine/AssetStore';
-import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { CameraMode, CrashZoomEvent, evaluateCrashZoomMultiplier, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { ManActor } from '../engine/characterRig';
 import {
@@ -13,6 +13,16 @@ import {
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import { addAirVent, addElectricalOutlet, addFloorCable } from '../engine/roomDetails';
+
+const HOTLOTTY_CRASH_ZOOMS: readonly CrashZoomEvent[] = [
+  { atSec: 24.5, mult: 2.3, holdSec: 1.65 },
+  { atSec: 49.0, mult: 2.25, holdSec: 1.55 },
+  { atSec: 78.5, mult: 2.35, holdSec: 1.7 },
+  { atSec: 112.0, mult: 2.2, holdSec: 1.6 },
+  { atSec: 162.0, mult: 2.15, holdSec: 1.55 },
+  { atSec: 196.0, mult: 2.25, holdSec: 1.6 },
+];
 
 /**
  * 23. HOT LOTTY NEAR YOU
@@ -384,6 +394,21 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
       }
     }
     addShadow(0, -0.42, 1.9, 1.0);
+    addElectricalOutlet(scene, -0.55, 0.32, -3.35, 0);
+    addElectricalOutlet(scene, -3.14, 0.32, -2.4, Math.PI / 2);
+    addAirVent(scene, -0.4, 2.58, -3.37, 0, 1.0);
+    addFloorCable(
+      scene,
+      [
+        [-0.22, 0.72, -0.62],
+        [-0.35, 0.16, -0.82],
+        [-0.44, 0.014, -1.75],
+        [-0.55, 0.014, -3.32],
+        [-0.55, 0.3, -3.34],
+      ],
+      0.01,
+      D,
+    );
 
     // Keyboard, mouse pad, mouse, ceramic coffee mug
     box(scene, 0.44, 0.022, 0.15, mat(0x1a1c22, 0.55), -0.04, 0.78, -0.22);
@@ -953,6 +978,9 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     }
 
     this.camera.rotation.z += THREE.MathUtils.degToRad(rollDeg);
+    if (cameraMode === 'sequence' && !song.isSilence) {
+      mm = Math.min(180, mm * evaluateCrashZoomMultiplier(t, HOTLOTTY_CRASH_ZOOMS));
+    }
     const fov = focalMmToFovDeg(mm);
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;

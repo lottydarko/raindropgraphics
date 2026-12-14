@@ -4,33 +4,26 @@ import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
-import { getSharedMasonryStoneTextures } from '../engine/proceduralTextures';
+import {
+  getSharedMasonryStoneTextures,
+  createEyelidSkinTextures,
+} from '../engine/proceduralTextures';
+import {
+  createRetroMaterials,
+  addChromeJewelryCables,
+  addFrostedPinkPanel,
+  addLedStrip,
+  addRealAlbumPlaques,
+} from '../engine/roomDetails';
 
 /**
  * Scene 1 — THE EYE ROOM.
  *
- * A black wall of huge glossy alien eyes bulging out of it: wet black
- * domes with real catchlights, a dim grey ring of white around an
- * oversized black iris, and bare matte lids. Rounds, wide almonds, tall
- * verticals, flattened slits, lopsided and tilted eyes, all at different
- * sizes, tracking and blinking on their own clocks while he simply idles in
- * front of the wall and the camera carries all the motion (Lotty, Dec 10:
- * no turning animation, pitch-black floor, darker in general, more
- * camera movement).
- *
- * Every eye is three pieces of curved geometry and nothing else: one
- * ellipsoid eyeball and two spherical-cap lids that lie on that same
- * ellipsoid, a hair proud of it. There are no planes, cards, masks,
- * discs or fringes anywhere near an eye, so there is no rectangle, seam
- * or box silhouette to catch the light from any angle — a lid's only
- * edges are the curved seam over the eyeball and the eye's own
- * silhouette where it dies into the wall. A blink is the caps rotating
- * about the eyeball's centre, which keeps them exactly on its surface
- * for the whole travel.
+ * A crowded living wall of bulging eyes with creased matte skin lids,
+ * textured organic sclera and irises (no black blobs, no eyelashes, no
+ * specular catchlight reflections). Some eyes track slowly while others hold a
+ * fixed unblinking stare, with subtle organic blinks across the grid.
  */
-
-/** Layer carrying only the eyeballs and their glint lights (see init). */
-const EYE_GLINT_LAYER = 1;
 
 type EyeKind = 'almond' | 'slit' | 'round' | 'tall' | 'asymmetric' | 'tilted';
 
@@ -56,6 +49,7 @@ interface EyeUnit {
   phaseOffset: number;
   barBlinkAmt: number;
   isCenterEye: boolean;
+  staresFixed: boolean;
 }
 
 function hash01(i: number): number {
@@ -121,7 +115,7 @@ function specFor(kind: EyeKind, idx: number): EyeSpec {
 // bright is painted in — the catchlights are the lights on the clearcoat.
 // ---------------------------------------------------------------------------
 
-function createBlackDomeEyeTexture(seed: number, maxAniso: number): THREE.CanvasTexture {
+function createOrganicEyeTexture(seed: number, maxAniso: number): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -129,19 +123,19 @@ function createBlackDomeEyeTexture(seed: number, maxAniso: number): THREE.Canvas
   const ctx = canvas.getContext('2d')!;
   const rand = makeRand(seed);
   const c = size / 2;
-  const R = size * 0.48; // eyeball radius in the planar UV map
+  const R = size * 0.48;
 
-  // The rim colour, also what the sphere's hidden back samples.
-  ctx.fillStyle = '#0c0d0f';
+  // Rim blends gently into shadowed orbital skin (never harsh pitch-black void)
+  ctx.fillStyle = '#1b1d24';
   ctx.fillRect(0, 0, size, size);
 
-  // Dim grey white, darkening out to the rim so the dome melts into the wall.
-  const sclera = ctx.createRadialGradient(c, c, R * 0.3, c, c, R);
-  sclera.addColorStop(0, '#33363c');
-  sclera.addColorStop(0.68, '#30333a');
-  sclera.addColorStop(0.84, '#26292e');
-  sclera.addColorStop(0.95, '#17191c');
-  sclera.addColorStop(1, '#0c0d0f');
+  // Readable warm-grey matte sclera with organic edge shading (no black blobs)
+  const sclera = ctx.createRadialGradient(c, c, R * 0.25, c, c, R);
+  sclera.addColorStop(0, '#a6abb4');
+  sclera.addColorStop(0.62, '#8b909a');
+  sclera.addColorStop(0.82, '#626772');
+  sclera.addColorStop(0.95, '#363a44');
+  sclera.addColorStop(1, '#1b1d24');
   ctx.fillStyle = sclera;
   ctx.beginPath();
   ctx.arc(c, c, R, 0, Math.PI * 2);
@@ -152,15 +146,15 @@ function createBlackDomeEyeTexture(seed: number, maxAniso: number): THREE.Canvas
   ctx.arc(c, c, R, 0, Math.PI * 2);
   ctx.clip();
 
-  // Mottled staining, all of it darker than the white.
-  for (let i = 0; i < 70; i++) {
+  // Subtle sclera capillaries & depth shading
+  for (let i = 0; i < 65; i++) {
     const a = rand() * Math.PI * 2;
-    const r = R * (0.55 + rand() * 0.45);
+    const r = R * (0.58 + rand() * 0.4);
     const x = c + Math.cos(a) * r;
     const y = c + Math.sin(a) * r;
-    const rad = 8 + rand() * 40;
+    const rad = 10 + rand() * 36;
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-    g.addColorStop(0, 'rgba(10,10,12,0.22)');
+    g.addColorStop(0, 'rgba(38,32,42,0.16)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -168,18 +162,16 @@ function createBlackDomeEyeTexture(seed: number, maxAniso: number): THREE.Canvas
     ctx.fill();
   }
 
-  // Veins creeping in from the rim, muted to near-grey. The iris is
-  // painted over their ends.
-  for (let v = 0; v < 36; v++) {
+  for (let v = 0; v < 42; v++) {
     let ang = rand() * Math.PI * 2;
     let r = R * (0.94 + rand() * 0.05);
-    ctx.strokeStyle = `rgba(${62 + Math.floor(rand() * 20)},${38 + Math.floor(rand() * 10)},38,${0.25 + rand() * 0.3})`;
-    ctx.lineWidth = 0.7 + rand() * 1.4;
+    ctx.strokeStyle = `rgba(${132 + Math.floor(rand() * 35)},${54 + Math.floor(rand() * 20)},${68 + Math.floor(rand() * 18)},${0.32 + rand() * 0.26})`;
+    ctx.lineWidth = 0.7 + rand() * 1.3;
     ctx.beginPath();
     ctx.moveTo(c + Math.cos(ang) * r, c + Math.sin(ang) * r);
     const steps = 6 + Math.floor(rand() * 6);
     for (let sIdx = 0; sIdx < steps; sIdx++) {
-      r -= R * (0.025 + rand() * 0.035);
+      r -= R * (0.024 + rand() * 0.032);
       ang += (rand() - 0.5) * 0.16;
       ctx.lineTo(c + Math.cos(ang) * r, c + Math.sin(ang) * r);
     }
@@ -187,21 +179,33 @@ function createBlackDomeEyeTexture(seed: number, maxAniso: number): THREE.Canvas
   }
   ctx.restore();
 
-  // The iris: most of the dome, near black, charcoal fibres in it.
-  const irisR = R * 0.74;
-  ctx.fillStyle = '#060607';
+  // Detailed textured iris (muted amber-hazel, slate-violet, or mossy indigo — distinct from pupil!)
+  const irisPalettes = [
+    { base: '#342c24', mid: '#6e543a', rim: '#1d1917' },
+    { base: '#2b2842', mid: '#5d5284', rim: '#191728' },
+    { base: '#2a3834', mid: '#567569', rim: '#18211f' },
+  ];
+  const pal = irisPalettes[Math.abs(seed) % irisPalettes.length];
+  const irisR = R * 0.56;
+  const irisGrad = ctx.createRadialGradient(c, c, R * 0.22, c, c, irisR);
+  irisGrad.addColorStop(0, pal.mid);
+  irisGrad.addColorStop(0.75, pal.base);
+  irisGrad.addColorStop(1, pal.rim);
+  ctx.fillStyle = irisGrad;
   ctx.beginPath();
   ctx.arc(c, c, irisR, 0, Math.PI * 2);
   ctx.fill();
 
-  for (let i = 0; i < 440; i++) {
-    const theta = (i / 440) * Math.PI * 2 + (rand() - 0.5) * 0.03;
-    const inner = R * (0.4 + rand() * 0.06);
-    const outer = irisR * (0.9 + rand() * 0.09);
-    const shade = Math.floor(12 + rand() * 30); // charcoal, never bright
-    ctx.strokeStyle = `rgba(${shade},${shade},${shade + 3},${0.35 + rand() * 0.45})`;
-    ctx.lineWidth = 0.7 + rand() * 1.5;
-    const wobble = (rand() - 0.5) * 0.08;
+  for (let i = 0; i < 420; i++) {
+    const theta = (i / 420) * Math.PI * 2 + (rand() - 0.5) * 0.03;
+    const inner = R * (0.24 + rand() * 0.05);
+    const outer = irisR * (0.88 + rand() * 0.1);
+    const bright = rand() > 0.42;
+    ctx.strokeStyle = bright
+      ? `rgba(176,162,148,${0.14 + rand() * 0.2})`
+      : `rgba(22,20,26,${0.25 + rand() * 0.3})`;
+    ctx.lineWidth = 0.7 + rand() * 1.4;
+    const wobble = (rand() - 0.5) * 0.07;
     ctx.beginPath();
     ctx.moveTo(c + Math.cos(theta) * inner, c + Math.sin(theta) * inner);
     ctx.quadraticCurveTo(
@@ -213,37 +217,16 @@ function createBlackDomeEyeTexture(seed: number, maxAniso: number): THREE.Canvas
     ctx.stroke();
   }
 
-  // A faint collarette ridge inside the black.
-  ctx.strokeStyle = 'rgba(52,55,60,0.5)';
-  ctx.lineWidth = 2;
+  // Limbus edge & deep pupil (distinct inner circle, never swallowing the whole dome)
+  ctx.strokeStyle = 'rgba(20,20,26,0.75)';
+  ctx.lineWidth = 5;
   ctx.beginPath();
-  for (let a = 0; a <= 110; a++) {
-    const ang = (a / 110) * Math.PI * 2;
-    const r = R * 0.52 + Math.sin(ang * 13 + seed) * 2.4 + Math.cos(ang * 7) * 1.8;
-    const px = c + Math.cos(ang) * r;
-    const py = c + Math.sin(ang) * r;
-    if (a === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
+  ctx.arc(c, c, irisR * 0.98, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Black limbus rim, with a hair of grey outside it so the iris reads
-  // as an edge against the white instead of bleeding into it.
-  ctx.strokeStyle = 'rgba(74,78,85,0.35)';
-  ctx.lineWidth = 2;
+  ctx.fillStyle = '#09090d';
   ctx.beginPath();
-  ctx.arc(c, c, irisR * 1.02, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(0,0,0,0.92)';
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.arc(c, c, irisR * 0.99, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // The pupil is simply black, and it is huge.
-  ctx.fillStyle = '#000000';
-  ctx.beginPath();
-  ctx.arc(c, c, R * 0.42, 0, Math.PI * 2);
+  ctx.arc(c, c, R * 0.25, 0, Math.PI * 2);
   ctx.fill();
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -299,6 +282,7 @@ function buildLidCapGeometry(side: 1 | -1): THREE.BufferGeometry {
   const ny = 12;
   const positions: number[] = [];
   const normals: number[] = [];
+  const uvs: number[] = [];
 
   for (let j = 0; j <= ny; j++) {
     const v = j / ny; // 0 = seam, 1 = pole
@@ -315,6 +299,7 @@ function buildLidCapGeometry(side: 1 | -1): THREE.BufferGeometry {
       const nzv = cosLat * Math.cos(lambda);
       positions.push(nxv * radius, nyv * radius, nzv * radius);
       normals.push(nxv, nyv, nzv); // exact sphere normals, pole included
+      uvs.push(i / nx, v);
     }
   }
 
@@ -334,17 +319,18 @@ function buildLidCapGeometry(side: 1 | -1): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(idx);
   return g;
 }
 
-// Bottom row first. The centre eye (row 1, column 2) is built separately;
-// a slit sits above it so the big eye never collides with its neighbours.
+// Crowded 5x7 organic eye wall (no big empty gaps between domes).
 const WALL_PATTERN: EyeKind[][] = [
-  ['round', 'slit', 'almond', 'tall', 'asymmetric'],
-  ['tilted', 'tall', 'tall', 'slit', 'round'],
-  ['asymmetric', 'round', 'slit', 'almond', 'tilted'],
-  ['slit', 'almond', 'tall', 'asymmetric', 'round'],
+  ['round', 'slit', 'almond', 'tall', 'asymmetric', 'round', 'tilted'],
+  ['tilted', 'tall', 'asymmetric', 'slit', 'round', 'almond', 'tall'],
+  ['asymmetric', 'round', 'almond', 'tall', 'tilted', 'slit', 'round'],
+  ['slit', 'almond', 'tall', 'slit', 'almond', 'asymmetric', 'tilted'],
+  ['round', 'tilted', 'asymmetric', 'round', 'tall', 'slit', 'almond'],
 ];
 
 // ---------------------------------------------------------------------------
@@ -472,36 +458,43 @@ export class EyeRoomSimulation implements RoomSimulation {
   ): void {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
-    scene.background = new THREE.Color(0x010101);
-    scene.fog = new THREE.FogExp2(0x010101, 0.048);
+    scene.background = new THREE.Color(0x070612);
+    scene.fog = new THREE.FogExp2(0x070612, 0.036);
 
-    // Gallery light for the room and the man; the domes get their own
-    // glint lights below.
-    const hemi = new THREE.HemisphereLight(0x707682, 0x030304, 0.42);
+    const retroKit = createRetroMaterials(this.maxAniso);
+    this.disposables.push(retroKit);
+
+    // Readable gallery lighting — reveals eyelid skin texture, sclera & iris with zero catchlight reflections
+    const hemi = new THREE.HemisphereLight(0x8a7ea6, 0x161224, 0.72);
     scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xeef2f7, 0.88);
+    this.keyLight = new THREE.DirectionalLight(0xf3ece4, 1.08);
     this.keyLight.position.set(1.8, 4.6, 6.2);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xcdd5e2, 0.66);
+    this.rimLight = new THREE.DirectionalLight(0xc298e8, 0.58);
     this.rimLight.position.set(-1.6, 4.2, -0.6);
     scene.add(this.rimLight);
 
-    // Black room: dark masonry wall with subtle stone relief & pilasters (floor stays pitch-black unlit)
+    const softWallFill = new THREE.DirectionalLight(0x9a8fb8, 0.45);
+    softWallFill.position.set(0, 2.2, 5.5);
+    scene.add(softWallFill);
+
+    // Deep plum-navy masonry eye wall & wet obsidian-iridescent floor
     const wallGeo = new THREE.PlaneGeometry(24, 14);
     const masonry = getSharedMasonryStoneTextures(this.maxAniso);
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x090a0d,
+      color: 0x1a1529,
       map: masonry.map,
       roughnessMap: masonry.roughnessMap,
       bumpMap: masonry.bumpMap,
-      bumpScale: 0.022,
-      roughness: 0.78,
-      metalness: 0.06,
+      bumpScale: 0.02,
+      roughness: 0.85,
+      metalness: 0.04,
+      envMapIntensity: 0,
     });
     const wall = new THREE.Mesh(wallGeo, wallMat);
     wall.position.set(0, 3.2, -1.72);
@@ -519,93 +512,107 @@ export class EyeRoomSimulation implements RoomSimulation {
     rightWall.position.set(6.5, 3.2, 2.5);
     scene.add(rightWall);
 
-    const ceilMat = new THREE.MeshLambertMaterial({ color: 0x020203 });
+    const ceilMat = new THREE.MeshLambertMaterial({ color: 0x070610 });
     const ceiling = new THREE.Mesh(wallGeo, ceilMat);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.set(0, 7.2, 2.5);
     scene.add(ceiling);
 
     const floorGeo = new THREE.PlaneGeometry(24, 18);
-    // Literally pitch black (Lotty): unlit, so no grey plane, horizon,
-    // reflection or texture can ever come up out of it.
-    const floorMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
+    const floor = new THREE.Mesh(floorGeo, retroKit.wetBlackTileMat);
     floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
     scene.add(floor);
-    this.disposables.push(wallGeo, wallMat, ceilMat, sideGeo, floorGeo, floorMat);
+    this.disposables.push(wallGeo, wallMat, ceilMat, sideGeo, floorGeo);
 
-    // Subtle foreground column framing edges + architectural pilaster ribs
+    // Foreground architectural pilasters + retrofuturist gold trim, pink frosted panels & plaques
     const colGeo = new THREE.BoxGeometry(0.45, 7, 0.45);
     const colMat = new THREE.MeshStandardMaterial({
-      color: 0x060709,
+      color: 0x100e1c,
       roughnessMap: masonry.roughnessMap,
       roughness: 0.72,
-      metalness: 0.12,
+      metalness: 0.16,
     });
-    [-3.65, 3.65].forEach((cx) => {
+    [-3.65, 3.65].forEach((cx, idx) => {
       const col = new THREE.Mesh(colGeo, colMat);
       col.position.set(cx, 3.5, 3.85);
       col.castShadow = true;
       scene.add(col);
+      addLedStrip(scene, 0.022, 6.2, 0.022, cx + (cx < 0 ? 0.23 : -0.23), 3.3, 3.65, idx === 0 ? 0xff3ea5 : 0x9b54ff);
     });
     const ribGeo = new THREE.BoxGeometry(0.24, 8, 0.14);
-    [-5.35, 5.35].forEach((rx) => {
-      const rib = new THREE.Mesh(ribGeo, colMat);
+    [-5.55, 5.55].forEach((rx) => {
+      const rib = new THREE.Mesh(ribGeo, retroKit.brushedGoldMat);
       rib.position.set(rx, 3.5, -1.68);
       scene.add(rib);
     });
+    addFrostedPinkPanel(scene, retroKit, -6.42, 2.5, 1.2, Math.PI / 2, 1.8, 3.2);
+    addFrostedPinkPanel(scene, retroKit, 6.42, 2.5, 1.2, -Math.PI / 2, 1.8, 3.2);
+    addRealAlbumPlaques(scene, [
+      { x: -6.42, y: 2.4, z: 3.4, ry: Math.PI / 2, size: 0.8 },
+      { x: 6.42, y: 2.4, z: 3.4, ry: -Math.PI / 2, size: 0.8 },
+    ], assets, retroKit);
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(-5.55, 5.8, -1.4),
+        new THREE.Vector3(-4.4, 5.1, 1.2),
+        new THREE.Vector3(-3.65, 4.9, 3.8),
+      ],
+      0.022,
+      retroKit.chromeMat,
+      retroKit.brushedGoldMat,
+    );
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(5.55, 5.8, -1.4),
+        new THREE.Vector3(4.4, 5.1, 1.2),
+        new THREE.Vector3(3.65, 4.9, 3.8),
+      ],
+      0.022,
+      retroKit.chromeMat,
+      retroKit.brushedGoldMat,
+    );
     this.disposables.push(colGeo, colMat, ribGeo);
 
-    // --- The wall of eyes -------------------------------------------------
-    // Glint lights for the domes alone: they live on EYE_GLINT_LAYER with
-    // the eyeballs, so the clearcoat gets a hard upper-left catchlight and
-    // a cooler low fill without washing the wall or the man. Directionals,
-    // so the spots are the same in a headless still as live.
-    const glintKey = new THREE.DirectionalLight(0xffffff, 2.8);
-    glintKey.position.set(-4.5, 7.5, 6.5);
-    glintKey.target.position.set(0, 2.6, -1.7);
-    glintKey.layers.set(EYE_GLINT_LAYER);
-    scene.add(glintKey, glintKey.target);
-
-    const glintFill = new THREE.DirectionalLight(0xcfe0ff, 0.95);
-    glintFill.position.set(6, 0.2, 5);
-    glintFill.target.position.set(0, 2.6, -1.7);
-    glintFill.layers.set(EYE_GLINT_LAYER);
-    scene.add(glintFill, glintFill.target);
-
-    // Wet black domes: clearcoat over a near-black eye, room environment
-    // left in the coat so the sheen has something to bend. Three texture
-    // seeds shared across the wall.
-    const eyeMats: THREE.MeshPhysicalMaterial[] = [];
+    // --- The wall of eyes: ZERO glint lights, ZERO clearcoat, ZERO reflections, ZERO eyelashes ---
+    const eyeMats: THREE.MeshStandardMaterial[] = [];
     for (let i = 0; i < 3; i++) {
-      const tex = createBlackDomeEyeTexture(4001 + i * 7919, this.maxAniso);
-      const mat = new THREE.MeshPhysicalMaterial({
+      const tex = createOrganicEyeTexture(4001 + i * 7919, this.maxAniso);
+      const mat = new THREE.MeshStandardMaterial({
         map: tex,
-        roughness: 0.12,
+        roughness: 0.82,
         metalness: 0.0,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        ior: 1.45,
-        specularIntensity: 1.15,
-        envMapIntensity: 1.2,
+        envMapIntensity: 0.0,
       });
       eyeMats.push(mat);
       this.disposables.push(tex, mat);
     }
-    // Lids a shade off the wall with a little of their own sheen, so the
-    // lid bulk reads around the dome instead of vanishing into the black.
+
+    // UV-mapped natural creased skin textures for upper & lower eyelids
+    const lidTex = createEyelidSkinTextures(this.maxAniso);
+    this.disposables.push(lidTex.map, lidTex.bumpMap, lidTex.roughnessMap);
     const lidMat = new THREE.MeshStandardMaterial({
-      color: 0x101114,
-      roughness: 0.62,
+      color: 0xa68d80,
+      map: lidTex.map,
+      bumpMap: lidTex.bumpMap,
+      bumpScale: 0.024,
+      roughnessMap: lidTex.roughnessMap,
+      roughness: 0.82,
       metalness: 0.0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.0,
       side: THREE.DoubleSide,
     });
     const lowerLidMat = new THREE.MeshStandardMaterial({
-      color: 0x0c0d10,
-      roughness: 0.68,
+      color: 0x917a6e,
+      map: lidTex.map,
+      bumpMap: lidTex.bumpMap,
+      bumpScale: 0.018,
+      roughnessMap: lidTex.roughnessMap,
+      roughness: 0.85,
       metalness: 0.0,
-      envMapIntensity: 0.3,
+      envMapIntensity: 0.0,
       side: THREE.DoubleSide,
     });
     const eyeballGeo = buildEyeballGeometry();
@@ -613,29 +620,27 @@ export class EyeRoomSimulation implements RoomSimulation {
     const lowerLidGeo = buildLidCapGeometry(-1);
     this.disposables.push(lidMat, lowerLidMat, eyeballGeo, upperLidGeo, lowerLidGeo);
 
-    const cols = 5;
-    const spacingX = 2.08;
-    const rowY = [0.92, 2.52, 4.18, 5.7];
-    const rowOffsetX = [0.12, -0.08, 0.1, -0.12];
+    // Tighter crowded wall grid: 5 rows x 7 columns
+    const cols = 7;
+    const spacingX = 1.46;
+    const rowY = [0.68, 1.88, 3.08, 4.28, 5.45];
+    const rowOffsetX = [0.14, -0.1, 0.08, -0.12, 0.06];
 
     for (let r = 0; r < WALL_PATTERN.length; r++) {
       for (let c = 0; c < cols; c++) {
         const idx = r * cols + c;
-        const isCenterEye = r === 1 && c === 2;
-        // The centre eye: the biggest dome on the wall, tall, wide open.
+        const isCenterEye = r === 2 && c === 3;
         const spec: EyeSpec = isCenterEye
           ? {
-              kind: 'tall', radiusX: 0.68, radiusY: 0.74, radiusZ: 0.66,
-              tilt: 0.02, upperOpen: 1.42, lowerOpen: 0.66, gazeYaw: 0, gazePitch: 0,
+              kind: 'tall', radiusX: 0.66, radiusY: 0.72, radiusZ: 0.62,
+              tilt: 0.02, upperOpen: 1.38, lowerOpen: 0.64, gazeYaw: 0, gazePitch: 0,
             }
           : specFor(WALL_PATTERN[r][c], idx);
 
         const x = isCenterEye
           ? 0
-          : (c - (cols - 1) / 2) * spacingX + rowOffsetX[r] + (hash01(idx + 3) - 0.5) * 0.14;
-        const y = isCenterEye ? 2.85 : rowY[r] + (hash01(idx + 17) - 0.5) * 0.1;
-        // Centre a hair in front of the wall face (-1.72): the whole dome
-        // bulges out of it, the back of the ball stays buried.
+          : (c - (cols - 1) / 2) * spacingX + rowOffsetX[r] + (hash01(idx + 3) - 0.5) * 0.1;
+        const y = isCenterEye ? 2.85 : rowY[r] + (hash01(idx + 17) - 0.5) * 0.08;
         const z = -1.68;
 
         const group = new THREE.Group();
@@ -644,7 +649,6 @@ export class EyeRoomSimulation implements RoomSimulation {
         group.scale.set(spec.radiusX, spec.radiusY, spec.radiusZ);
 
         const eyeball = new THREE.Mesh(eyeballGeo, eyeMats[idx % eyeMats.length]);
-        eyeball.layers.enable(EYE_GLINT_LAYER);
         eyeball.castShadow = true;
         group.add(eyeball);
 
@@ -663,9 +667,9 @@ export class EyeRoomSimulation implements RoomSimulation {
           spec,
           basePos: new THREE.Vector3(x, y, z),
           phaseOffset: hash01(idx * 7 + 1) * Math.PI * 2,
-          // Only some eyes blink on the bar, so the wave reads across the wall.
-          barBlinkAmt: hash01(idx * 11 + 4) > 0.45 ? 0.35 + hash01(idx * 17) * 0.4 : 0,
+          barBlinkAmt: hash01(idx * 11 + 4) > 0.5 ? 0.25 + hash01(idx * 17) * 0.3 : 0,
           isCenterEye,
+          staresFixed: !isCenterEye && hash01(idx * 23 + 9) > 0.62,
         });
       }
     }
@@ -836,57 +840,53 @@ export class EyeRoomSimulation implements RoomSimulation {
       } else if (eye.isCenterEye) {
         openness = 1 - outroClose * 0.98;
       } else {
-        const asyncWave = Math.sin(t * 0.85 + eye.phaseOffset) * 0.5 + 0.5;
-        const asyncBlink = Math.pow(Math.sin(t * 1.7 + eye.phaseOffset * 1.9), 12);
-        // Resting eyes stay readable domes; the blink spike still shuts them.
-        const asyncOpen = clamp01(0.58 + asyncWave * 0.42 - asyncBlink * 1.05);
+        // Subtle, slow breathing & occasional unhurried blinks (some open/shut gently, not fast)
+        const asyncWave = Math.sin(t * 0.42 + eye.phaseOffset) * 0.5 + 0.5;
+        const slowBlinkCycle = Math.max(0, Math.sin(t * 0.52 + eye.phaseOffset * 1.7));
+        const subtleBlink = Math.pow(slowBlinkCycle, 22) * 0.85;
+        const asyncOpen = clamp01(0.72 + asyncWave * 0.24 - subtleBlink);
         const valleyPatch =
-          song.valleyFactor * (0.4 + 0.55 * clamp01(Math.sin(t * 0.35 + eye.phaseOffset)));
-        const beatOpen = clamp01(0.88 + song.beatPulse * 0.12);
+          song.valleyFactor * (0.28 + 0.45 * clamp01(Math.sin(t * 0.26 + eye.phaseOffset)));
+        const beatOpen = clamp01(0.88 + song.beatPulse * 0.08);
         openness = THREE.MathUtils.lerp(asyncOpen, beatOpen, syncStrength) * (1 - valleyPatch);
-        // Blink wave on the bar, fading out as the wall locks together.
-        openness *= 1 - song.downbeatPulse * eye.barBlinkAmt * (1 - syncStrength);
+        openness *= 1 - song.downbeatPulse * eye.barBlinkAmt * 0.55 * (1 - syncStrength);
         openness *= 1 - outroClose;
       }
-      // 1:18 — every eye on the wall open, no exceptions.
       if (!song.isSilence) {
-        openness = THREE.MathUtils.lerp(openness, 1, song.peakWindowFactor);
+        openness = THREE.MathUtils.lerp(openness, 1, song.peakWindowFactor * 0.85);
       }
       openness = clamp01(openness);
 
-      // The caps rotate about the eyeball's centre, so they stay exactly
-      // on its surface for the whole blink. Eased, so a lid settles
-      // instead of snapping at the ends of its travel.
       const lidOpen = openness * openness * (3 - 2 * openness);
       eye.upperLid.rotation.x = -eye.spec.upperOpen * lidOpen;
       eye.lowerLid.rotation.x = eye.spec.lowerOpen * lidOpen;
 
-      // The ball itself rolls inside the lids to follow the camera, so
-      // the black iris travels over the dome and the catchlights stay
-      // where the lights put them.
+      // Some eyes look around slowly; others hold a fixed stare
       const trackAmount = song.isSilence
         ? eye.isCenterEye
           ? 1
           : 0
-        : clamp01(0.15 + learnProgress * 0.55 + climaxLock * 0.3 + song.peakWindowFactor * 0.3);
+        : eye.staresFixed
+          ? 0.06
+          : clamp01(0.14 + learnProgress * 0.42 + climaxLock * 0.25 + song.peakWindowFactor * 0.25);
 
       const dx = activeCamPos.x - eye.basePos.x;
       const dy = activeCamPos.y - eye.basePos.y;
       const dz = Math.max(1.5, activeCamPos.z - eye.basePos.z);
-      const wander = 1 - trackAmount;
+      const wander = eye.staresFixed ? 0.08 : 1 - trackAmount * 0.55;
       eye.eyeball.rotation.y = THREE.MathUtils.clamp(
         Math.atan2(dx, dz) * trackAmount +
-          Math.sin(t * 0.9 + eye.phaseOffset) * 0.18 * wander +
-          eye.spec.gazeYaw * (1 - trackAmount * 0.7),
-        -0.34,
-        0.34,
+          Math.sin(t * 0.34 + eye.phaseOffset) * 0.14 * wander +
+          eye.spec.gazeYaw * (eye.staresFixed ? 1.0 : 1 - trackAmount * 0.65),
+        -0.32,
+        0.32,
       );
       eye.eyeball.rotation.x = THREE.MathUtils.clamp(
         -Math.atan2(dy, dz) * trackAmount +
-          Math.cos(t * 0.7 + eye.phaseOffset) * 0.12 * wander +
-          eye.spec.gazePitch * (1 - trackAmount * 0.7),
-        -0.24,
-        0.24,
+          Math.cos(t * 0.27 + eye.phaseOffset) * 0.09 * wander +
+          eye.spec.gazePitch * (eye.staresFixed ? 1.0 : 1 - trackAmount * 0.65),
+        -0.22,
+        0.22,
       );
 
       // The domes swell a little at 1:18.

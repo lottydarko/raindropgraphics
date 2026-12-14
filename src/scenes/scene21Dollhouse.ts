@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
-import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { CameraMode, CrashZoomEvent, evaluateCrashZoomMultiplier, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { ManActor } from '../engine/characterRig';
 import {
@@ -13,6 +13,29 @@ import {
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addChromeJewelryCables,
+  addElectricalOutlet,
+  addFloorCable,
+  addFrostedPinkPanel,
+  addHologramButterflies,
+  addRealAlbumPlaques,
+  createRetroMaterials,
+  getSharedClapboardTextures,
+  getSharedShingleTextures,
+  HologramButterflySystem,
+  RetroMaterialKit,
+} from '../engine/roomDetails';
+
+const DOLLHOUSE_CRASH_ZOOMS: readonly CrashZoomEvent[] = [
+  { atSec: 18.0, mult: 2.1, holdSec: 1.5 },
+  { atSec: 40.5, mult: 2.2, holdSec: 1.55 },
+  { atSec: 86.0, mult: 2.25, holdSec: 1.6 },
+  { atSec: 136.0, mult: 2.1, holdSec: 1.5 },
+  { atSec: 186.0, mult: 2.15, holdSec: 1.5 },
+];
 
 /**
  * 21. THE DOLLHOUSE
@@ -120,6 +143,8 @@ export class DollhouseSimulation implements RoomSimulation {
   private tvGlowLight!: THREE.PointLight;
 
   private crane!: RoboticCrane;
+  private retroKit!: RetroMaterialKit;
+  private butterflies!: HologramButterflySystem;
   private _camPos = new THREE.Vector3();
   private _camLook = new THREE.Vector3();
   private _handPos = new THREE.Vector3();
@@ -133,32 +158,34 @@ export class DollhouseSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x161312);
-    scene.fog = new THREE.FogExp2(0x161312, 0.042);
+    scene.background = new THREE.Color(0x0c0a24);
+    scene.fog = new THREE.FogExp2(0x0c0a24, 0.04);
 
-    const hemi = new THREE.HemisphereLight(0xffe9d2, 0x261f1b, 0.92);
+    const hemi = new THREE.HemisphereLight(0xf6aae2, 0x161236, 1.0);
     scene.add(hemi);
 
-    this.roomKeyLight = new THREE.DirectionalLight(0xfff1dc, 1.5);
+    this.roomKeyLight = new THREE.DirectionalLight(0xffe0f4, 1.55);
     this.roomKeyLight.position.set(3.4, 5.4, 4.2);
     this.roomKeyLight.castShadow = true;
     this.roomKeyLight.shadow.mapSize.set(1024, 1024);
     this.roomKeyLight.shadow.bias = -0.0005;
     scene.add(this.roomKeyLight);
 
-    const rim = new THREE.DirectionalLight(0x9ec6ff, 0.55);
+    const rim = new THREE.DirectionalLight(0xa266ff, 0.85);
     rim.position.set(-4.2, 3.6, -2.5);
     scene.add(rim);
 
-    this.houseWarmLight = new THREE.PointLight(0xffd7a3, 2.2, 4.5, 1.4);
+    this.houseWarmLight = new THREE.PointLight(0xff4cc4, 2.35, 4.8, 1.4);
     this.houseWarmLight.position.set(0, 1.95, 0.45);
     scene.add(this.houseWarmLight);
 
-    this.tvGlowLight = new THREE.PointLight(0x7cd8ff, 0.85, 1.4, 1.6);
+    this.tvGlowLight = new THREE.PointLight(0x52e0ff, 0.95, 1.4, 1.6);
     this.tvGlowLight.position.set(-0.48, 0.96, 0.02);
     scene.add(this.tvGlowLight);
 
     const D = this.disposables;
+    this.retroKit = createRetroMaterials(this.maxAniso);
+    D.push(this.retroKit);
     const mat = (color: number, roughness = 0.7, metalness = 0.08, extra: object = {}) => {
       const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
       D.push(m);
@@ -172,40 +199,26 @@ export class DollhouseSimulation implements RoomSimulation {
     const carpetSet = getSharedCarpetTextures(this.maxAniso);
     const grimeTex = getSharedCornerGrimeTexture();
     const glowTex = getSharedSoftGlowTexture();
+    void carpetSet;
 
-    // ---- Cozy Atelier Nursery Room (Rich Hardwood Floor + Enclosed Wainscot Walls + Play Table)
+    // ---- Japanese Retrofuturist Atelier Nursery Room (Iridescent Oil Floor + Royal Navy Walls + Velvet Rug)
     const floorGeo = new THREE.PlaneGeometry(16, 14);
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: woodTex.map,
-      bumpMap: woodTex.bumpMap,
-      bumpScale: 0.016,
-      color: 0x6f4b34,
-      roughness: 0.36,
-      metalness: 0.06,
-    });
+    const floorMat = this.retroKit.oilSlickFloorMat;
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
-    D.push(floorGeo, floorMat);
+    D.push(floorGeo);
 
-    // Woven nursery area rug under atelier table
-    const roomRugMat = new THREE.MeshStandardMaterial({
-      map: carpetSet.map,
-      roughnessMap: carpetSet.roughnessMap,
-      bumpMap: carpetSet.bumpMap,
-      bumpScale: 0.008,
-      color: 0x5c362e,
-      roughness: 0.92,
-    });
-    const roomRug = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.016, 3.0), roomRugMat);
+    // Deep purple velvet nursery area rug under atelier table
+    const roomRug = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.016, 3.0), this.retroKit.purpleVelvetMat);
     roomRug.position.set(0, 0.008, 0.05);
     roomRug.receiveShadow = true;
     scene.add(roomRug);
-    D.push(roomRugMat, roomRug.geometry);
+    D.push(roomRug.geometry);
 
-    const roomWallMat = mat(0x2c2622, 0.88, 0.03);
-    const wainscotMat = mat(0x211914, 0.65, 0.05);
+    const roomWallMat = this.retroKit.navyWallMat;
+    const wainscotMat = this.retroKit.navyLeatherMat;
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(16, 6.8), roomWallMat);
     backWall.position.set(0, 3.4, -3.4);
     backWall.receiveShadow = true;
@@ -226,20 +239,38 @@ export class DollhouseSimulation implements RoomSimulation {
       scene.add(swWain);
       D.push(sw.geometry, swWain.geometry);
     });
-    const nurseryCeil = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), mat(0x1f1b18, 0.92, 0.02));
+    const nurseryCeil = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), mat(0x0d0b24, 0.88, 0.14));
     nurseryCeil.rotation.x = Math.PI / 2;
     nurseryCeil.position.set(0, 5.2, 1.5);
     scene.add(nurseryCeil);
     D.push(nurseryCeil.geometry);
 
-    // Subtle framed artwork on back nursery wall for background depth
-    [[-2.2, 2.25, -3.35, 0.03], [2.4, 2.2, -3.35, -0.02]].forEach(([fx, fy, fz, rot]) => {
-      const f = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.68, 0.04), wainscotMat);
-      f.position.set(fx, fy, fz);
-      f.rotation.z = rot;
-      scene.add(f);
-      D.push(f.geometry);
-    });
+    // Real album plaques, frosted pink panels, chrome jewelry cables & hologram butterflies in the nursery room
+    addRealAlbumPlaques(
+      scene,
+      [
+        { x: -2.2, y: 2.25, z: -3.35, ry: 0, size: 0.78 },
+        { x: 2.4, y: 2.2, z: -3.35, ry: 0, size: 0.78 },
+      ],
+      assets,
+      this.retroKit,
+    );
+    addFrostedPinkPanel(scene, this.retroKit, -3.85, 2.35, -3.33, 0, 1.1, 1.85);
+    addFrostedPinkPanel(scene, this.retroKit, 3.95, 2.35, -3.33, 0, 1.1, 1.85);
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(-3.8, 3.45, -3.28),
+        new THREE.Vector3(-1.4, 2.9, -3.15),
+        new THREE.Vector3(0, 3.3, -3.22),
+        new THREE.Vector3(1.4, 2.9, -3.15),
+        new THREE.Vector3(3.8, 3.45, -3.28),
+      ],
+      0.015,
+      this.retroKit.chromeMat,
+      this.retroKit.brushedGoldMat,
+    );
+    this.butterflies = addHologramButterflies(scene, 14, [0, 1.85, 0.0], [2.2, 0.9, 1.6], 2121);
 
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
@@ -252,6 +283,26 @@ export class DollhouseSimulation implements RoomSimulation {
     backGrime.position.set(0, 0.004, -3.08);
     scene.add(backGrime);
     D.push(grimeMat, backGrime.geometry);
+
+    // Architectural dressing: nursery baseboards, wall outlets, upper HVAC vent, and floor power cable
+    addBaseboardBox(scene, 16, 0.12, 0.08, 0, 0.06, -3.34, 0, 0x1b1410, D);
+    addBaseboardBox(scene, 14, 0.12, 0.08, -5.45, 0.06, 1.5, Math.PI / 2, 0x1b1410, D);
+    addBaseboardBox(scene, 14, 0.12, 0.08, 5.45, 0.06, 1.5, -Math.PI / 2, 0x1b1410, D);
+    addElectricalOutlet(scene, -1.9, 0.34, -3.33, 0);
+    addElectricalOutlet(scene, 2.2, 0.34, -3.33, 0);
+    addAirVent(scene, 3.1, 3.65, -3.37, 0, 1.25);
+    addFloorCable(
+      scene,
+      [
+        [-0.62, 0.012, -0.05],
+        [-0.95, 0.012, -0.85],
+        [-1.45, 0.012, -2.1],
+        [-1.9, 0.012, -3.31],
+        [-1.9, 0.32, -3.32],
+      ],
+      0.01,
+      D,
+    );
 
     // Wooden Atelier Table (y = 0 .. 0.74) with rich oak grain + grounded leg contact shadows
     const tableOak = mat(0x765139, 0.44, 0.08, {
@@ -288,18 +339,27 @@ export class DollhouseSimulation implements RoomSimulation {
     scene.add(houseTableSh);
     D.push(tableTop.geometry, legGeo, legShGeo, legShMat, houseTableSh.geometry);
 
-    // ---- Cutaway Architectural Dollhouse (width 1.56, depth 0.62, open +Z)
-    const creamPaint = mat(0xdfd5c5, 0.82, 0.02);
-    const sageWall = mat(0x7c907f, 0.84, 0.02);
-    const butterWall = mat(0xd8c398, 0.84, 0.02);
-    const slateTrim = mat(0x3a3f46, 0.48, 0.35, {
-      roughnessMap: brushedSet.roughnessMap,
+    const clapboardSet = getSharedClapboardTextures(this.maxAniso);
+    const shingleSet = getSharedShingleTextures(this.maxAniso);
+
+    // ---- Cutaway Japanese Retrofuturist Dollhouse (width 1.56, depth 0.62, open +Z)
+    const creamPaint = this.retroKit.frostedPinkGlassMat;
+    const sidingPaint = mat(0x3a1c5c, 0.55, 0.25, {
+      map: clapboardSet.map,
+      bumpMap: clapboardSet.bumpMap,
+      bumpScale: 0.012,
+      roughnessMap: clapboardSet.roughnessMap,
     });
-    const oakTrim = mat(0x886144, 0.48, 0.06, {
-      bumpMap: woodTex.bumpMap,
-      bumpScale: 0.008,
+    const sageWall = this.retroKit.greenCorduroyMat;
+    const butterWall = this.retroKit.navyLeatherMat;
+    const slateTrim = this.retroKit.chromeMat;
+    const oakTrim = this.retroKit.brushedGoldMat;
+    const roofShingle = mat(0x281242, 0.65, 0.22, {
+      map: shingleSet.map,
+      bumpMap: shingleSet.bumpMap,
+      bumpScale: 0.018,
+      roughnessMap: shingleSet.roughnessMap,
     });
-    const roofShingle = mat(0x4c3734, 0.85, 0.06);
 
     const house = new THREE.Group();
     scene.add(house);
@@ -326,7 +386,7 @@ export class DollhouseSimulation implements RoomSimulation {
     // Outer left & right gable walls + center divider partitions
     const sideWallGeo = new THREE.BoxGeometry(0.035, 1.26, 0.62);
     [-0.765, 0.765].forEach((x) => {
-      const sw = new THREE.Mesh(sideWallGeo, creamPaint);
+      const sw = new THREE.Mesh(sideWallGeo, sidingPaint);
       sw.position.set(x, GROUND_FLOOR_Y + 0.63, -0.03);
       sw.castShadow = true;
       sw.receiveShadow = true;
@@ -356,7 +416,7 @@ export class DollhouseSimulation implements RoomSimulation {
 
     // Hinged Pitched Shingle Roof pivoted on left eave (-0.78, ATTIC_FLOOR_Y, -0.03) so it opens up cleanly at 1:18!
     this.roofPivot.position.set(-0.78, ATTIC_FLOOR_Y, -0.03);
-    const roofSlopeGeo = new THREE.BoxGeometry(0.96, 0.04, 0.72);
+    const roofSlopeGeo = new THREE.BoxGeometry(1.65, 0.04, 0.72);
     const roofFront = new THREE.Mesh(roofSlopeGeo, roofShingle);
     roofFront.position.set(0.78, 0.25, 0.18);
     roofFront.rotation.x = 0.56;
@@ -366,20 +426,17 @@ export class DollhouseSimulation implements RoomSimulation {
     const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.06, 0.08), slateTrim);
     ridgeCap.position.set(0.78, 0.45, 0);
     this.roofPivot.add(roofFront, roofBack, ridgeCap);
-    // Add wider left/right span on roof panels to cover full 1.62m width
-    roofFront.scale.x = 1.72;
-    roofBack.scale.x = 1.72;
     house.add(this.roofPivot);
 
     // ---- Miniature Room Furnishings + Working Retro CRT Television
-    // 1. Living Room (Bottom-Left): plum sofa, rug, coffee table, retro CRT TV playing assets.videoTexture
-    const rug = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.008, 0.36), mat(0x96584b, 0.9, 0.0));
+    // 1. Living Room (Bottom-Left): green corduroy sofa, purple velvet rug, brushed gold coffee table
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.008, 0.36), this.retroKit.purpleVelvetMat);
     rug.position.set(-0.38, GROUND_FLOOR_Y + 0.004, -0.02);
     house.add(rug);
 
-    const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.14), mat(0x52455e, 0.85));
+    const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.14), this.retroKit.greenCorduroyMat);
     sofaBase.position.set(-0.22, GROUND_FLOOR_Y + 0.04, -0.18);
-    const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.04), mat(0x52455e, 0.85));
+    const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.04), this.retroKit.greenCorduroyMat);
     sofaBack.position.set(-0.22, GROUND_FLOOR_Y + 0.11, -0.23);
     const coffeeTbl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.1), oakTrim);
     coffeeTbl.position.set(-0.22, GROUND_FLOOR_Y + 0.025, -0.01);
@@ -402,9 +459,9 @@ export class DollhouseSimulation implements RoomSimulation {
       new THREE.PlaneGeometry(0.45, 0.4),
       new THREE.MeshBasicMaterial({
         map: glowTex,
-        color: 0x7cd8ff,
+        color: 0xff4cc4,
         transparent: true,
-        opacity: 0.22,
+        opacity: 0.24,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
@@ -414,20 +471,20 @@ export class DollhouseSimulation implements RoomSimulation {
     house.add(tvStand, tvShell, tvScreen, tvBounce);
     D.push(tvBounce.geometry, tvBounce.material);
 
-    // 2. Kitchen (Bottom-Right): island counter, brushed steel fridge
-    const island = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.14), creamPaint);
+    // 2. Kitchen (Bottom-Right): purple velvet/gold island counter, chrome fridge
+    const island = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.14), this.retroKit.purpleVelvetMat);
     island.position.set(0.32, GROUND_FLOOR_Y + 0.08, -0.02);
     const fridge = new THREE.Mesh(
       new THREE.BoxGeometry(0.16, 0.36, 0.16),
-      mat(0x8da4ab, 0.28, 0.55, { roughnessMap: brushedSet.roughnessMap }),
+      this.retroKit.chromeMat,
     );
     fridge.position.set(0.62, GROUND_FLOOR_Y + 0.18, -0.18);
     house.add(island, fridge);
 
-    // 3. Bedroom (Top-Left): mini bed + pillow
+    // 3. Bedroom (Top-Left): mini gold bed + navy leather quilt + frosted pink pillow
     const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.22), oakTrim);
     bedFrame.position.set(-0.52, UPPER_FLOOR_Y + 0.045, -0.14);
-    const quilt = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.18), mat(0x6e859c, 0.85));
+    const quilt = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.18), this.retroKit.navyLeatherMat);
     quilt.position.set(-0.52, UPPER_FLOOR_Y + 0.10, -0.13);
     const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.12), creamPaint);
     pillow.position.set(-0.61, UPPER_FLOOR_Y + 0.115, -0.14);
@@ -598,6 +655,7 @@ export class DollhouseSimulation implements RoomSimulation {
     }
     this.tvGlowLight.intensity = 0.75 + song.beatPulse * 0.35 + song.climaxFactor * 0.45;
     this.houseWarmLight.intensity = 2.1 + song.intensity * 0.5;
+    this.butterflies.update(t, song.beatPulse);
 
     // ---- Hinged Roof Lid opens cleanly (46s..54s), stays open for lift, closes gently after 188s
     const roofOpen =
@@ -743,6 +801,9 @@ export class DollhouseSimulation implements RoomSimulation {
     }
 
     this.camera.rotation.z += THREE.MathUtils.degToRad(rollDeg);
+    if (cameraMode === 'sequence' && !song.isSilence) {
+      mm = Math.min(180, mm * evaluateCrashZoomMultiplier(t, DOLLHOUSE_CRASH_ZOOMS));
+    }
     const fov = focalMmToFovDeg(mm);
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;

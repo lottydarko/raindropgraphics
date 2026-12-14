@@ -2,16 +2,38 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
-import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { CameraMode, CrashZoomEvent, evaluateCrashZoomMultiplier, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
-  createDarkWoodPlankTextures,
-  getSharedBrushedMetalTextures,
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  HologramButterflySystem,
+  RetroMaterialKit,
+  addAirVent,
+  addChromeJewelryCables,
+  addElectricalOutlet,
+  addFloorCable,
+  addFrostedPinkPanel,
+  addHologramButterflies,
+  addLedStrip,
+  addRealAlbumPlaques,
+  addSmokedGlassPartition,
+  createRetroMaterials,
+} from '../engine/roomDetails';
+
+const COMMERCIAL_CRASH_ZOOMS: readonly CrashZoomEvent[] = [
+  { atSec: 16.5, mult: 2.2, holdSec: 1.5 },
+  { atSec: 38.5, mult: 2.25, holdSec: 1.55 },
+  { atSec: 64.0, mult: 2.3, holdSec: 1.6 },
+  { atSec: 89.0, mult: 2.2, holdSec: 1.55 },
+  { atSec: 134.0, mult: 2.15, holdSec: 1.6 },
+  { atSec: 176.0, mult: 2.2, holdSec: 1.55 },
+  { atSec: 214.0, mult: 2.25, holdSec: 1.8 },
+];
 
 /**
  * 22. THE COMMERCIAL
@@ -106,7 +128,7 @@ function createWarmSunburstArchTexture(): THREE.CanvasTexture {
   const cx = cv.width * 0.5;
   const cy = cv.height * 0.88;
 
-  ctx.fillStyle = '#f6dfb2';
+  ctx.fillStyle = '#180d38';
   ctx.fillRect(0, 0, cv.width, cv.height);
 
   const rays = 18;
@@ -118,13 +140,14 @@ function createWarmSunburstArchTexture(): THREE.CanvasTexture {
     ctx.lineTo(cx + Math.cos(a0) * 620, cy + Math.sin(a0) * 620);
     ctx.lineTo(cx + Math.cos(a1) * 620, cy + Math.sin(a1) * 620);
     ctx.closePath();
-    ctx.fillStyle = i % 2 === 0 ? '#f0b849' : '#d96b38';
+    ctx.fillStyle = i % 3 === 0 ? '#ff2da4' : i % 3 === 1 ? '#8c34ff' : '#e6a828';
     ctx.fill();
   }
 
   const grad = ctx.createRadialGradient(cx, cy * 0.72, 15, cx, cy * 0.72, 280);
-  grad.addColorStop(0, 'rgba(255, 246, 210, 0.85)');
-  grad.addColorStop(1, 'rgba(130, 62, 24, 0.18)');
+  grad.addColorStop(0, 'rgba(255, 118, 214, 0.88)');
+  grad.addColorStop(0.55, 'rgba(130, 40, 220, 0.35)');
+  grad.addColorStop(1, 'rgba(16, 12, 48, 0.25)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, cv.width, cv.height);
 
@@ -138,12 +161,15 @@ function createMarqueeLottyTexture(): THREE.CanvasTexture {
   cv.width = 512;
   cv.height = 144;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#401a0e';
+  ctx.fillStyle = '#180b36';
   ctx.fillRect(0, 0, 512, 144);
-  ctx.strokeStyle = '#ffd23f';
+  ctx.strokeStyle = '#ff3ca8';
   ctx.lineWidth = 8;
   ctx.strokeRect(8, 8, 496, 128);
-  ctx.fillStyle = '#fff5cf';
+  ctx.strokeStyle = '#ffd23f';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(16, 16, 480, 112);
+  ctx.fillStyle = '#ff8fe0';
   ctx.font = '900 84px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -158,16 +184,16 @@ function createWovenRugTexture(): THREE.CanvasTexture {
   cv.width = 512;
   cv.height = 512;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#6f2e24';
+  ctx.fillStyle = '#3b145c';
   ctx.fillRect(0, 0, 512, 512);
-  ctx.strokeStyle = '#d4a65a';
+  ctx.strokeStyle = '#e5b248';
   ctx.lineWidth = 18;
   ctx.strokeRect(26, 26, 460, 460);
-  ctx.strokeStyle = '#334854';
+  ctx.strokeStyle = '#ff36a3';
   ctx.lineWidth = 10;
   ctx.strokeRect(56, 56, 400, 400);
   for (let i = 0; i < 4000; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,230,190,0.06)' : 'rgba(20,10,6,0.08)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,140,220,0.06)' : 'rgba(18,8,38,0.09)';
     ctx.fillRect((i * 137) % 512, (i * 251) % 512, 3, 2);
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -267,6 +293,8 @@ export class CommercialSimulation implements RoomSimulation {
   private camera!: THREE.PerspectiveCamera;
   private maxAniso = 1;
   private disposables: { dispose(): void }[] = [];
+  private retroKit!: RetroMaterialKit;
+  private butterflies!: HologramButterflySystem;
 
   private pedestals: PedestalRig[] = [];
   private demoActors: {
@@ -325,50 +353,53 @@ export class CommercialSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x281b12);
-    scene.fog = new THREE.FogExp2(0x281b12, 0.014);
+    scene.background = new THREE.Color(0x0f0b2a);
+    scene.fog = new THREE.FogExp2(0x110c2e, 0.016);
 
-    // Warm amber & cream television living-room illumination (softened studio lights + practical warm lamps)
-    this.hemiLight = new THREE.HemisphereLight(0xffe9c7, 0x452c1b, 1.15);
+    this.retroKit = createRetroMaterials(this.maxAniso);
+    const D = this.disposables;
+    D.push(this.retroKit);
+
+    // Japanese retrofuturist pink / purple / violet / royal navy studio illumination
+    this.hemiLight = new THREE.HemisphereLight(0xf09dff, 0x15143c, 1.05);
     scene.add(this.hemiLight);
 
-    this.studioKey = new THREE.DirectionalLight(0xffefd6, 1.55);
+    this.studioKey = new THREE.DirectionalLight(0xffd2ee, 1.48);
     this.studioKey.position.set(3.2, 6.2, 5.8);
     this.studioKey.castShadow = true;
     this.studioKey.shadow.mapSize.set(1024, 1024);
     this.studioKey.shadow.bias = -0.0005;
     scene.add(this.studioKey);
 
-    this.studioFill = new THREE.DirectionalLight(0xffd7ab, 0.88);
+    this.studioFill = new THREE.DirectionalLight(0x9a48ff, 0.92);
     this.studioFill.position.set(-4.8, 4.4, 3.8);
     scene.add(this.studioFill);
 
-    this.fireplaceLight = new THREE.PointLight(0xff7d29, 2.2, 7.5, 1.4);
+    this.fireplaceLight = new THREE.PointLight(0xff3aa8, 2.4, 7.5, 1.4);
     this.fireplaceLight.position.set(-4.6, 0.72, -1.35);
     scene.add(this.fireplaceLight);
 
-    // Practical table lamp lights (stay glowing warmly at 2:47 AM ending)
-    const lampCoords: [number, number, number][] = [
-      [-1.95, 1.38, -0.35],
-      [1.95, 1.38, -0.35],
-      [-4.1, 1.25, 1.65],
+    // Practical table lamp lights (pink/violet/gold retro glow at 2:47 AM ending)
+    const lampCoords: [number, number, number, number][] = [
+      [-1.95, 1.38, -0.35, 0xff4cc4],
+      [1.95, 1.38, -0.35, 0xa848ff],
+      [-4.1, 1.25, 1.65, 0xffcc48],
     ];
-    lampCoords.forEach(([lx, ly, lz]) => {
-      const lp = new THREE.PointLight(0xffcb82, 1.75, 5.5, 1.5);
+    lampCoords.forEach(([lx, ly, lz, lcol]) => {
+      const lp = new THREE.PointLight(lcol, 1.85, 6.0, 1.45);
       lp.position.set(lx, ly, lz);
       scene.add(lp);
       this.lampLights.push(lp);
     });
 
-    const chaseColors = [0xffcf56, 0xff7052, 0xffe49c];
+    const chaseColors = [0xff2da4, 0xa83cff, 0xffd23f];
     chaseColors.forEach((col, i) => {
-      const pl = new THREE.PointLight(col, 0.55, 11, 1.25);
+      const pl = new THREE.PointLight(col, 0.75, 11, 1.2);
       pl.position.set((i - 1) * 3.4, 3.9, 0.9);
       scene.add(pl);
       this.chaseLights.push(pl);
     });
 
-    const D = this.disposables;
     const mat = (color: number, roughness = 0.55, metalness = 0.1, extra: object = {}) => {
       const m = new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
       D.push(m);
@@ -376,7 +407,6 @@ export class CommercialSimulation implements RoomSimulation {
     };
 
     const contactTex = createContactShadowTexture();
-    const woodTex = createDarkWoodPlankTextures(this.maxAniso, 6, 5);
     const archTex = createWarmSunburstArchTexture();
     const marqueeTex = createMarqueeLottyTexture();
     const rugTex = createWovenRugTexture();
@@ -387,8 +417,6 @@ export class CommercialSimulation implements RoomSimulation {
     this.rainWinTex = rTex;
     D.push(
       contactTex,
-      woodTex.map,
-      woodTex.bumpMap,
       archTex,
       marqueeTex,
       rugTex,
@@ -396,40 +424,35 @@ export class CommercialSimulation implements RoomSimulation {
       this.fallbackMonitorTex,
       rTex,
     );
-    const brushedSet = getSharedBrushedMetalTextures(this.maxAniso);
     const grimeTex = getSharedCornerGrimeTexture();
     const glowTex = getSharedSoftGlowTexture();
 
-    // ---- Polished hardwood living-room floor + cozy woven center rug
+    // ---- Iridescent oil-slick floor + deep purple velvet rug trimmed in brushed gold
     const floorGeo = new THREE.PlaneGeometry(22, 18);
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: woodTex.map,
-      bumpMap: woodTex.bumpMap,
-      bumpScale: 0.015,
-      color: 0x7c5338,
-      roughness: 0.28, // reflections pool softly on hardwood
-      metalness: 0.08,
-    });
-    const floor = new THREE.Mesh(floorGeo, floorMat);
+    const floor = new THREE.Mesh(floorGeo, this.retroKit.oilSlickFloorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
-    D.push(floorGeo, floorMat);
+    D.push(floorGeo);
 
-    const rugMat = new THREE.MeshStandardMaterial({ map: rugTex, roughness: 0.9 });
-    const mainRug = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.02, 3.8), rugMat);
-    mainRug.position.set(0, 0.01, 0.25);
-    mainRug.receiveShadow = true;
-    scene.add(mainRug);
-    D.push(rugMat, mainRug.geometry);
-
-    // ---- Warm cream plaster walls + walnut wood wainscoting + baseboards + corner grime
-    const plasterMat = mat(0xe6d3b3, 0.85, 0.02);
-    const woodPanelMat = mat(0x4b2c1a, 0.48, 0.06, {
-      bumpMap: woodTex.bumpMap,
-      bumpScale: 0.009,
+    const rugMat = new THREE.MeshPhysicalMaterial({
+      map: rugTex,
+      roughness: 0.88,
+      sheen: 0.85,
+      sheenColor: new THREE.Color(0xff5ed2),
     });
-    const trimMat = mat(0x361e11, 0.42, 0.08);
+    const mainRug = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.022, 3.8), rugMat);
+    mainRug.position.set(0, 0.011, 0.25);
+    mainRug.receiveShadow = true;
+    const rugGoldBorder = new THREE.Mesh(new THREE.BoxGeometry(5.36, 0.012, 3.96), this.retroKit.brushedGoldMat);
+    rugGoldBorder.position.set(0, 0.006, 0.25);
+    scene.add(mainRug, rugGoldBorder);
+    D.push(rugMat, mainRug.geometry, rugGoldBorder.geometry);
+
+    // ---- Deep royal navy & purple studio walls + smoked glass wainscoting + brushed gold baseboards
+    const plasterMat = this.retroKit.navyWallMat;
+    const woodPanelMat = mat(0x27124d, 0.42, 0.28);
+    const trimMat = this.retroKit.brushedGoldMat;
 
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(18, 6.2), plasterMat);
     backWall.position.set(0, 3.1, -5.2);
@@ -458,6 +481,52 @@ export class CommercialSimulation implements RoomSimulation {
       D.push(sideWall.geometry, sideWain.geometry, sideBase.geometry);
     });
 
+    // Frosted pink-backlit glass studio panels, smoked glass dividers, chrome jewelry cables, butterflies & plaques
+    addFrostedPinkPanel(scene, this.retroKit, -5.25, 2.7, -5.1, 0, 1.45, 2.35);
+    addFrostedPinkPanel(scene, this.retroKit, 5.25, 2.7, -5.1, 0, 1.45, 2.35);
+    addSmokedGlassPartition(scene, this.retroKit, -2.55, 1.35, -1.8, 0.25, 1.9, 2.4);
+    addSmokedGlassPartition(scene, this.retroKit, 2.55, 1.35, -1.8, -0.25, 1.9, 2.4);
+    addLedStrip(scene, 13.0, 0.028, 0.028, 0, 5.28, -5.12, 0xff2da4);
+    addLedStrip(scene, 13.4, 0.024, 0.024, -6.52, 5.28, -0.5, 0xa83cff, 0, Math.PI / 2, 0);
+    addLedStrip(scene, 13.4, 0.024, 0.024, 6.52, 5.28, -0.5, 0xff2da4, 0, Math.PI / 2, 0);
+
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(-6.4, 4.9, -4.4),
+        new THREE.Vector3(-2.6, 3.85, -4.65),
+        new THREE.Vector3(0.0, 4.55, -2.35),
+      ],
+      0.02,
+      this.retroKit.chromeMat,
+      this.retroKit.brushedGoldMat,
+    );
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(6.4, 4.9, -4.4),
+        new THREE.Vector3(2.6, 3.85, -4.65),
+        new THREE.Vector3(0.0, 4.55, -2.35),
+      ],
+      0.02,
+      this.retroKit.chromeMat,
+      this.retroKit.brushedGoldMat,
+    );
+
+    addRealAlbumPlaques(
+      scene,
+      [
+        { x: -0.85, y: 2.55, z: -5.13, ry: 0, size: 0.68 },
+        { x: 1.45, y: 2.55, z: -5.13, ry: 0, size: 0.68 },
+        { x: -6.52, y: 2.55, z: 1.4, ry: Math.PI / 2, size: 0.72 },
+        { x: 6.52, y: 2.55, z: 1.4, ry: -Math.PI / 2, size: 0.72 },
+      ],
+      assets,
+      this.retroKit,
+    );
+
+    this.butterflies = addHologramButterflies(scene, 14, [0, 2.25, 0.2], [4.8, 1.5, 3.4], 2222);
+
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
       transparent: true,
@@ -470,28 +539,60 @@ export class CommercialSimulation implements RoomSimulation {
     scene.add(backGrime);
     D.push(grimeMat, backGrime.geometry);
 
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(18, 16), mat(0xcfbba0, 0.92, 0));
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(18, 16), mat(0x0c0a24, 0.85, 0.18));
     ceiling.position.set(0, 5.4, -0.5);
     ceiling.rotation.x = Math.PI / 2;
     scene.add(ceiling);
     D.push(ceiling.geometry);
 
-    // ---- Warm painted sunburst arch + LOTTY theater-marquee bulb sign behind hero pedestal
+    // Wall duplex outlets, HVAC vents & cord runs
+    addElectricalOutlet(scene, -3.15, 0.36, -5.11, 0);
+    addElectricalOutlet(scene, 2.65, 0.36, -5.11, 0);
+    addElectricalOutlet(scene, -6.51, 0.36, -2.5, Math.PI / 2);
+    addElectricalOutlet(scene, 6.51, 0.36, -1.8, -Math.PI / 2);
+    addAirVent(scene, -5.5, 4.1, -5.17, 0, 1.3);
+    addAirVent(scene, 4.8, 4.1, -5.17, 0, 1.3);
+    addFloorCable(
+      scene,
+      [
+        [-1.95, 0.015, -0.35],
+        [-2.35, 0.015, -1.8],
+        [-2.85, 0.015, -3.6],
+        [-3.15, 0.015, -5.08],
+        [-3.15, 0.34, -5.1],
+      ],
+      0.01,
+      D,
+    );
+    addFloorCable(
+      scene,
+      [
+        [1.95, 0.015, -0.35],
+        [2.25, 0.015, -2.1],
+        [2.55, 0.015, -3.9],
+        [2.65, 0.015, -5.08],
+        [2.65, 0.34, -5.1],
+      ],
+      0.01,
+      D,
+    );
+
+    // ---- Pink/Purple/Violet Retrofuturist Sunburst Arch + LOTTY Marquee Sign behind hero pedestal
     const archGroup = new THREE.Group();
     archGroup.position.set(0, 0, -1.95);
     scene.add(archGroup);
 
     const archMat = new THREE.MeshStandardMaterial({
       map: archTex,
-      emissive: new THREE.Color(0xffb85c),
+      emissive: new THREE.Color(0xff2da4),
       emissiveMap: archTex,
-      emissiveIntensity: 0.28,
-      roughness: 0.62,
+      emissiveIntensity: 0.55,
+      roughness: 0.42,
     });
     const archDisc = new THREE.Mesh(new THREE.CircleGeometry(2.15, 36, 0, Math.PI), archMat);
     archDisc.position.set(0, 0.45, 0);
     archGroup.add(archDisc);
-    const archBase = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.45, 0.14), trimMat);
+    const archBase = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.45, 0.14), this.retroKit.wetBlackTileMat);
     archBase.position.set(0, 0.225, -0.02);
     archGroup.add(archBase);
 
@@ -503,11 +604,12 @@ export class CommercialSimulation implements RoomSimulation {
     const bulbGeo = new THREE.SphereGeometry(0.055, 8, 8);
     D.push(archMat, archDisc.geometry, archBase.geometry, marqueeMat, marqueeSign.geometry, bulbGeo);
     for (let i = -6; i <= 6; i++) {
+      const bulbCol = i % 3 === 0 ? 0xff3ca8 : i % 3 === 1 ? 0xa848ff : 0xffd23f;
       const bMat = new THREE.MeshStandardMaterial({
-        color: 0xfff5d6,
-        emissive: 0xffc845,
-        emissiveIntensity: 1.0,
-        roughness: 0.2,
+        color: bulbCol,
+        emissive: bulbCol,
+        emissiveIntensity: 1.25,
+        roughness: 0.18,
       });
       this.chaseBulbs.push(bMat);
       D.push(bMat);
@@ -516,8 +618,8 @@ export class CommercialSimulation implements RoomSimulation {
       archGroup.add(bulb);
     }
 
-    // ---- Rainy Night Window with Velvet Curtains (center-left back wall)
-    const curtainMat = mat(0x7c2e28, 0.86);
+    // ---- Rainy Night Window with Purple Velvet Curtains (center-left back wall)
+    const curtainMat = this.retroKit.purpleVelvetMat;
     const winGroup = new THREE.Group();
     winGroup.position.set(-4.35, 2.35, -5.08);
     scene.add(winGroup);
@@ -535,19 +637,19 @@ export class CommercialSimulation implements RoomSimulation {
     });
     D.push(winGlassMat, winGlass.geometry, winFrame.geometry);
 
-    // ---- Practical Cozy Living-Room Props: Fireplace Hearth, Bookshelf, Table Lamps, Crooked Frames
+    // ---- Practical Cozy Lounge Props: Hearth, Bookshelf, Lamps, Framed Art
     const hearth = new THREE.Group();
     hearth.position.set(-5.35, 0, -1.35);
     hearth.rotation.y = Math.PI / 2;
     scene.add(hearth);
-    const brickMat = mat(0x5a281d, 0.88);
-    const mantle = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.35, 0.42), trimMat);
+    const brickMat = mat(0x281340, 0.8);
+    const mantle = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.35, 0.42), this.retroKit.wetBlackTileMat);
     mantle.position.y = 0.675;
     hearth.add(mantle);
-    const firebox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.3), mat(0x160c07, 0.95));
+    const firebox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.3), mat(0x100820, 0.92));
     firebox.position.set(0, 0.42, 0.1);
     hearth.add(firebox);
-    const emberMat = new THREE.MeshBasicMaterial({ color: 0xff7b24 });
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xff3ea8 });
     const ember = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.14), emberMat);
     ember.position.set(0, 0.2, 0.18);
     hearth.add(ember);
@@ -561,18 +663,18 @@ export class CommercialSimulation implements RoomSimulation {
     shelfBody.position.y = 1.025;
     shelfBody.castShadow = true;
     shelf.add(shelfBody);
-    const bookColors = [0x9e3b33, 0x3b6e8c, 0xd4a65a, 0x4b7748];
+    const bookColors = [0xff2da4, 0x9c3cff, 0xffd23f, 0x3be4ff];
     for (let r = 0; r < 3; r++) {
       for (let b = 0; b < 5; b++) {
-        const bMat = mat(bookColors[(r + b) % bookColors.length], 0.75);
+        const bMat = mat(bookColors[(r + b) % bookColors.length], 0.6);
         const bk = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.22), bMat);
         bk.position.set(-0.42 + b * 0.14, 0.56 + r * 0.52, 0.08);
         shelf.add(bk);
         D.push(bk.geometry);
       }
     }
-    const potMat = mat(0xb85b3b, 0.72);
-    const plantMat = mat(0x3a6b35, 0.8);
+    const potMat = this.retroKit.brushedGoldMat;
+    const plantMat = this.retroKit.greenCorduroyMat;
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.18, 12), potMat);
     pot.position.set(0.36, 2.14, 0);
     shelf.add(pot);
@@ -581,31 +683,7 @@ export class CommercialSimulation implements RoomSimulation {
     shelf.add(leaves);
     D.push(shelfBody.geometry, pot.geometry, leaves.geometry);
 
-    // Crooked framed wall pictures with painted inner mat & glass reflection sheen
-    const picInnerMat = mat(0xd8c8ae, 0.65, 0.05);
-    const picGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      roughness: 0.08,
-      metalness: 0.05,
-      transparent: true,
-      opacity: 0.14,
-      clearcoat: 1.0,
-    });
-    D.push(picGlassMat);
-    [[-0.85, 2.45, -5.15, 0.06], [1.45, 2.5, -5.15, -0.05]].forEach(([px, py, pz, rot]) => {
-      const pic = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.48, 0.04), trimMat);
-      pic.position.set(px, py, pz);
-      pic.rotation.z = rot;
-      const matBoard = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.36), picInnerMat);
-      matBoard.position.z = 0.022;
-      const glassOverlay = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.38), picGlassMat);
-      glassOverlay.position.z = 0.026;
-      pic.add(matBoard, glassOverlay);
-      scene.add(pic);
-      D.push(pic.geometry, matBoard.geometry, glassOverlay.geometry);
-    });
-
-    // Practical glowing table lamps flanking the hero pedestal + floor bounce pools & contact shadows
+    // Practical glowing frosted-pink table lamps flanking the hero pedestal + floor bounce pools & contact shadows
     const propShMat = new THREE.MeshBasicMaterial({
       map: contactTex,
       transparent: true,
@@ -614,9 +692,9 @@ export class CommercialSimulation implements RoomSimulation {
     });
     const warmPoolMat = new THREE.MeshBasicMaterial({
       map: glowTex,
-      color: 0xffc46b,
+      color: 0xff3ca8,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.26,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -627,27 +705,20 @@ export class CommercialSimulation implements RoomSimulation {
     scene.add(hearthPool);
     D.push(hearthPool.geometry);
 
-    const lampShadeMat = new THREE.MeshStandardMaterial({
-      color: 0xffe6b3,
-      emissive: 0xffb852,
-      emissiveIntensity: 0.9,
-      roughness: 0.6,
-      side: THREE.DoubleSide,
-    });
-    D.push(lampShadeMat);
+    const lampShadeMat = this.retroKit.frostedPinkGlassMat;
     [[-1.95, -0.35], [1.95, -0.35]].forEach(([lx, lz]) => {
-      const table = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.72, 16), woodPanelMat);
+      const table = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.72, 16), this.retroKit.wetBlackTileMat);
       table.position.set(lx, 0.36, lz);
       table.castShadow = true;
       scene.add(table);
       const tSh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), propShMat);
       tSh.rotation.x = -Math.PI / 2;
       tSh.position.set(lx, 0.023, lz);
-      const tPool = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.1), warmPoolMat);
+      const tPool = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3), warmPoolMat);
       tPool.rotation.x = -Math.PI / 2;
       tPool.position.set(lx, 0.025, lz);
       scene.add(tSh, tPool);
-      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 0.36, 12), mat(0xd4a455, 0.25, 0.75));
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 0.36, 12), this.retroKit.brushedGoldMat);
       stand.position.set(lx, 0.9, lz);
       scene.add(stand);
       const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.28, 18, 1, true), lampShadeMat);
@@ -658,18 +729,12 @@ export class CommercialSimulation implements RoomSimulation {
 
     // ---- Corner CRT + Flanking Broadcast Monitors playing synced Raindrops video
     const activeTex = assets.videoTexture ?? this.fallbackMonitorTex;
-    const monitorCaseMat = mat(0x28221e, 0.36, 0.38, {
-      roughnessMap: brushedSet.roughnessMap,
-    });
-    const trussMat = mat(0x7c6f63, 0.3, 0.72, {
-      roughnessMap: brushedSet.roughnessMap,
-      bumpMap: brushedSet.bumpMap,
-      bumpScale: 0.006,
-    });
+    const monitorCaseMat = this.retroKit.chromeMat;
+    const trussMat = this.retroKit.brushedGoldMat;
     const monitorPositions: { x: number; y: number; z: number; ry: number; s: number }[] = [
       { x: -1.62, y: 1.56, z: -1.22, ry: 0.24, s: 0.88 },
       { x: 1.62, y: 1.56, z: -1.22, ry: -0.24, s: 0.88 },
-      { x: -4.45, y: 1.15, z: -1.65, ry: 0.95, s: 0.76 }, // cozy CRT in living room corner
+      { x: -4.45, y: 1.15, z: -1.65, ry: 0.95, s: 0.76 },
     ];
     monitorPositions.forEach((mp) => {
       const stand = new THREE.Group();
@@ -704,8 +769,8 @@ export class CommercialSimulation implements RoomSimulation {
       D.push(mSh.geometry, post.geometry, base.geometry, frame.geometry, scr.geometry, scrMat);
     });
 
-    // ---- Stacked Cardboard LOTTY Boxes in warehouse rows behind showroom
-    const boxMat = new THREE.MeshStandardMaterial({ map: boxTex, roughness: 0.85 });
+    // ---- Stacked Cardboard LOTTY Boxes tinted in deep violet-purple
+    const boxMat = new THREE.MeshStandardMaterial({ map: boxTex, color: 0xa266d8, roughness: 0.72 });
     const boxGeo = new THREE.BoxGeometry(0.62, 1.48, 0.62);
     D.push(boxMat, boxGeo);
     const boxCoords: [number, number, number, number][] = [
@@ -728,7 +793,6 @@ export class CommercialSimulation implements RoomSimulation {
         D.push(bSh.geometry);
       }
       if (idx === 2) {
-        // One slightly moving/breathing unboxing crate behind the showroom
         this.rockingBoxGroup.position.set(bx, 0, bz);
         m.position.set(0, by, 0);
         this.rockingBoxGroup.add(m);
@@ -738,7 +802,7 @@ export class CommercialSimulation implements RoomSimulation {
       }
     });
 
-    // ---- Rotating Display Pedestals (Hero + 2nd Free + 4 Multiplying Showroom Pedestals)
+    // ---- Rotating Display Pedestals (wet black tile + brushed gold top + pink/purple/gold LED rims)
     const pedSpecs: {
       x: number;
       z: number;
@@ -749,12 +813,12 @@ export class CommercialSimulation implements RoomSimulation {
       facingYaw: number;
       rimColor: number;
     }[] = [
-      { x: 0, z: 0.15, appearAt: -1, retireAt: 999, spinSpeed: 0.48, isHero: true, facingYaw: 0, rimColor: 0xffd23f },
-      { x: 1.42, z: 0.28, appearAt: 19.5, retireAt: 204, spinSpeed: -0.58, isHero: false, facingYaw: -0.1, rimColor: 0xff6b4a },
+      { x: 0, z: 0.15, appearAt: -1, retireAt: 999, spinSpeed: 0.48, isHero: true, facingYaw: 0, rimColor: 0xff2da4 },
+      { x: 1.42, z: 0.28, appearAt: 19.5, retireAt: 204, spinSpeed: -0.58, isHero: false, facingYaw: -0.1, rimColor: 0xa83cff },
       { x: -1.42, z: -0.52, appearAt: 32, retireAt: 202, spinSpeed: 0.54, isHero: false, facingYaw: 0.14, rimColor: 0xffd23f },
-      { x: -0.78, z: -1.55, appearAt: 45, retireAt: 201, spinSpeed: -0.52, isHero: false, facingYaw: 0.08, rimColor: 0xffa62b },
-      { x: 0.88, z: -1.55, appearAt: 58, retireAt: 200, spinSpeed: 0.58, isHero: false, facingYaw: -0.08, rimColor: 0xffe49c },
-      { x: 0.02, z: -2.2, appearAt: 71, retireAt: 199, spinSpeed: -0.66, isHero: false, facingYaw: 0, rimColor: 0xff5a5f },
+      { x: -0.78, z: -1.55, appearAt: 45, retireAt: 201, spinSpeed: -0.52, isHero: false, facingYaw: 0.08, rimColor: 0xff5ed2 },
+      { x: 0.88, z: -1.55, appearAt: 58, retireAt: 200, spinSpeed: 0.58, isHero: false, facingYaw: -0.08, rimColor: 0x8d42ff },
+      { x: 0.02, z: -2.2, appearAt: 71, retireAt: 199, spinSpeed: -0.66, isHero: false, facingYaw: 0, rimColor: 0x52e0ff },
     ];
 
     const pedBaseGeo = new THREE.CylinderGeometry(0.56, 0.64, 0.24, 28);
@@ -763,8 +827,8 @@ export class CommercialSimulation implements RoomSimulation {
     const shadowGeo = new THREE.PlaneGeometry(1.1, 1.1);
     D.push(pedBaseGeo, pedTurnGeo, pedStripeGeo, shadowGeo);
 
-    const pedBodyMat = mat(0xf6ecd8, 0.24, 0.12);
-    const pedTopMat = mat(0xfff7e3, 0.2, 0.15);
+    const pedBodyMat = this.retroKit.wetBlackTileMat;
+    const pedTopMat = this.retroKit.brushedGoldMat;
 
     pedSpecs.forEach((spec, idx) => {
       const group = new THREE.Group();
@@ -866,7 +930,7 @@ export class CommercialSimulation implements RoomSimulation {
     // ---- BAY 4 (Rear-Right, x = +2.35, z = -3.25): OPERATORS STANDING BY PHONE ROW
     this.buildOperatorsBay(scene, assets, contactTex);
 
-    // ---- 1:18 Studio Confetti (single InstancedMesh; settles cleanly onto floor after 1:25)
+    // ---- 1:18 Studio Confetti (vibrant pink, violet, gold, cyan — zero white)
     const confGeo = new THREE.PlaneGeometry(0.08, 0.13);
     const confMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -876,11 +940,11 @@ export class CommercialSimulation implements RoomSimulation {
     this.confettiMesh = new THREE.InstancedMesh(confGeo, confMat, COUNT);
     this.confettiMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const palette = [
+      new THREE.Color(0xff2da4),
+      new THREE.Color(0xa83cff),
       new THREE.Color(0xffd23f),
-      new THREE.Color(0xff5a5f),
-      new THREE.Color(0xffe9b5),
-      new THREE.Color(0xff9b42),
-      new THREE.Color(0xffffff),
+      new THREE.Color(0x52e0ff),
+      new THREE.Color(0xff7ce2),
     ];
     for (let i = 0; i < COUNT; i++) {
       this.confettiMesh.setColorAt(i, palette[i % palette.length]);
@@ -937,17 +1001,17 @@ export class CommercialSimulation implements RoomSimulation {
     bay.rotation.y = 0.55;
     scene.add(bay);
 
-    const rugMat = new THREE.MeshStandardMaterial({ color: 0x8f3f30, roughness: 0.92 });
+    const rugMat = this.retroKit.purpleVelvetMat;
     const rug = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.025, 1.95), rugMat);
     rug.position.y = 0.012;
     rug.receiveShadow = true;
     bay.add(rug);
-    D.push(rug.geometry, rugMat);
+    D.push(rug.geometry);
 
-    // Warm fabric couch with cushions & folded throw blanket
-    const sofaMat = new THREE.MeshStandardMaterial({ color: 0x70513b, roughness: 0.82 });
-    const cushionMat = new THREE.MeshStandardMaterial({ color: 0x9b704e, roughness: 0.85 });
-    const blanketMat = new THREE.MeshStandardMaterial({ color: 0xc97b42, roughness: 0.88 });
+    // Green corduroy couch with purple velvet cushions & pink frosted throw blanket
+    const sofaMat = this.retroKit.greenCorduroyMat;
+    const cushionMat = this.retroKit.purpleVelvetMat;
+    const blanketMat = this.retroKit.frostedPinkGlassMat;
     const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 0.76), sofaMat);
     sofaBase.position.set(-0.2, 0.22, -0.42);
     sofaBase.castShadow = true;
@@ -972,22 +1036,24 @@ export class CommercialSimulation implements RoomSimulation {
       bay.add(arm);
       D.push(arm.geometry);
     });
-    D.push(sofaMat, cushionMat, blanketMat, sofaBase.geometry, sofaBack.geometry, foldedBlanket.geometry);
+    D.push(sofaBase.geometry, sofaBack.geometry, foldedBlanket.geometry);
 
-    // Armchair & coffee table
-    const armChair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.58, 0.72), cushionMat);
+    // Navy leather armchair & smoked-glass / brushed-gold coffee table
+    const armChair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.58, 0.72), this.retroKit.navyLeatherMat);
     armChair.position.set(-1.35, 0.29, 0.35);
     armChair.rotation.y = 0.55;
     armChair.castShadow = true;
     bay.add(armChair);
 
-    const tableMat = new THREE.MeshStandardMaterial({ color: 0x5c361e, roughness: 0.36 });
+    const tableMat = this.retroKit.smokedGlassMat;
     const table = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.52), tableMat);
     table.position.set(-0.2, 0.34, 0.38);
-    bay.add(table);
-    D.push(tableMat, armChair.geometry, table.geometry);
+    const tableTrim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.025, 0.56), this.retroKit.brushedGoldMat);
+    tableTrim.position.set(-0.2, 0.31, 0.38);
+    bay.add(table, tableTrim);
+    D.push(armChair.geometry, table.geometry, tableTrim.geometry);
 
-    const signTex = createBaySignTexture('IN THE LIVING ROOM!', 'FAMILY DELIGHTED', '#ffe135', '#151515', '#e52521');
+    const signTex = createBaySignTexture('IN THE LIVING ROOM!', 'FAMILY DELIGHTED', '#2d0c54', '#ff92e2', '#ffd23f');
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.52), signMat);
     sign.position.set(-0.15, 2.25, -0.75);
@@ -1030,10 +1096,10 @@ export class CommercialSimulation implements RoomSimulation {
     bay.rotation.y = -0.55;
     scene.add(bay);
 
-    const cabMat = new THREE.MeshStandardMaterial({ color: 0x6f4327, roughness: 0.44 });
-    const topMat = new THREE.MeshStandardMaterial({ color: 0xdccbb2, roughness: 0.25, metalness: 0.1 });
-    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd8e0ea, roughness: 0.2, metalness: 0.85 });
-    const fridgeMat = new THREE.MeshStandardMaterial({ color: 0xede6d8, roughness: 0.34, metalness: 0.18 });
+    const cabMat = this.retroKit.navyLeatherMat;
+    const topMat = this.retroKit.wetBlackTileMat;
+    const chromeMat = this.retroKit.chromeMat;
+    const fridgeMat = this.retroKit.chromeMat;
 
     const counter = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.84, 0.72), cabMat);
     counter.position.set(0, 0.42, 0.18);
@@ -1044,47 +1110,50 @@ export class CommercialSimulation implements RoomSimulation {
     counterTop.position.set(0, 0.87, 0.18);
     bay.add(counterTop);
 
-    // Lived-in fridge beside counter + kettle & mugs + under-cabinet warm light strip
+    // Chrome fridge + vertical frosted pink glass light accent
     const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.88, 0.74), fridgeMat);
     fridge.position.set(1.38, 0.94, 0.08);
     fridge.castShadow = true;
     bay.add(fridge);
+    const fridgePinkStrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.65, 0.04), this.retroKit.frostedPinkGlassMat);
+    fridgePinkStrip.position.set(1.02, 0.94, 0.44);
+    bay.add(fridgePinkStrip);
 
     const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.2, 14), chromeMat);
     kettle.position.set(-0.52, 1.0, 0.16);
     bay.add(kettle);
-    const mugMat = new THREE.MeshStandardMaterial({ color: 0xc9523b, roughness: 0.35 });
+    const mugMat = new THREE.MeshStandardMaterial({ color: 0xff2da4, roughness: 0.25 });
     [-0.12, 0.05].forEach((mx) => {
       const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.04, 0.1, 12), mugMat);
       mug.position.set(mx, 0.95, 0.25);
       bay.add(mug);
       D.push(mug.geometry);
     });
-    const cerealMat = new THREE.MeshStandardMaterial({ color: 0xffc833, roughness: 0.45 });
+    const cerealMat = new THREE.MeshStandardMaterial({ color: 0x9c3cff, roughness: 0.35 });
     const cereal = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.08), cerealMat);
     cereal.position.set(0.52, 1.05, 0.2);
     cereal.rotation.y = -0.25;
     bay.add(cereal);
 
-    const underCabinetMat = new THREE.MeshBasicMaterial({ color: 0xffd58f });
+    const underCabinetMat = new THREE.MeshBasicMaterial({ color: 0xff3ca8 });
     const underLight = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 0.05), underCabinetMat);
     underLight.position.set(0, 1.48, -0.45);
     bay.add(underLight);
 
-    const signTex = createBaySignTexture('IN THE KITCHEN!', 'NEXT TO THE FRIDGE', '#ffad42', '#1a0e05', '#ffe135');
+    const signTex = createBaySignTexture('IN THE KITCHEN!', 'NEXT TO THE FRIDGE', '#3a0b4a', '#ffd23f', '#ff2da4');
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.52), signMat);
     sign.position.set(0, 2.25, -0.52);
     bay.add(sign);
 
     // Durability test bumper + oscillating foam mallet
-    const testStandMat = new THREE.MeshStandardMaterial({ color: 0xe52521, roughness: 0.45 });
+    const testStandMat = new THREE.MeshStandardMaterial({ color: 0xff2da4, roughness: 0.35 });
     const testPad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), testStandMat);
     testPad.position.set(-1.38, 0.66, 0.28);
     testPad.castShadow = true;
     bay.add(testPad);
 
-    const durSignTex = createBaySignTexture('BUILT TO LAST', 'DURABILITY TESTED!', '#ffe135', '#111111', '#e52521');
+    const durSignTex = createBaySignTexture('BUILT TO LAST', 'DURABILITY TESTED!', '#260a4a', '#ff8fe0', '#ffd23f');
     const durSignMat = new THREE.MeshBasicMaterial({ map: durSignTex });
     const durSign = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.32), durSignMat);
     durSign.position.set(-1.28, 1.62, 0.16);
@@ -1095,17 +1164,13 @@ export class CommercialSimulation implements RoomSimulation {
     const armRod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.66, 10), chromeMat);
     armRod.position.y = -0.33;
     this.malletPivot.add(armRod);
-    const foamMat = new THREE.MeshStandardMaterial({ color: 0xffdf35, roughness: 0.65 });
+    const foamMat = new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.45 });
     const foamHead = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.34, 14), foamMat);
     foamHead.rotation.z = Math.PI / 2;
     foamHead.position.y = -0.66;
     this.malletPivot.add(foamHead);
 
     D.push(
-      cabMat,
-      topMat,
-      chromeMat,
-      fridgeMat,
       mugMat,
       cerealMat,
       underCabinetMat,
@@ -1118,6 +1183,7 @@ export class CommercialSimulation implements RoomSimulation {
       counter.geometry,
       counterTop.geometry,
       fridge.geometry,
+      fridgePinkStrip.geometry,
       kettle.geometry,
       cereal.geometry,
       underLight.geometry,
@@ -1163,13 +1229,8 @@ export class CommercialSimulation implements RoomSimulation {
     bay.rotation.y = 0.24;
     scene.add(bay);
 
-    const dullMat = new THREE.MeshStandardMaterial({ color: 0x5c6068, roughness: 0.92 });
-    const brightMat = new THREE.MeshStandardMaterial({
-      color: 0xffefc9,
-      emissive: 0xffbe54,
-      emissiveIntensity: 0.22,
-      roughness: 0.38,
-    });
+    const dullMat = new THREE.MeshStandardMaterial({ color: 0x1b1d36, roughness: 0.85 });
+    const brightMat = this.retroKit.frostedPinkGlassMat;
 
     const beforeBooth = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.35, 0.12), dullMat);
     beforeBooth.position.set(-0.74, 1.175, -0.48);
@@ -1179,12 +1240,12 @@ export class CommercialSimulation implements RoomSimulation {
     afterBooth.position.set(0.74, 1.175, -0.48);
     bay.add(afterBooth);
 
-    const divider = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 0.72), dullMat);
+    const divider = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 0.72), this.retroKit.brushedGoldMat);
     divider.position.set(0, 1.2, -0.18);
     bay.add(divider);
 
-    const bSignTex = createBaySignTexture('BEFORE', 'EMPTY GRAY ROOM', '#42464f', '#d5d8de', '#8a919e');
-    const aSignTex = createBaySignTexture('AFTER', 'WITH LOTTY!', '#ffe135', '#111111', '#e52521');
+    const bSignTex = createBaySignTexture('BEFORE', 'EMPTY ROOM', '#191b30', '#a6afd6', '#545b82');
+    const aSignTex = createBaySignTexture('AFTER', 'WITH LOTTY!', '#2b0848', '#ffd23f', '#ff2da4');
     const bMat = new THREE.MeshBasicMaterial({ map: bSignTex });
     const aMat = new THREE.MeshBasicMaterial({ map: aSignTex });
     const bSign = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.38), bMat);
@@ -1195,7 +1256,6 @@ export class CommercialSimulation implements RoomSimulation {
 
     D.push(
       dullMat,
-      brightMat,
       bSignTex,
       aSignTex,
       bMat,
@@ -1247,22 +1307,23 @@ export class CommercialSimulation implements RoomSimulation {
     bay.rotation.y = -0.24;
     scene.add(bay);
 
-    const deskMat = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.48 });
-    const phoneMat = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.35 });
-    const headsetMat = new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.3, metalness: 0.35 });
+    const deskMat = this.retroKit.smokedGlassMat;
+    const apronMat = this.retroKit.navyLeatherMat;
+    const phoneMat = new THREE.MeshStandardMaterial({ color: 0x161232, roughness: 0.3 });
+    const headsetMat = this.retroKit.brushedGoldMat;
 
     const signTex = createBaySignTexture(
       'OPERATORS STANDING BY',
       'CALL 1-800-LOTTY NOW!',
-      '#e52521',
-      '#ffffff',
-      '#ffe135',
+      '#3a0a56',
+      '#ff8fe0',
+      '#ffd23f',
     );
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.75, 0.62), signMat);
     sign.position.set(0, 2.28, -0.58);
     bay.add(sign);
-    D.push(deskMat, phoneMat, headsetMat, signTex, signMat, sign.geometry);
+    D.push(phoneMat, signTex, signMat, sign.geometry);
 
     const xs = [-0.95, 0, 0.95];
     const deskTopGeo = new THREE.BoxGeometry(0.84, 0.05, 0.48);
@@ -1278,7 +1339,7 @@ export class CommercialSimulation implements RoomSimulation {
       desk.castShadow = true;
       bay.add(desk);
 
-      const apron = new THREE.Mesh(deskFrontGeo, deskMat);
+      const apron = new THREE.Mesh(deskFrontGeo, apronMat);
       apron.position.set(dx, 0.38, 0.47);
       bay.add(apron);
 
@@ -1286,7 +1347,7 @@ export class CommercialSimulation implements RoomSimulation {
       phone.position.set(dx + 0.16, 0.82, 0.25);
       bay.add(phone);
 
-      const ledMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2da4 });
       this.phoneLedMats.push(ledMat);
       D.push(ledMat);
       const led = new THREE.Mesh(ledGeo, ledMat);
@@ -1421,6 +1482,9 @@ export class CommercialSimulation implements RoomSimulation {
     }
 
     this.camera.rotation.z += THREE.MathUtils.degToRad(rollDeg);
+    if (mode === 'sequence') {
+      mm = Math.min(180, mm * evaluateCrashZoomMultiplier(time, COMMERCIAL_CRASH_ZOOMS));
+    }
     const fov = focalMmToFovDeg(mm);
     if (Math.abs(this.camera.fov - fov) > 0.05) {
       this.camera.fov = fov;
@@ -1437,6 +1501,7 @@ export class CommercialSimulation implements RoomSimulation {
     const t = song.time;
     const { jawDeg } = assets.evaluateVocalAndJaw(t);
 
+    this.butterflies.update(t, song.beatPulse);
     this.drawRainWindow(t);
 
     const desiredTex = assets.videoTexture ?? this.fallbackMonitorTex;
@@ -1516,19 +1581,19 @@ export class CommercialSimulation implements RoomSimulation {
       m.color.setHex(on ? 0xff3b30 : 0x34c759);
     });
 
-    // Dim studio overheads at the 2:47 AM ending so practical lamps & hearth remain
+    // Dim studio overheads at the 2:47 AM ending so pink/violet lamps & hearth remain
     const lampEndDim = smoothstep(206, 222, t);
-    this.studioKey.intensity = THREE.MathUtils.lerp(1.55, 0.22, lampEndDim);
-    this.studioFill.intensity = THREE.MathUtils.lerp(0.88, 0.16, lampEndDim);
-    this.hemiLight.intensity = THREE.MathUtils.lerp(1.15, 0.36, lampEndDim);
-    this.fireplaceLight.intensity = 1.9 + Math.sin(t * 9.5) * 0.32;
+    this.studioKey.intensity = THREE.MathUtils.lerp(1.48, 0.24, lampEndDim);
+    this.studioFill.intensity = THREE.MathUtils.lerp(0.92, 0.22, lampEndDim);
+    this.hemiLight.intensity = THREE.MathUtils.lerp(1.05, 0.38, lampEndDim);
+    this.fireplaceLight.intensity = 2.1 + Math.sin(t * 9.5) * 0.35;
     this.lampLights.forEach((lp, i) => {
-      lp.intensity = THREE.MathUtils.lerp(1.75, 2.35, lampEndDim) + Math.sin(t * 3 + i) * 0.08;
+      lp.intensity = THREE.MathUtils.lerp(1.85, 2.45, lampEndDim) + Math.sin(t * 3 + i) * 0.08;
     });
 
     this.chaseLights.forEach((pl, i) => {
       const pulse = 0.5 + 0.5 * Math.sin(t * 8.0 + i * 2.1);
-      pl.intensity = (0.35 + song.climaxFactor * 2.2 * (0.4 + pulse * 0.8) + song.beatPulse * 0.5) * (1 - lampEndDim);
+      pl.intensity = (0.45 + song.climaxFactor * 2.4 * (0.4 + pulse * 0.8) + song.beatPulse * 0.6) * (1 - lampEndDim);
     });
     this.chaseBulbs.forEach((bm, i) => {
       const wave = 0.5 + 0.5 * Math.sin(t * 10 - i * 0.7);

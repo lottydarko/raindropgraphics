@@ -8,7 +8,6 @@ import {
   SplatEngine,
   SplatMesh,
 } from '@viggle/splat-engine-three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clearStoredAssets, getAllStoredAssets, saveStoredAsset } from './assetDb';
 import { BEAT_INTERVAL, TOTAL_DURATION, clamp01, getIntensityAt } from './songMap';
 
@@ -107,6 +106,8 @@ export interface AssetStatus {
   jawJsonName: string | null;
   monarchImageCount: number;
   monarchImageNames: string[];
+  albumCoverCount: number;
+  albumCoverNames: string[];
   notice: string | null;
   restoringFromDb: boolean;
   hasSavedCache: boolean;
@@ -395,7 +396,6 @@ export class AssetStore {
     null,
   ];
   public lottySplat: SplatCharacter | null = null;
-  public fallbackGlbScene: THREE.Group | null = null;
   public clips: LoadedClipsMap = {};
 
   public roomSplat: SplatMesh | null = null;
@@ -411,6 +411,7 @@ export class AssetStore {
   public vocalPhrases: VocalPhrase[] = buildProceduralFallbackPhrases();
   public jawSamples: JawFrameSample[] | null = null;
   public monarchStills: MonarchStill[] = [];
+  public albumCovers: MonarchStill[] = [];
   private monarchUrls: string[] = [];
 
   public status: AssetStatus = {
@@ -432,6 +433,8 @@ export class AssetStore {
     jawJsonName: null,
     monarchImageCount: 0,
     monarchImageNames: [],
+    albumCoverCount: 0,
+    albumCoverNames: [],
     notice: null,
     restoringFromDb: false,
     hasSavedCache: false,
@@ -509,22 +512,74 @@ export class AssetStore {
     const sorted = Array.from(files).sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
     );
+    const errors: string[] = [];
     for (const file of sorted) {
-      const buf = await file.arrayBuffer();
-      const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'image/jpeg' }));
-      const img = await this.loadImageElement(url);
-      if (!img) {
-        URL.revokeObjectURL(url);
-        continue;
-      }
-      this.monarchUrls.push(url);
-      const normKey = file.name.toLowerCase().replace(/_[0-9a-f]{6,}(\.[a-z0-9]+)$/i, '$1');
-      this.upsertMonarchStill(normKey, file.name, img);
-      if (persist) {
-        await saveStoredAsset(`monarch:${file.name}`, file.name, file.type || 'image/jpeg', buf);
-        this.status.hasSavedCache = true;
+      try {
+        const buf = await file.arrayBuffer();
+        const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'image/jpeg' }));
+        const img = await this.loadImageElement(url);
+        if (!img) {
+          URL.revokeObjectURL(url);
+          errors.push(file.name);
+          continue;
+        }
+        this.monarchUrls.push(url);
+        const normKey = file.name.toLowerCase().replace(/_[0-9a-f]{6,}(\.[a-z0-9]+)$/i, '$1');
+        this.upsertMonarchStill(normKey, file.name, img);
+        if (persist) {
+          await saveStoredAsset(`monarch:${file.name}`, file.name, file.type || 'image/jpeg', buf);
+          this.status.hasSavedCache = true;
+        }
+      } catch {
+        errors.push(file.name);
       }
     }
+    if (errors.length) {
+      this.status.notice = `Skipped unreadable image(s): ${errors.join(', ')}`;
+    }
+    this.emit();
+  }
+
+  public async loadAlbumCoverFiles(
+    files: FileList | File[],
+    persist = true,
+  ): Promise<void> {
+    const sorted = Array.from(files).sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    for (const file of sorted) {
+      try {
+        const buf = await file.arrayBuffer();
+        const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'image/jpeg' }));
+        const img = await this.loadImageElement(url);
+        if (!img) {
+          URL.revokeObjectURL(url);
+          continue;
+        }
+        this.monarchUrls.push(url);
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.minFilter = THREE.LinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+        const key = file.name.toLowerCase();
+        const idx = this.albumCovers.findIndex((c) => c.key === key);
+        if (idx >= 0) {
+          this.albumCovers[idx].texture.dispose();
+          this.albumCovers[idx] = { key, filename: file.name, image: img, texture: tex };
+        } else {
+          this.albumCovers.push({ key, filename: file.name, image: img, texture: tex });
+        }
+        if (persist) {
+          await saveStoredAsset(`album:${file.name}`, file.name, file.type || 'image/jpeg', buf);
+          this.status.hasSavedCache = true;
+        }
+      } catch {
+        // Skip unreadable album cover file gracefully
+      }
+    }
+    this.status.albumCoverCount = this.albumCovers.length;
+    this.status.albumCoverNames = this.albumCovers.map((c) => c.filename);
     this.emit();
   }
 
@@ -638,6 +693,7 @@ export class AssetStore {
 
     const animQueue: File[] = [];
     const imageQueue: File[] = [];
+    const albumQueue: File[] = [];
     const errors: string[] = [];
     for (const file of list) {
       try {
@@ -656,7 +712,11 @@ export class AssetStore {
         else animQueue.push(file);
       } else if (ext === 'json') await this.loadJawJsonFile(file,persist);
       else if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(lower)) {
-        imageQueue.push(file);
+        if (/(album|cover|plaque|vinyl|lp|sleeve)/.test(lower) && !lower.includes('-bw')) {
+          albumQueue.push(file);
+        } else {
+          imageQueue.push(file);
+        }
       } else if (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(lower)) {
         if (lower.includes('vocal')||lower.includes('stem')||lower.includes('acapella')) await this.loadVocalStemFile(file,persist);
         else await this.loadMediaFile(file,persist);
@@ -668,6 +728,9 @@ export class AssetStore {
     }
     if (imageQueue.length > 0) {
       try { await this.loadMonarchImageFiles(imageQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
+    }
+    if (albumQueue.length > 0) {
+      try { await this.loadAlbumCoverFiles(albumQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
     }
     if(errors.length) this.status.notice=`Loaded with ${errors.length} skipped file(s): ${errors.join(' | ')}`;
     this.emit();
@@ -695,7 +758,6 @@ export class AssetStore {
           this.heroSplat = splatChar;
           this.lottySplat = splatChar; // same real character fills both slots
           this.status.lottyModelName = file.name;
-          this.fallbackGlbScene = null;
           this.status.heroModelName = file.name;
           this.status.heroType = 'vsplat';
         }
@@ -955,6 +1017,8 @@ export class AssetStore {
     Object.values(this.clips).forEach((c) => c?.dispose());
     this.monarchStills.forEach((s) => s.texture.dispose());
     this.monarchStills = [];
+    this.albumCovers.forEach((s) => s.texture.dispose());
+    this.albumCovers = [];
     this.monarchUrls.forEach((u) => URL.revokeObjectURL(u));
     this.monarchUrls = [];
   }

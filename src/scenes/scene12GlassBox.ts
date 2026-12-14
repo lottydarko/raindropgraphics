@@ -11,6 +11,20 @@ import {
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addCryoMorgueWallBay,
+  addElectricalOutlet,
+  addFlightCaseCluster,
+  addFloorCable,
+  addIndustrialPumpTower,
+  addLedStrip,
+  addServerTelemetryRack,
+  addSurgicalCart,
+  addWallTelemetryScreen,
+  getSharedFuturisticPanelTextures,
+} from '../engine/roomDetails';
 
 const FROST_VERT = `
   varying vec3 vNormal;
@@ -89,21 +103,24 @@ export class GlassBoxSimulation implements RoomSimulation {
     scene.add(this.rimLight);
 
     const metalTex = getSharedBrushedMetalTextures(this.maxAniso);
+    const panelTex = getSharedFuturisticPanelTextures(this.maxAniso);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1e26,
+      color: 0x1b222c,
       map: concrete.map,
       roughnessMap: concrete.roughnessMap,
       bumpMap: concrete.bumpMap,
       bumpScale: 0.008,
-      roughness: 0.22,
-      metalness: 0.26,
+      roughness: 0.2,
+      metalness: 0.28,
     });
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x11151b,
-      map: concrete.map,
-      bumpMap: concrete.bumpMap,
-      bumpScale: 0.01,
-      roughness: 0.86,
+      color: 0x222c38,
+      map: panelTex.map,
+      bumpMap: panelTex.bumpMap,
+      bumpScale: 0.012,
+      roughnessMap: panelTex.roughnessMap,
+      roughness: 0.56,
+      metalness: 0.34,
     });
 
     const floorGeo = new THREE.PlaneGeometry(18, 18);
@@ -198,6 +215,44 @@ export class GlassBoxSimulation implements RoomSimulation {
       grimeMat, grimeGeo, plinthShGeo, plinthShMat, floorPoolGeo, floorPoolMat,
       trussGeo, lampCanGeo, cableGeo, cableMat,
     );
+    addBaseboardBox(scene, 15.5, 0.14, 0.06, 0, 0.07, -5.17, 0, 0x1b2028, this.disposables);
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.06, 0.14, 18, sx * 7.57, 0.07, 0.8, 0, 0x1b2028, this.disposables);
+      addElectricalOutlet(scene, sx * 7.58, 0.42, -1.6, -sx * Math.PI / 2);
+      addAirVent(scene, sx * 7.58, 3.85, -1.2, -sx * Math.PI / 2, 1.3);
+    }
+    addElectricalOutlet(scene, -1.1, 0.42, -5.18, 0);
+    addAirVent(scene, 2.8, 3.9, -5.18, 0, 1.35);
+
+    // Chromatic LED containment trims + perimeter cryo machinery & telemetry bays
+    addLedStrip(scene, 6.4, 0.025, 0.025, 0, 4.86, 1.6, 0x32e8ff, 0, 0, 0, false);
+    addLedStrip(scene, 14.4, 0.025, 0.025, 0, 0.2, -5.14, 0x2de0ff);
+    addLedStrip(scene, 14.4, 0.025, 0.025, 0, 4.45, -5.14, 0x9c62ff);
+    for (const bx of [-5.8, -2.8, 2.8, 5.8]) {
+      addLedStrip(scene, 0.025, 4.2, 0.025, bx, 2.3, -5.14, bx < 0 ? 0x32e8ff : 0x9c62ff);
+    }
+    for (const sx of [-1, 1]) {
+      addCryoMorgueWallBay(scene, sx * 4.5, 0, -5.04, 0, 0x32e8ff, 0x9c62ff);
+      addServerTelemetryRack(scene, sx * 6.4, 0, -4.6, -sx * 0.25, 0x32e8ff, 0x9c62ff);
+      addIndustrialPumpTower(scene, sx * 3.45, 0, -3.15, -sx * 0.4, 0x32e8ff);
+      addIndustrialPumpTower(scene, sx * 5.05, 0, -0.75, -sx * 0.65, 0x9c62ff);
+      addWallTelemetryScreen(scene, sx * 7.52, 2.15, -2.4, -sx * Math.PI / 2, 1.25, 0.78, '#32e8ff', '#a868ff');
+      addWallTelemetryScreen(scene, sx * 7.52, 2.15, 1.2, -sx * Math.PI / 2, 1.25, 0.78, '#a868ff', '#32e8ff');
+      addFloorCable(
+        scene,
+        [
+          [sx * 1.12, 0.025, -0.6],
+          [sx * 2.25, 0.018, -1.8],
+          [sx * 3.45, 0.022, -3.15],
+        ],
+        0.02,
+        this.disposables,
+      );
+    }
+    addWallTelemetryScreen(scene, -1.65, 2.35, -5.14, 0, 1.35, 0.82, '#32e8ff', '#a868ff');
+    addWallTelemetryScreen(scene, 1.65, 2.35, -5.14, 0, 1.35, 0.82, '#a868ff', '#32e8ff');
+    addSurgicalCart(scene, -3.55, 0, 1.75, 0.48, 0x32e8ff);
+    addFlightCaseCluster(scene, 3.85, 0, 1.75, -0.52, 0x9c62ff);
 
     const topFrameGeo = new THREE.BoxGeometry(2.26, 0.08, 2.26);
     const topFrame = new THREE.Mesh(topFrameGeo, steelMat);

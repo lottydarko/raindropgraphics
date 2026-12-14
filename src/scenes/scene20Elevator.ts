@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
-import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { CameraMode, CrashZoomEvent, evaluateCrashZoomMultiplier, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
@@ -11,6 +11,18 @@ import {
   getSharedScuffedTileTextures,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addElectricalOutlet,
+} from '../engine/roomDetails';
+
+const ELEVATOR_CRASH_ZOOMS: readonly CrashZoomEvent[] = [
+  { atSec: 19.5, mult: 2.15, holdSec: 1.5 },
+  { atSec: 46.5, mult: 2.25, holdSec: 1.55 },
+  { atSec: 76.5, mult: 2.3, holdSec: 1.6 },
+  { atSec: 118.0, mult: 2.2, holdSec: 1.65 },
+  { atSec: 178.0, mult: 2.15, holdSec: 1.5 },
+];
 
 /**
  * 20. THE ELEVATOR
@@ -302,6 +314,9 @@ export class ElevatorSimulation implements RoomSimulation {
     cabBackGrime.rotation.x = -Math.PI / 2;
     cabBackGrime.position.set(0, 0.003, -CAB_D / 2 + 0.19);
     scene.add(cabBackGrime);
+    addAirVent(scene, -0.78, 2.38, -CAB_D / 2 + 0.015, 0, 0.9);
+    addAirVent(scene, 0.78, 2.38, -CAB_D / 2 + 0.015, 0, 0.9);
+    addElectricalOutlet(scene, -1.65, 0.36, DOOR_Z + 0.16, 0);
     D.push(backKick.geometry, doorSill.geometry, cabGrimeMat, cabBackGrime.geometry, mirrorFrame.geometry);
 
     // Brass handrails (inset cleanly on back & side walls)
@@ -688,6 +703,9 @@ export class ElevatorSimulation implements RoomSimulation {
       mm = THREE.MathUtils.lerp(shot.mmA, shot.mmB, u);
     }
 
+    if (cameraMode === 'sequence' && !song.isSilence) {
+      mm = Math.min(180, mm * evaluateCrashZoomMultiplier(t, ELEVATOR_CRASH_ZOOMS));
+    }
     const fov = focalMmToFovDeg(mm);
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, easeInOutCubic, smoothstep } from '../engine/songMap';
 import { AssetStore, ClipKey } from '../engine/AssetStore';
-import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { CameraMode, CrashZoomEvent, evaluateCrashZoomMultiplier, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { GestureMode, ManActor, idleRootYawRad } from '../engine/characterRig';
 import {
   createContactShadowTexture,
@@ -10,6 +10,20 @@ import {
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addElectricalOutlet,
+  addFloorCable,
+} from '../engine/roomDetails';
+
+const LINEUP_CRASH_ZOOMS: readonly CrashZoomEvent[] = [
+  { atSec: 17.2, mult: 2.05, holdSec: 1.45 },
+  { atSec: 36.8, mult: 2.15, holdSec: 1.55 },
+  { atSec: 69.5, mult: 2.2, holdSec: 1.5 },
+  { atSec: 108.4, mult: 2.1, holdSec: 1.6 },
+  { atSec: 148.5, mult: 2.25, holdSec: 1.75 },
+  { atSec: 189.0, mult: 2.1, holdSec: 1.5 },
+];
 
 interface LineupSlot {
   actor: ManActor;
@@ -179,6 +193,20 @@ export class LineupSimulation implements RoomSimulation {
     this.disposables.push(
       sideWallGeo, ceilGeo, baseGeo, baseMat, markGeo, markMat, grimeMat, grimeGeo,
       rigPipeGeo, spotHousingGeo, poolGeo, poolMat,
+    );
+    addElectricalOutlet(scene, -4.2, 0.42, -1.03, 0);
+    addElectricalOutlet(scene, 4.2, 0.42, -1.03, 0);
+    addAirVent(scene, -4.6, 3.3, -1.03, 0, 1.25);
+    addAirVent(scene, 4.6, 3.3, -1.03, 0, 1.25);
+    addFloorCable(
+      scene,
+      [
+        [4.2, 0.015, -1.0],
+        [4.65, 0.013, 0.4],
+        [4.4, 0.013, 2.2],
+      ],
+      0.012,
+      this.disposables,
     );
 
     const lineGeo = new THREE.BoxGeometry(10.5, 0.006, 0.004);
@@ -480,8 +508,11 @@ export class LineupSimulation implements RoomSimulation {
 
       this.camera.position.copy(this.camPosSmooth);
       this.camera.lookAt(this.lookSmooth);
-      if (Math.abs(this.camera.fov - this.fovSmooth) > 0.02) {
-        this.camera.fov = this.fovSmooth;
+      const zMult = song.isSilence ? 1 : evaluateCrashZoomMultiplier(t, LINEUP_CRASH_ZOOMS);
+      const baseMm = 12 / Math.tan(THREE.MathUtils.degToRad(this.fovSmooth) * 0.5);
+      const finalFov = zMult > 1.001 ? focalMmToFovDeg(Math.min(180, baseMm * zMult)) : this.fovSmooth;
+      if (Math.abs(this.camera.fov - finalFov) > 0.02) {
+        this.camera.fov = finalFov;
         this.camera.updateProjectionMatrix();
       }
     } else {

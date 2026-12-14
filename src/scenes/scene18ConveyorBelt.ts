@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
-import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { CameraMode, CrashZoomEvent, evaluateCrashZoomMultiplier, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
 import {
@@ -11,6 +11,20 @@ import {
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addElectricalOutlet,
+  addFloorCable,
+} from '../engine/roomDetails';
+
+const CONVEYOR_CRASH_ZOOMS: readonly CrashZoomEvent[] = [
+  { atSec: 24.5, mult: 2.15, holdSec: 1.6 },
+  { atSec: 47.0, mult: 2.2, holdSec: 1.55 },
+  { atSec: 75.5, mult: 2.3, holdSec: 1.65 },
+  { atSec: 138.0, mult: 2.05, holdSec: 1.55 },
+  { atSec: 194.0, mult: 2.15, holdSec: 1.5 },
+];
 
 /**
  * 18. THE CONVEYOR BELT
@@ -330,6 +344,21 @@ export class ConveyorBeltSimulation implements RoomSimulation {
       pil.position.set(px, 2.35, -6.02);
       pil.receiveShadow = true;
       this.floorGroup.add(pil);
+    }
+    addBaseboardBox(this.floorGroup, 46, 0.16, 0.08, 0, 0.08, -6.16, 0, 0x161b23, D);
+    for (let px = -16; px <= 16; px += 8) {
+      addElectricalOutlet(this.floorGroup, px + 1.2, 0.48, -6.17, 0);
+      addAirVent(this.floorGroup, px - 1.5, 3.85, -6.17, 0, 1.45);
+      addFloorCable(
+        this.floorGroup,
+        [
+          [px + 1.2, 0.016, -6.12],
+          [px + 1.6, 0.014, -4.4],
+          [px + 1.0, 0.014, -2.5],
+        ],
+        0.016,
+        D,
+      );
     }
 
     const grimeMat = new THREE.MeshBasicMaterial({
@@ -871,6 +900,9 @@ export class ConveyorBeltSimulation implements RoomSimulation {
     }
 
     this.camera.rotation.z += THREE.MathUtils.degToRad(rollDeg);
+    if (cameraMode === 'sequence' && !song.isSilence) {
+      mm = Math.min(180, mm * evaluateCrashZoomMultiplier(t, CONVEYOR_CRASH_ZOOMS));
+    }
     const fov = focalMmToFovDeg(mm);
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;

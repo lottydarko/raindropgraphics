@@ -81,11 +81,37 @@ export interface CraneState {
 
 const DEFAULT_LIMITS: CraneLimits = {
   minReach: 2.6,
-  maxReach: 8.6,
+  maxReach: 9.2,
   minLiftDeg: -10,
-  maxLiftDeg: 64,
-  maxSwingDeg: 105,
+  maxLiftDeg: 86,
+  maxSwingDeg: 115,
 };
+
+/**
+ * Safely aims `camera` at `look` and applies `rollDeg` (including continuous
+ * 0 -> 180 deg upside-down inversions and straight top-down overhead angles)
+ * without Euler gimbal flips.
+ */
+export function applyCraneCameraOrientation(
+  camera: THREE.PerspectiveCamera,
+  look: THREE.Vector3,
+  rollDeg = 0,
+): void {
+  const dir = new THREE.Vector3().subVectors(look, camera.position);
+  const len = dir.length();
+  if (len > 0.0001) {
+    dir.multiplyScalar(1 / len);
+    // When looking almost straight down/up (|dir.y| > 0.94), blend camera.up cleanly toward -Z
+    const verticality = THREE.MathUtils.smoothstep(Math.abs(dir.y), 0.84, 0.99);
+    camera.up.set(0, 1 - verticality * 0.95, -verticality).normalize();
+  } else {
+    camera.up.set(0, 1, 0);
+  }
+  camera.lookAt(look);
+  if (Math.abs(rollDeg) > 0.001) {
+    camera.rotateZ(THREE.MathUtils.degToRad(rollDeg));
+  }
+}
 
 interface SolvedKey {
   t: number;

@@ -12,6 +12,12 @@ import {
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addElectricalOutlet,
+  addFloorCable,
+} from '../engine/roomDetails';
 
 interface AudienceSlot {
   actor: ManActor;
@@ -173,6 +179,23 @@ export class LectureSimulation implements RoomSimulation {
     this.disposables.push(
       frameMat, stepStripGeo, stepStripMat, sideWallGeo, ribGeo, sconceGeo,
       projBoxGeo, grimeGeo, grimeMat, bezelGeo, screenPoolGeo, screenPoolMat,
+    );
+    addBaseboardBox(scene, 14.5, 0.14, 0.06, 0, 0.07, -4.72, 0, 0x1e222b, this.disposables);
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.06, 0.14, 16, sx * 7.16, 0.07, 0.5, 0, 0x1e222b, this.disposables);
+      addElectricalOutlet(scene, sx * 7.17, 0.42, -1.6, -sx * Math.PI / 2);
+      addAirVent(scene, sx * 7.17, 3.85, -0.8, -sx * Math.PI / 2, 1.3);
+    }
+    addElectricalOutlet(scene, -4.4, 0.42, -4.73, 0);
+    addFloorCable(
+      scene,
+      [
+        [-4.4, 0.012, -4.7],
+        [-3.95, 0.012, -3.5],
+        [-3.6, 0.012, -2.0],
+      ],
+      0.011,
+      this.disposables,
     );
 
     // Giant cinema screen synced to music video (or monochrome signal fallback)

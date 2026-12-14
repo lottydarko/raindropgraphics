@@ -1,6 +1,6 @@
 import { AssetStore } from './AssetStore';
 import { CameraMode } from './cinematicDirector';
-import { CinematicMixPlan, evaluateMixAt } from './cinematicMix';
+import { CinematicMixPlan, evaluateMixAt, evaluateMixZoomAt } from './cinematicMix';
 import { RoomSimulation, RoomStage } from './RoomStage';
 import {
   SceneId,
@@ -749,11 +749,13 @@ async function renderWithWebCodecs(params: {
       const t = Math.min(durationSec, f / fps);
       let activeSceneId = selectedSceneId;
       let activeCamMode = cameraMode;
+      let mixZoomMult = 1;
 
       if (target === 'mix') {
         const mixEval = evaluateMixAt(mixPlan, t);
         activeSceneId = mixEval.cut.sceneId;
         activeCamMode = mixEval.cut.cameraMode;
+        mixZoomMult = evaluateMixZoomAt(mixEval.cut, t);
         if (mixEval.nextCut && mixEval.timeUntilNext < 0.75) {
           stage.prewarmSimulation(
             mixEval.nextCut.sceneId,
@@ -770,7 +772,7 @@ async function renderWithWebCodecs(params: {
       await seekVideoDeterministically(assets.videoElement, t);
 
       const song = evaluateSongState(t);
-      stage.renderFrame(song, dt, assets, activeCamMode);
+      stage.renderFrame(song, dt, assets, activeCamMode, mixZoomMult);
 
       ctx.drawImage(stage.renderer.domElement, 0, 0, width, height);
       if (activeSceneId === 22) {
@@ -958,10 +960,12 @@ async function renderWithMediaRecorderFallback(params: {
       const t = Math.min(durationSec, f / fps);
       let activeSceneId = selectedSceneId;
       let activeCamMode = cameraMode;
+      let mixZoomMult = 1;
       if (target === 'mix') {
         const mixEval = evaluateMixAt(mixPlan, t);
         activeSceneId = mixEval.cut.sceneId;
         activeCamMode = mixEval.cut.cameraMode;
+        mixZoomMult = evaluateMixZoomAt(mixEval.cut, t);
       }
       if (stage.getActiveSceneId() !== activeSceneId) {
         stage.activateScene(activeSceneId, () => createSimulation(activeSceneId), assets);
@@ -970,7 +974,7 @@ async function renderWithMediaRecorderFallback(params: {
       await seekVideoDeterministically(assets.videoElement, t);
 
       const song = evaluateSongState(t);
-      stage.renderFrame(song, dt, assets, activeCamMode);
+      stage.renderFrame(song, dt, assets, activeCamMode, mixZoomMult);
 
       ctx.drawImage(stage.renderer.domElement, 0, 0, width, height);
       if (activeSceneId === 22) {

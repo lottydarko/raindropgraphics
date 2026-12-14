@@ -946,5 +946,371 @@ export function getSharedCarpetTextures(maxAniso: number): {
   return _sharedCarpet;
 }
 
+let _sharedGreenCorduroy: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedGreenCorduroyTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedGreenCorduroy) return _sharedGreenCorduroy;
+  const size = 256;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  let s = 44291;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  const waleW = 8;
+  for (let x = 0; x < size; x += waleW) {
+    for (let dx = 0; dx < waleW; dx++) {
+      const arch = Math.sin((dx / (waleW - 1)) * Math.PI);
+      const r = Math.round(14 + arch * 26);
+      const g = Math.round(52 + arch * 78);
+      const b = Math.round(34 + arch * 44);
+      aCtx.fillStyle = `rgb(${r},${g},${b})`;
+      aCtx.fillRect(x + dx, 0, 1, size);
+
+      const bv = Math.round(54 + arch * 186);
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x + dx, 0, 1, size);
+
+      const rv = Math.round(235 - arch * 82);
+      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rCtx.fillRect(x + dx, 0, 1, size);
+    }
+  }
+  for (let y = 0; y < size; y += 3) {
+    aCtx.fillStyle = `rgba(10, 28, 18, ${0.07 + rand() * 0.08})`;
+    aCtx.fillRect(0, y, size, 1);
+    bCtx.fillStyle = 'rgba(20, 20, 20, 0.14)';
+    bCtx.fillRect(0, y, size, 1);
+  }
+  _sharedGreenCorduroy = {
+    map: configureTexture(aC, true, maxAniso, 3, 3),
+    roughnessMap: configureTexture(rC, false, maxAniso, 3, 3),
+    bumpMap: configureTexture(bC, false, maxAniso, 3, 3),
+  };
+  return _sharedGreenCorduroy;
+}
+
+let _sharedPurpleVelvet: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedPurpleVelvetTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedPurpleVelvet) return _sharedPurpleVelvet;
+  const size = 256;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  aCtx.fillStyle = '#3b115e';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#c4c4c4';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  let s = 91823;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let i = 0; i < 42; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rad = 28 + rand() * 64;
+    const g = aCtx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+    g.addColorStop(0, rand() > 0.45 ? 'rgba(138, 46, 198, 0.28)' : 'rgba(26, 6, 48, 0.34)');
+    g.addColorStop(1, 'rgba(59, 17, 94, 0)');
+    aCtx.fillStyle = g;
+    aCtx.beginPath();
+    aCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+    aCtx.fill();
+  }
+  for (let i = 0; i < 2800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const bv = Math.floor(96 + rand() * 64);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+  _sharedPurpleVelvet = {
+    map: configureTexture(aC, true, maxAniso, 3, 3),
+    roughnessMap: configureTexture(rC, false, maxAniso, 3, 3),
+    bumpMap: configureTexture(bC, false, maxAniso, 3, 3),
+  };
+  return _sharedPurpleVelvet;
+}
+
+let _sharedNavyLeather: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedNavyLeatherTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedNavyLeather) return _sharedNavyLeather;
+  const size = 256;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  aCtx.fillStyle = '#0e1b40';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#787878';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#7a7a7a';
+  bCtx.fillRect(0, 0, size, size);
+  let s = 71103;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let i = 0; i < 4200; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 1.4 + rand() * 2.4;
+    aCtx.fillStyle = rand() > 0.5 ? 'rgba(26, 46, 108, 0.36)' : 'rgba(6, 12, 32, 0.36)';
+    aCtx.beginPath();
+    aCtx.arc(x, y, rad, 0, Math.PI * 2);
+    aCtx.fill();
+    const bv = Math.floor(110 + rand() * 52);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.beginPath();
+    bCtx.arc(x, y, rad, 0, Math.PI * 2);
+    bCtx.fill();
+  }
+  _sharedNavyLeather = {
+    map: configureTexture(aC, true, maxAniso, 3, 3),
+    roughnessMap: configureTexture(rC, false, maxAniso, 3, 3),
+    bumpMap: configureTexture(bC, false, maxAniso, 3, 3),
+  };
+  return _sharedNavyLeather;
+}
+
+let _sharedIridescentOil: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedIridescentOilFloorTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedIridescentOil) return _sharedIridescentOil;
+  const size = 512;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+
+  // Dark obsidian wet base with subtle spectral oil-slick swirls (violet / deep pink / gold / indigo)
+  aCtx.fillStyle = '#090b18';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#242424';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  let s = 61907;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  const spectral = [
+    'rgba(255, 58, 178, 0.24)',
+    'rgba(146, 60, 255, 0.26)',
+    'rgba(255, 206, 64, 0.16)',
+    'rgba(48, 212, 255, 0.18)',
+    'rgba(24, 42, 128, 0.28)',
+  ];
+  for (let i = 0; i < 34; i++) {
+    const cx = rand() * size;
+    const cy = rand() * size;
+    const rad = 48 + rand() * 140;
+    const g = aCtx.createRadialGradient(cx, cy, rad * 0.08, cx, cy, rad);
+    g.addColorStop(0, spectral[i % spectral.length]);
+    g.addColorStop(0.55, spectral[(i + 2) % spectral.length]);
+    g.addColorStop(1, 'rgba(9, 11, 24, 0)');
+    aCtx.fillStyle = g;
+    aCtx.beginPath();
+    aCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+    aCtx.fill();
+
+    const rg = rCtx.createRadialGradient(cx, cy, 4, cx, cy, rad);
+    rg.addColorStop(0, '#0e0e0e');
+    rg.addColorStop(1, 'rgba(36,36,36,0)');
+    rCtx.fillStyle = rg;
+    rCtx.beginPath();
+    rCtx.arc(cx, cy, rad, 0, Math.PI * 2);
+    rCtx.fill();
+  }
+  // Wet black tile grid seams
+  const step = 128;
+  aCtx.strokeStyle = 'rgba(2, 4, 10, 0.9)';
+  aCtx.lineWidth = 3;
+  bCtx.strokeStyle = '#2c2c2c';
+  bCtx.lineWidth = 4;
+  rCtx.strokeStyle = '#686868';
+  rCtx.lineWidth = 3;
+  for (let g = 0; g <= size; g += step) {
+    for (const c of [aCtx, bCtx, rCtx]) {
+      c.beginPath();
+      c.moveTo(g, 0);
+      c.lineTo(g, size);
+      c.moveTo(0, g);
+      c.lineTo(size, g);
+      c.stroke();
+    }
+  }
+  _sharedIridescentOil = {
+    map: configureTexture(aC, true, maxAniso, 4, 4),
+    roughnessMap: configureTexture(rC, false, maxAniso, 4, 4),
+    bumpMap: configureTexture(bC, false, maxAniso, 4, 4),
+  };
+  return _sharedIridescentOil;
+}
+
+let _sharedBrushedGold: {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null = null;
+export function getSharedBrushedGoldTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  if (_sharedBrushedGold) return _sharedBrushedGold;
+  const size = 256;
+  const [aC, aCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  aCtx.fillStyle = '#d6a444';
+  aCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#525252';
+  rCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  let s = 31991;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  for (let y = 0; y < size; y++) {
+    const shade = 186 + Math.floor(rand() * 52);
+    aCtx.fillStyle = `rgb(${shade},${Math.round(shade * 0.77)},${Math.round(shade * 0.32)})`;
+    aCtx.fillRect(0, y, size, 1);
+    const rv = 64 + Math.floor(rand() * 48);
+    rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rCtx.fillRect(0, y, size, 1);
+    const bv = 114 + Math.floor(rand() * 28);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(0, y, size, 1);
+  }
+  _sharedBrushedGold = {
+    map: configureTexture(aC, true, maxAniso, 2, 2),
+    roughnessMap: configureTexture(rC, false, maxAniso, 2, 2),
+    bumpMap: configureTexture(bC, false, maxAniso, 2, 2),
+  };
+  return _sharedBrushedGold;
+}
+
+export function createEyelidSkinTextures(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const [aC, aCtx] = createCanvas(size);
+  const [bC, bCtx] = createCanvas(size);
+  const [rC, rCtx] = createCanvas(size);
+
+  // Warm realistic eyelid flesh gradient (darker near crease & lash margin, slightly warmer vascular tone)
+  const g = aCtx.createLinearGradient(0, 0, 0, size);
+  g.addColorStop(0.0, '#966654');
+  g.addColorStop(0.28, '#b6836f');
+  g.addColorStop(0.54, '#c7937d');
+  g.addColorStop(0.82, '#aa7562');
+  g.addColorStop(1.0, '#805144');
+  aCtx.fillStyle = g;
+  aCtx.fillRect(0, 0, size, size);
+
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = '#b8b8b8';
+  rCtx.fillRect(0, 0, size, size);
+
+  let s = 88193;
+  const rand = () => {
+    s = (s * 48271) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+  // Fine skin pores & mottled melanin variation
+  for (let i = 0; i < 4800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 0.7 + rand() * 1.4;
+    aCtx.fillStyle = rand() > 0.5 ? 'rgba(130, 78, 66, 0.14)' : 'rgba(222, 174, 152, 0.14)';
+    aCtx.beginPath();
+    aCtx.arc(x, y, rad, 0, Math.PI * 2);
+    aCtx.fill();
+
+    const bv = Math.floor(110 + rand() * 38);
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+  // Subtle eyelid horizontal tarsal creases
+  for (const cy of [size * 0.34, size * 0.62, size * 0.76]) {
+    aCtx.strokeStyle = 'rgba(84, 48, 38, 0.32)';
+    aCtx.lineWidth = 2.4;
+    aCtx.beginPath();
+    aCtx.moveTo(0, cy);
+    aCtx.bezierCurveTo(size * 0.33, cy + 5, size * 0.66, cy - 4, size, cy + 2);
+    aCtx.stroke();
+
+    bCtx.strokeStyle = 'rgba(42, 42, 42, 0.55)';
+    bCtx.lineWidth = 3;
+    bCtx.beginPath();
+    bCtx.moveTo(0, cy);
+    bCtx.bezierCurveTo(size * 0.33, cy + 5, size * 0.66, cy - 4, size, cy + 2);
+    bCtx.stroke();
+  }
+  // Faint delicate eyelid capillaries
+  for (let i = 0; i < 16; i++) {
+    let x = rand() * size;
+    let y = rand() * size;
+    aCtx.strokeStyle = 'rgba(166, 72, 78, 0.16)';
+    aCtx.lineWidth = 0.8;
+    aCtx.beginPath();
+    aCtx.moveTo(x, y);
+    for (let step = 0; step < 4; step++) {
+      x += (rand() - 0.5) * 18;
+      y += (rand() - 0.5) * 10;
+      aCtx.lineTo(x, y);
+    }
+    aCtx.stroke();
+  }
+
+  return {
+    map: configureTexture(aC, true, maxAniso, 1, 1),
+    bumpMap: configureTexture(bC, false, maxAniso, 1, 1),
+    roughnessMap: configureTexture(rC, false, maxAniso, 1, 1),
+  };
+}
+
+
 
 

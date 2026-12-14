@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SceneId, SongState } from './songMap';
 import { AssetStore } from './AssetStore';
-import { CameraMode, evaluateSequenceShot } from './cinematicDirector';
+import { CameraMode, evaluateSequenceShot, focalMmToFovDeg } from './cinematicDirector';
 import {
   createSharedSurfaceMicroTextures,
   getSharedBrushedMetalTextures,
 } from './proceduralTextures';
+import { evaluateSphereReveal, SphereHologramOverlay } from './sphereHologram';
 
 export type QualityMode = 'auto' | 'fast' | 'high';
 
@@ -17,6 +18,8 @@ export interface LensSettings {
   globalBlur?: number;
   cameraOverride?: boolean;
   foundFootage?: number;
+  bloodDrip?: number;
+  starburstBoost?: number;
 }
 
 export interface RoomSimulation {
@@ -59,29 +62,29 @@ const DEFAULT_GRADE: FilmGrade = {
 
 // Film-still color grades per scene (zero extra passes — runs inside single post quad)
 const SCENE_GRADES: Record<SceneId, FilmGrade> = {
-  1: { tint: [0.98, 0.99, 1.04], lift: [0, 0, 0], contrast: 1.06, sat: 0.8, vignette: 0.28, grain: 0.022 }, // Obsidian Eye Room
-  2: { tint: [1.02, 0.99, 0.98], lift: [0.018, 0.016, 0.022], contrast: 1.01, sat: 0.9, vignette: 0.12, grain: 0.018 }, // Possessed Bedroom (horror-dark yet readable)
-  3: { tint: [0.94, 1.02, 0.96], lift: [0.003, 0.006, 0.004], contrast: 1.06, sat: 0.78, vignette: 0.25, grain: 0.021 }, // Damp Clone Corridor
-  4: { tint: [0.95, 1.01, 1.04], lift: [0.0, 0.002, 0.004], contrast: 1.04, sat: 0.82, vignette: 0.2, grain: 0.016 }, // Clinical Autopsy
-  5: { tint: [1.03, 0.98, 0.92], lift: [0.005, 0.003, 0.001], contrast: 1.06, sat: 0.86, vignette: 0.27, grain: 0.019 }, // Mahogany Funeral Chapel
-  6: { tint: [0.95, 0.99, 1.05], lift: [0.002, 0.003, 0.006], contrast: 1.05, sat: 0.84, vignette: 0.22, grain: 0.017 }, // Cleanroom Tube Row
-  7: { tint: [0.96, 1.03, 0.96], lift: [0.002, 0.005, 0.002], contrast: 1.07, sat: 0.78, vignette: 0.26, grain: 0.024 }, // MK-U Lab VHS
-  8: { tint: [0.96, 0.99, 1.03], lift: [0.002, 0.002, 0.004], contrast: 1.07, sat: 0.8, vignette: 0.26, grain: 0.021 }, // Precinct Lineup
-  9: { tint: [0.93, 0.99, 1.06], lift: [0.001, 0.003, 0.007], contrast: 1.06, sat: 0.82, vignette: 0.25, grain: 0.02 }, // Flooded Chamber
-  10: { tint: [1.04, 0.98, 0.91], lift: [0.005, 0.003, 0.002], contrast: 1.07, sat: 0.88, vignette: 0.28, grain: 0.02 }, // Gothic Cathedral
-  11: { tint: [0.98, 0.99, 1.03], lift: [0.002, 0.002, 0.005], contrast: 1.06, sat: 0.84, vignette: 0.27, grain: 0.019 }, // Dark Lecture Hall
-  12: { tint: [0.93, 0.99, 1.06], lift: [0.001, 0.004, 0.006], contrast: 1.06, sat: 0.82, vignette: 0.25, grain: 0.018 }, // Frosted Glass Box
-  13: { tint: [1.02, 0.98, 0.93], lift: [0.004, 0.003, 0.002], contrast: 1.06, sat: 0.84, vignette: 0.27, grain: 0.02 }, // Candlelit Baptism Pool
-  14: { tint: [0.97, 1.01, 1.03], lift: [0.002, 0.003, 0.003], contrast: 1.03, sat: 0.86, vignette: 0.18, grain: 0.015 }, // Fluorescent Mockumentary Office
-  15: { tint: [1.02, 0.99, 0.95], lift: [0.003, 0.002, 0.001], contrast: 1.06, sat: 0.82, vignette: 0.24, grain: 0.021 }, // Sub-Bass Speaker Hall
-  16: { tint: [1.01, 0.98, 0.97], lift: [0.003, 0.002, 0.004], contrast: 1.04, sat: 0.88, vignette: 0.23, grain: 0.018 }, // Suburban Doorway Twilight
+  1: { tint: [0.99, 0.96, 1.05], lift: [0.002, 0.002, 0.012], contrast: 1.08, sat: 0.96, vignette: 0.24, grain: 0.019 }, // Obsidian & Navy Eye Room
+  2: { tint: [0.98, 0.96, 1.06], lift: [0.008, 0.006, 0.018], contrast: 1.08, sat: 0.95, vignette: 0.24, grain: 0.02 }, // Dark Spooky Retro Bedroom
+  3: { tint: [0.98, 0.96, 1.06], lift: [0.004, 0.004, 0.014], contrast: 1.09, sat: 1.04, vignette: 0.22, grain: 0.017 }, // Navy/Purple/Pink Clone Corridor
+  4: { tint: [0.95, 1.02, 1.04], lift: [0.002, 0.004, 0.01], contrast: 1.09, sat: 1.04, vignette: 0.22, grain: 0.017 }, // Green-Black/Violet Morgue
+  5: { tint: [1.03, 0.96, 1.02], lift: [0.006, 0.004, 0.014], contrast: 1.07, sat: 1.02, vignette: 0.2, grain: 0.016 }, // Retro Navy & Plum Funeral Chapel
+  6: { tint: [0.96, 0.98, 1.06], lift: [0.003, 0.004, 0.014], contrast: 1.09, sat: 1.08, vignette: 0.22, grain: 0.017 }, // Teal/Pink/Navy Futuristic Lab
+  7: { tint: [0.98, 1.01, 1.02], lift: [0.003, 0.005, 0.01], contrast: 1.08, sat: 0.92, vignette: 0.24, grain: 0.021 }, // MK-U Lab VHS
+  8: { tint: [0.98, 0.96, 1.05], lift: [0.004, 0.003, 0.012], contrast: 1.08, sat: 0.96, vignette: 0.24, grain: 0.019 }, // Neon Precinct Lineup
+  9: { tint: [0.96, 0.97, 1.07], lift: [0.004, 0.005, 0.016], contrast: 1.08, sat: 1.06, vignette: 0.2, grain: 0.016 }, // Royal Navy & Violet Flood
+  10: { tint: [1.04, 0.98, 0.91], lift: [0.005, 0.003, 0.002], contrast: 1.07, sat: 0.88, vignette: 0.28, grain: 0.02 }, // Pure Gothic Cathedral (preserved!)
+  11: { tint: [0.98, 0.96, 1.06], lift: [0.004, 0.003, 0.014], contrast: 1.08, sat: 1.0, vignette: 0.23, grain: 0.018 }, // Retro Lecture Hall
+  12: { tint: [0.97, 0.96, 1.07], lift: [0.003, 0.005, 0.015], contrast: 1.08, sat: 1.06, vignette: 0.22, grain: 0.017 }, // Frosted Glass & Pink-Violet Box
+  13: { tint: [1.05, 0.94, 0.99], lift: [0.008, 0.002, 0.01], contrast: 1.08, sat: 1.05, vignette: 0.24, grain: 0.018 }, // Baptism Water->Blood Pool
+  14: { tint: [0.98, 0.97, 1.06], lift: [0.003, 0.004, 0.014], contrast: 1.08, sat: 1.04, vignette: 0.19, grain: 0.015 }, // Retro Navy Office
+  15: { tint: [1.03, 0.96, 1.04], lift: [0.004, 0.003, 0.014], contrast: 1.1, sat: 1.08, vignette: 0.21, grain: 0.017 }, // Neon Retro Speaker Hall
+  16: { tint: [1.01, 0.97, 1.02], lift: [0.004, 0.003, 0.01], contrast: 1.06, sat: 0.96, vignette: 0.22, grain: 0.017 }, // Suburban Doorway Twilight
   17: { tint: [1.03, 0.97, 0.98], lift: [0, 0, 0], contrast: 1.05, sat: 0.92, vignette: 0.24, grain: 0.02 }, // Red->Black Monarch Room (pure black floor preserved)
-  18: { tint: [0.98, 1.01, 0.97], lift: [0.002, 0.003, 0.002], contrast: 1.06, sat: 0.85, vignette: 0.24, grain: 0.019 }, // Industrial Assembly Plant
-  19: { tint: [0.94, 0.99, 1.05], lift: [0.001, 0.003, 0.006], contrast: 1.06, sat: 0.86, vignette: 0.24, grain: 0.018 }, // Late-Night Concrete Vending Alcove
-  20: { tint: [1.02, 0.99, 0.94], lift: [0.003, 0.002, 0.002], contrast: 1.05, sat: 0.85, vignette: 0.24, grain: 0.018 }, // Warm Bronze & Brushed Steel Lift
-  21: { tint: [1.04, 0.99, 0.93], lift: [0.005, 0.003, 0.001], contrast: 1.04, sat: 0.9, vignette: 0.22, grain: 0.017 }, // Warm Atelier Dollhouse
-  22: { tint: [1.05, 0.99, 0.92], lift: [0.005, 0.003, 0.001], contrast: 1.05, sat: 0.92, vignette: 0.22, grain: 0.019 }, // 2:47 AM Tungsten Infomercial
-  23: { tint: [0.95, 0.98, 1.05], lift: [0.0, 0.001, 0.004], contrast: 1.07, sat: 0.84, vignette: 0.29, grain: 0.022 }, // 2:47 AM Screen-Lit Bedroom Nook
+  18: { tint: [0.98, 0.99, 1.04], lift: [0.004, 0.004, 0.012], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.018 }, // Retro Industrial Assembly
+  19: { tint: [0.98, 0.95, 1.07], lift: [0.004, 0.004, 0.016], contrast: 1.09, sat: 1.12, vignette: 0.2, grain: 0.016 }, // Chrome/Glass/Neon Vending Lounge
+  20: { tint: [1.02, 0.96, 1.04], lift: [0.004, 0.003, 0.012], contrast: 1.08, sat: 1.04, vignette: 0.21, grain: 0.017 }, // Gold & Violet Lift
+  21: { tint: [1.03, 0.96, 1.04], lift: [0.005, 0.003, 0.012], contrast: 1.07, sat: 1.04, vignette: 0.2, grain: 0.016 }, // Retro Atelier Dollhouse
+  22: { tint: [1.04, 0.95, 1.05], lift: [0.005, 0.003, 0.015], contrast: 1.09, sat: 1.14, vignette: 0.19, grain: 0.017 }, // Pink/Purple/Gold 2:47 AM Studio
+  23: { tint: [0.97, 0.96, 1.06], lift: [0.003, 0.002, 0.014], contrast: 1.08, sat: 0.96, vignette: 0.25, grain: 0.02 }, // Late-Night Neon Bedroom Nook
 };
 
 const POST_VERTEX = `
@@ -113,6 +116,10 @@ const POST_FRAGMENT = `
   uniform float uGradeSat;
   uniform float uVignette;
   uniform float uGrain;
+  uniform float uHalationBoost;
+  uniform float uBloomStrength;
+  uniform float uStarburst;
+  uniform float uBloodDrip;
 
   varying vec2 vUv;
 
@@ -175,14 +182,40 @@ const POST_FRAGMENT = `
       col -= scanline;
     }
 
-    // Subtle optical halation
+    // Soft chromatic retrofuturist bloom + optical halation
     vec3 halo = vec3(0.0);
     vec2 hOff = uTexelSize * 8.0;
-    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(hOff.x, 0.0), 0.0, 1.0)).rgb - 0.84);
-    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv - vec2(hOff.x, 0.0), 0.0, 1.0)).rgb - 0.84);
-    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(0.0, hOff.y), 0.0, 1.0)).rgb - 0.84);
-    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv - vec2(0.0, hOff.y), 0.0, 1.0)).rgb - 0.84);
-    col += halo * 0.065;
+    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(hOff.x, 0.0), 0.0, 1.0)).rgb - 0.58);
+    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv - vec2(hOff.x, 0.0), 0.0, 1.0)).rgb - 0.58);
+    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(0.0, hOff.y), 0.0, 1.0)).rgb - 0.58);
+    halo += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv - vec2(0.0, hOff.y), 0.0, 1.0)).rgb - 0.58);
+
+    vec2 wOff = uTexelSize * 19.0;
+    vec3 wideBloom = vec3(0.0);
+    wideBloom += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(wOff.x, wOff.y), 0.0, 1.0)).rgb - 0.52);
+    wideBloom += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(-wOff.x, wOff.y), 0.0, 1.0)).rgb - 0.52);
+    wideBloom += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(wOff.x, -wOff.y), 0.0, 1.0)).rgb - 0.52);
+    wideBloom += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(-wOff.x, -wOff.y), 0.0, 1.0)).rgb - 0.52);
+
+    vec3 bloomCol = halo * (0.09 * uHalationBoost) + wideBloom * (0.14 * uBloomStrength);
+    // Shift bloom faintly toward pink/violet chromatic air glow
+    bloomCol *= mix(vec3(1.0), vec3(1.16, 0.88, 1.24), clamp(uBloomStrength, 0.0, 1.0));
+    col += bloomCol;
+
+    // Bright yellow starburst diffraction ONLY when the song hits
+    if (uStarburst > 0.02) {
+      vec2 sp = (vUv - 0.5) * vec2(1.333, 1.0);
+      float sr = length(sp);
+      float ang = atan(sp.y, sp.x);
+      float rays = pow(abs(cos(ang * 4.0 + uTime * 1.2)), 14.0) * 0.85
+                 + pow(abs(cos(ang * 6.0 - uTime * 0.9)), 20.0) * 0.6;
+      float core = exp(-sr * 5.2);
+      float streak = exp(-sr * 2.1) * rays;
+      // Amplify from bright pixels too so lights & LEDs burst gold
+      float hi = max(0.0, dot(halo + wideBloom, vec3(0.35)) - 0.08);
+      vec3 yellowStar = vec3(1.0, 0.88, 0.16);
+      col += yellowStar * uStarburst * (core * 0.28 + streak * 0.42 + hi * 0.55);
+    }
 
     // Film-still color grade (tailored per scene, preserving pure blacks where authored)
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -190,6 +223,22 @@ const POST_FRAGMENT = `
     col *= uGradeTint;
     col = max(vec3(0.0), (col - 0.005) * uGradeContrast) + uGradeLift * smoothstep(0.01, 0.14, luma);
     col = pow(col, vec3(1.01));
+
+    // Baptism camera blood-dip overlay: viscous crimson tendrils & drips sliding down the glass
+    if (uBloodDrip > 0.01) {
+      float colIdx = floor(vUv.x * 26.0);
+      float colRand = hash12(vec2(colIdx, 7.13));
+      float colFrac = abs(fract(vUv.x * 26.0) - 0.5) * 2.0;
+      float dripFront = clamp(0.18 + uBloodDrip * 1.05 + sin(colRand * 25.0 + uTime * 2.4) * 0.16 + colRand * 0.25, 0.0, 1.3);
+      float streakShape = smoothstep(0.75, 0.18, colFrac) * smoothstep(0.0, 0.25, 1.0 - vUv.y);
+      float dripMask = smoothstep(dripFront, dripFront - 0.24, 1.0 - vUv.y + (1.0 - streakShape) * 0.22);
+      float washMask = clamp(uBloodDrip * 0.72 + dripMask * 0.78, 0.0, 0.96);
+      // Darker crimson center of droplets + specular edge sheen
+      vec3 bloodDark = vec3(0.28, 0.012, 0.025);
+      vec3 bloodBright = vec3(0.68, 0.04, 0.055);
+      vec3 bloodCol = mix(bloodDark, bloodBright, smoothstep(0.2, 0.85, streakShape));
+      col = mix(col * vec3(1.0, 0.42, 0.42), bloodCol, washMask);
+    }
 
     // Scene-matched vignette
     vec2 vigUv = (vUv - 0.5) * vec2(1.0, 0.75);
@@ -240,6 +289,8 @@ export class RoomStage {
 
   private activeSim: RoomSimulation | null = null;
   private prewarmed: PrewarmedEntry | null = null;
+  private readonly sphereOverlay = new SphereHologramOverlay();
+  private sphereForce: number | null = null;
   private width = 1440;
   private height = 1080;
   private liveContainerW = 1440;
@@ -316,6 +367,10 @@ export class RoomStage {
         uGradeSat: { value: DEFAULT_GRADE.sat },
         uVignette: { value: DEFAULT_GRADE.vignette },
         uGrain: { value: DEFAULT_GRADE.grain },
+        uHalationBoost: { value: 1.0 },
+        uBloomStrength: { value: 0.75 },
+        uStarburst: { value: 0.0 },
+        uBloodDrip: { value: 0.0 },
       },
       vertexShader: POST_VERTEX,
       fragmentShader: POST_FRAGMENT,
@@ -329,7 +384,12 @@ export class RoomStage {
     this.sharedMicro = createSharedSurfaceMicroTextures(maxAniso);
     this.sharedMetal = getSharedBrushedMetalTextures(maxAniso);
 
+    (window as unknown as { __lottyStage?: RoomStage }).__lottyStage = this;
     this.resize(container.clientWidth, container.clientHeight);
+  }
+
+  public setSphereForce(value: number | null): void {
+    this.sphereForce = value;
   }
 
   public getQualityMode(): QualityMode {
@@ -587,9 +647,11 @@ export class RoomStage {
     dt: number,
     assets: AssetStore,
     cameraMode: CameraMode = 'sequence',
+    mixZoomMult = 1,
   ): void {
     if (this.disposed || !this.activeSim) return;
 
+    this.camera.up.set(0, 1, 0);
     const simLens = this.activeSim.update(song, dt, assets, cameraMode) ?? {};
 
     let focusDistance = simLens.focusDistance ?? 3.5;
@@ -615,8 +677,46 @@ export class RoomStage {
       }
     }
 
+    if (mixZoomMult > 1.001 && this.activeSim.id !== 2 && this.activeSim.id !== 17) {
+      const curMm = 12 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) * 0.5);
+      const dampedMult = curMm > 75 ? 1 + (mixZoomMult - 1) * 0.45 : mixZoomMult;
+      const zoomedFov = focalMmToFovDeg(Math.min(185, curMm * dampedMult));
+      if (Math.abs(this.camera.fov - zoomedFov) > 0.01) {
+        this.camera.fov = zoomedFov;
+        this.camera.updateProjectionMatrix();
+      }
+    }
+
     const globalBlur = simLens.globalBlur ?? this.activeSim.blurAmount ?? 0;
     const foundFootage = simLens.foundFootage ?? 0;
+    const activeSceneId = this.activeSim.id;
+
+    // Bright yellow starburst ONLY when the song hits (never in Church or silence)
+    const isHitMoment =
+      !song.isSilence &&
+      activeSceneId !== 10 &&
+      (song.beatPulse > 0.78 || song.climaxFactor > 0.55 || song.surgeFactor > 0.5);
+    const starburstAmt =
+      activeSceneId === 10 || song.isSilence
+        ? 0
+        : Math.max(
+            simLens.starburstBoost ?? 0,
+            isHitMoment
+              ? Math.min(
+                  1.0,
+                  Math.max(0, song.beatPulse - 0.68) * 2.2 +
+                    song.climaxFactor * 0.45 +
+                    song.surgeFactor * 0.35,
+                )
+              : 0,
+          );
+
+    // Las Vegas Sphere periodic interior reveal (excluded from Church 10 & Monochrome 17)
+    const sphereReveal = evaluateSphereReveal(activeSceneId, song, this.sphereForce);
+    if (this.sphereOverlay.group.parent !== this.scene) {
+      this.scene.add(this.sphereOverlay.group);
+    }
+    this.sphereOverlay.update(this.camera.position, song, sphereReveal, starburstAmt);
 
     this.renderer.toneMappingExposure = exposureBoost;
     this.postMaterial.uniforms.uCameraNear.value = this.camera.near;
@@ -627,6 +727,11 @@ export class RoomStage {
     this.postMaterial.uniforms.uFoundFootage.value = foundFootage;
     this.postMaterial.uniforms.uTime.value = song.time;
     this.postMaterial.uniforms.uFreezeGrain.value = song.isSilence ? 1 : 0;
+    this.postMaterial.uniforms.uHalationBoost.value = activeSceneId === 10 ? 0.75 : 1.35;
+    this.postMaterial.uniforms.uBloomStrength.value =
+      activeSceneId === 10 ? 0.12 : activeSceneId === 17 ? 0.45 : 0.85 + sphereReveal * 0.4;
+    this.postMaterial.uniforms.uStarburst.value = starburstAmt;
+    this.postMaterial.uniforms.uBloodDrip.value = simLens.bloodDrip ?? 0;
 
     this.renderer.setRenderTarget(this.postTarget);
     this.renderer.render(this.scene, this.camera);
@@ -644,6 +749,187 @@ export class RoomStage {
     }
   }
 
+  public renderSupersampledStill(params: {
+    width: number;
+    height: number;
+    song: SongState;
+    assets: AssetStore;
+    cameraMode?: CameraMode;
+    stillSpec?: {
+      pos: [number, number, number];
+      look: [number, number, number];
+      mm: number;
+      aperture: number;
+      exposure: number;
+      rollDeg?: number;
+      focusDist?: number;
+      keyMult?: number;
+      fillMult?: number;
+      keyDir?: [number, number, number];
+      keyColor?: number;
+      contrast?: number;
+      sat?: number;
+      vignette?: number;
+      grain?: number;
+      halation?: number;
+      liftMult?: number;
+    };
+  }): HTMLCanvasElement {
+    const { width, height, song, assets, cameraMode = 'sequence', stillSpec } = params;
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const ctx = out.getContext('2d');
+    if (!ctx || this.disposed || !this.activeSim) return out;
+
+    const maxTex = Math.min(4096, this.renderer.capabilities.maxTextureSize || 4096);
+    const scale = Math.min(2, maxTex / Math.max(width, height));
+    const ssW = Math.max(width, Math.round(width * scale));
+    const ssH = Math.max(height, Math.round(height * scale));
+
+    // Sync scene actors & animations cleanly to requested time
+    const simLens = this.activeSim.update(song, 0, assets, cameraMode) ?? {};
+
+    // Snapshot all scene lights so film-still motivated relighting restores cleanly
+    const savedLights: {
+      light: THREE.Light;
+      intensity: number;
+      color: THREE.Color;
+      pos: THREE.Vector3;
+    }[] = [];
+    let primaryKey: THREE.DirectionalLight | THREE.SpotLight | null = null;
+    let bestScore = -1;
+
+    this.scene.traverse((obj) => {
+      if ((obj as THREE.Light).isLight) {
+        const l = obj as THREE.Light;
+        savedLights.push({
+          light: l,
+          intensity: l.intensity,
+          color: l.color.clone(),
+          pos: l.position.clone(),
+        });
+        if (l instanceof THREE.DirectionalLight || l instanceof THREE.SpotLight) {
+          const score = l.intensity * (l.castShadow ? 2.5 : 1.0);
+          if (score > bestScore) {
+            bestScore = score;
+            primaryKey = l;
+          }
+        }
+      }
+    });
+    const resolvedKey = primaryKey as THREE.Light | null;
+
+    const sceneId = this.activeSim.id as SceneId;
+    const baseGrade = SCENE_GRADES[sceneId] ?? DEFAULT_GRADE;
+
+    this.beginExportSize(ssW, ssH);
+    try {
+      if (stillSpec) {
+        const keyMult = stillSpec.keyMult ?? 1.18;
+        const fillMult = stillSpec.fillMult ?? 0.42;
+
+        for (const sl of savedLights) {
+          const l = sl.light;
+          if (resolvedKey && l === resolvedKey) {
+            l.intensity = sl.intensity * keyMult;
+            if (stillSpec.keyColor !== undefined) l.color.setHex(stillSpec.keyColor);
+            if (stillSpec.keyDir && l instanceof THREE.DirectionalLight) {
+              l.position.set(stillSpec.keyDir[0], stillSpec.keyDir[1], stillSpec.keyDir[2]);
+            }
+          } else if (l instanceof THREE.HemisphereLight || l instanceof THREE.AmbientLight) {
+            l.intensity = sl.intensity * fillMult;
+          } else if (l instanceof THREE.DirectionalLight) {
+            l.intensity = sl.intensity * Math.max(0.25, fillMult * 1.1);
+          } else if (l instanceof THREE.SpotLight || l instanceof THREE.PointLight) {
+            // Keep practical/motivated point lights expressive while tightening wash
+            l.intensity = sl.intensity * THREE.MathUtils.lerp(0.55, 1.05, fillMult);
+          }
+        }
+
+        this.camera.up.set(0, 1, 0);
+        this.camera.aspect = width / height;
+        this.camera.position.set(stillSpec.pos[0], stillSpec.pos[1], stillSpec.pos[2]);
+        this.camera.lookAt(stillSpec.look[0], stillSpec.look[1], stillSpec.look[2]);
+        this.camera.rotation.z += THREE.MathUtils.degToRad(stillSpec.rollDeg ?? 0);
+        this.camera.fov = focalMmToFovDeg(stillSpec.mm);
+        this.camera.updateProjectionMatrix();
+
+        const lookVec = new THREE.Vector3(
+          stillSpec.look[0],
+          stillSpec.look[1],
+          stillSpec.look[2],
+        );
+        const focusDist =
+          stillSpec.focusDist ?? this.camera.position.distanceTo(lookVec);
+
+        const liftMult = stillSpec.liftMult ?? 0.55;
+        this.postMaterial.uniforms.uGradeTint.value.set(
+          baseGrade.tint[0],
+          baseGrade.tint[1],
+          baseGrade.tint[2],
+        );
+        this.postMaterial.uniforms.uGradeLift.value.set(
+          baseGrade.lift[0] * liftMult,
+          baseGrade.lift[1] * liftMult,
+          baseGrade.lift[2] * liftMult,
+        );
+        this.postMaterial.uniforms.uGradeContrast.value =
+          stillSpec.contrast ?? baseGrade.contrast + 0.08;
+        this.postMaterial.uniforms.uGradeSat.value =
+          stillSpec.sat ?? baseGrade.sat;
+        this.postMaterial.uniforms.uVignette.value =
+          stillSpec.vignette ?? Math.min(0.36, baseGrade.vignette + 0.08);
+        this.postMaterial.uniforms.uGrain.value =
+          stillSpec.grain ?? baseGrade.grain + 0.005;
+        this.postMaterial.uniforms.uHalationBoost.value = stillSpec.halation ?? 1.85;
+        this.postMaterial.uniforms.uBloomStrength.value =
+          sceneId === 10 ? 0.12 : sceneId === 17 ? 0.45 : 0.85;
+        this.postMaterial.uniforms.uStarburst.value =
+          sceneId === 10 || song.isSilence ? 0 : simLens.starburstBoost ?? 0;
+        this.postMaterial.uniforms.uBloodDrip.value = simLens.bloodDrip ?? 0;
+
+        const sphereReveal = evaluateSphereReveal(sceneId, song, this.sphereForce);
+        if (this.sphereOverlay.group.parent !== this.scene) {
+          this.scene.add(this.sphereOverlay.group);
+        }
+        this.sphereOverlay.update(this.camera.position, song, sphereReveal, this.postMaterial.uniforms.uStarburst.value);
+
+        this.renderer.toneMappingExposure = stillSpec.exposure;
+        this.postMaterial.uniforms.uCameraNear.value = this.camera.near;
+        this.postMaterial.uniforms.uCameraFar.value = this.camera.far;
+        this.postMaterial.uniforms.uFocusDist.value = Math.max(0.35, focusDist);
+        this.postMaterial.uniforms.uAperture.value = stillSpec.aperture;
+        this.postMaterial.uniforms.uGlobalBlur.value = 0;
+        this.postMaterial.uniforms.uFoundFootage.value = sceneId === 7 ? 0.32 : 0;
+        this.postMaterial.uniforms.uTime.value = song.time;
+        this.postMaterial.uniforms.uFreezeGrain.value = 1;
+
+        this.renderer.setRenderTarget(this.postTarget);
+        this.renderer.render(this.scene, this.camera);
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.postScene, this.postCamera);
+      } else {
+        this.renderFrame(song, 0, assets, cameraMode, 1);
+      }
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this.renderer.domElement, 0, 0, width, height);
+    } finally {
+      for (const sl of savedLights) {
+        sl.light.intensity = sl.intensity;
+        sl.light.color.copy(sl.color);
+        sl.light.position.copy(sl.pos);
+      }
+      void simLens;
+      this.applySceneGrade(sceneId);
+      this.postMaterial.uniforms.uHalationBoost.value = 1.0;
+      this.endExportSize();
+    }
+    return out;
+  }
+
   public getActiveSceneId(): number {
     return this.activeSim?.id ?? 1;
   }
@@ -655,6 +941,7 @@ export class RoomStage {
     this.envRT.dispose();
     this.sharedMicro.bumpMap.dispose();
     this.sharedMicro.roughnessMap.dispose();
+    this.sphereOverlay.dispose();
     this.postTarget.depthTexture?.dispose();
     this.postTarget.dispose();
     this.postMaterial.dispose();

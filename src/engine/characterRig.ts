@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   SplatCharacter,
   SplatClip,
+  SplatColorModifier,
   SplatEngine,
   Quat as SplatQuat,
   Pose as SplatPose,
@@ -755,6 +756,10 @@ export class ManActor {
     return target.setFromMatrixPosition(m);
   }
   public get isSplat(): boolean { return !!this.splat; }
+  public getSplat(): SplatCharacter | null { return this.splat; }
+  public setColorModifier(modifier: SplatColorModifier | null): void {
+    this.splat?.setColorModifier(modifier);
+  }
 
   public setPose(pose: ManPoseParams, dt: number): void {
     this.currentPose = pose;

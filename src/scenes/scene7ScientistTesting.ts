@@ -6,13 +6,25 @@ import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { RoboticCrane } from '../engine/craneRig';
 import { GestureMode, ManActor } from '../engine/characterRig';
 import {
-  createClinicalWhiteTexture,
   createContactShadowTexture,
   getSharedBrushedMetalTextures,
   getSharedCornerGrimeTexture,
   getSharedScuffedTileTextures,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addChromeJewelryCables,
+  addElectricalOutlet,
+  addFloorCable,
+  addFrostedPinkPanel,
+  addHologramButterflies,
+  addRealAlbumPlaques,
+  addSmokedGlassPartition,
+  createRetroMaterials,
+  HologramButterflySystem,
+  RetroMaterialKit,
+} from '../engine/roomDetails';
 
 /**
  * 7. SCIENTIST TESTING — one test, done right.
@@ -403,6 +415,8 @@ export class ScientistTestingSimulation implements RoomSimulation {
   private maxAniso = 1;
   private runPhase = 0;
   private runSpeed = 1;
+  private retroKit!: RetroMaterialKit;
+  private butterflies!: HologramButterflySystem;
   private disposables: { dispose(): void }[] = [];
 
   // The wires
@@ -442,19 +456,19 @@ export class ScientistTestingSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x0c1014);
-    scene.fog = new THREE.Fog(0x0c1014, 9, 22);
+    scene.background = new THREE.Color(0x0b0a22);
+    scene.fog = new THREE.Fog(0x0b0a22, 9, 22);
 
-    const whiteTex = createClinicalWhiteTexture(this.maxAniso);
     const shadowTex = createContactShadowTexture();
-    this.disposables.push(whiteTex.map, whiteTex.bumpMap, shadowTex);
+    this.retroKit = createRetroMaterials(this.maxAniso);
+    this.disposables.push(shadowTex, this.retroKit);
 
-    scene.add(new THREE.HemisphereLight(0xd9e4f2, 0x1b2128, 0.95));
-    const key = new THREE.DirectionalLight(0xcfe0f2, 0.85);
+    scene.add(new THREE.HemisphereLight(0xf2a4dc, 0x161238, 0.98));
+    const key = new THREE.DirectionalLight(0xffd6ef, 0.95);
     key.position.set(3.5, 6.5, 5.5);
     scene.add(key);
 
-    this.examSpot = new THREE.SpotLight(0xf2f7ff, 3.8, 12, Math.PI * 0.24, 0.5, 1.3);
+    this.examSpot = new THREE.SpotLight(0xffe0f5, 3.9, 12, Math.PI * 0.24, 0.5, 1.3);
     this.examSpot.position.set(0, 4.3, 1.2);
     this.examSpot.target.position.set(0, 1.0, 0);
     this.examSpot.castShadow = true;
@@ -463,7 +477,7 @@ export class ScientistTestingSimulation implements RoomSimulation {
     scene.add(this.examSpot);
     scene.add(this.examSpot.target);
 
-    this.flashLight = new THREE.PointLight(0xffffff, 0, 10, 1.4);
+    this.flashLight = new THREE.PointLight(0xffc864, 0, 10, 1.4);
     this.flashLight.position.set(0.8, 1.8, 2.4);
     scene.add(this.flashLight);
 
@@ -472,69 +486,40 @@ export class ScientistTestingSimulation implements RoomSimulation {
     const grimeTex = getSharedCornerGrimeTexture();
     const glowPoolTex = getSharedSoftGlowTexture();
 
-    // Shared everything: one unit box, one unit plane, a handful of
-    // materials and canvas textures build every computer in the room.
+    // Shared everything: one unit box, one unit plane, Japanese retrofuturist kit
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
     const unitPlane = new THREE.PlaneGeometry(1, 1);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x383f49,
-      map: tileTex.map,
-      roughnessMap: tileTex.roughnessMap,
-      bumpMap: tileTex.bumpMap,
-      bumpScale: 0.008,
-      roughness: 0.34,
-      metalness: 0.22,
-    });
-    const wallPanelMat = new THREE.MeshStandardMaterial({
-      color: 0x181f27,
-      map: whiteTex.map,
-      bumpMap: whiteTex.bumpMap,
-      bumpScale: 0.004,
-      roughness: 0.82,
-      metalness: 0.16,
-    });
-    const steelMat = new THREE.MeshPhysicalMaterial({
-      color: 0xc2cad4,
-      metalness: 0.86,
-      roughness: 0.28,
-      roughnessMap: metalTex.roughnessMap,
-      bumpMap: metalTex.bumpMap,
-      bumpScale: 0.003,
-      clearcoat: 0.22,
-    });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x14181e, roughness: 0.65, metalness: 0.3 });
-    const consoleMat = new THREE.MeshStandardMaterial({
-      color: 0x252d37,
-      roughness: 0.48,
-      metalness: 0.45,
-      roughnessMap: metalTex.roughnessMap,
-    });
+    const floorMat = this.retroKit.oilSlickFloorMat;
+    const wallPanelMat = this.retroKit.navyWallMat;
+    const steelMat = this.retroKit.chromeMat;
+    const trimMat = this.retroKit.brushedGoldMat;
+    const consoleMat = this.retroKit.navyLeatherMat;
     const deskTopMat = new THREE.MeshStandardMaterial({
-      color: 0x39434f,
-      roughness: 0.34,
+      color: 0x24184a,
+      roughness: 0.28,
       metalness: 0.55,
       roughnessMap: metalTex.roughnessMap,
     });
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0x3fe8a4 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff2da4 });
     const grimeMat = new THREE.MeshBasicMaterial({
-      map: grimeTex, transparent: true, opacity: 0.6, depthWrite: false,
+      map: grimeTex, transparent: true, opacity: 0.55, depthWrite: false,
     });
     const cyanPoolMat = new THREE.MeshBasicMaterial({
-      map: glowPoolTex, color: 0x3fe8a4, transparent: true, opacity: 0.14,
+      map: glowPoolTex, color: 0x3fe8a4, transparent: true, opacity: 0.18,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const screenPoolMat = new THREE.MeshBasicMaterial({
-      map: glowPoolTex, color: 0x8cc2ff, transparent: true, opacity: 0.12,
+      map: glowPoolTex, color: 0xb64aff, transparent: true, opacity: 0.16,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
-    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x111419, roughness: 0.9, metalness: 0.05 });
+    const rubberMat = new THREE.MeshStandardMaterial({ color: 0x0b0d1b, roughness: 0.85, metalness: 0.1 });
     const propShadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex, transparent: true, opacity: 0.55, depthWrite: false,
     });
     this.disposables.push(
-      unitBox, unitPlane, floorMat, wallPanelMat, steelMat, trimMat, consoleMat, deskTopMat,
-      glowMat, grimeMat, cyanPoolMat, screenPoolMat, rubberMat, propShadowMat,
+      unitBox, unitPlane, deskTopMat, glowMat, grimeMat, cyanPoolMat, screenPoolMat, rubberMat, propShadowMat,
     );
+    void tileTex;
 
     const box = (
       parent: THREE.Object3D, mat: THREE.Material,
@@ -583,12 +568,56 @@ export class ScientistTestingSimulation implements RoomSimulation {
       const sg = plane(scene, grimeMat, 11, 0.9, sx * 5.7, 0.004, 0.6, sx * Math.PI / 2);
       sg.rotation.x = -Math.PI / 2;
     }
-    const fixtureMat = new THREE.MeshBasicMaterial({ color: 0xe6f2ff });
+    const fixtureMat = new THREE.MeshBasicMaterial({ color: 0xff82d2 });
     this.disposables.push(fixtureMat);
     for (const z of [-2.4, 0.4, 3.2]) {
       box(scene, trimMat, 7.6, 0.06, 0.26, 0, 6.45, z);
       box(scene, fixtureMat, 7.2, 0.03, 0.18, 0, 6.41, z);
     }
+    // Retrofuturist frosted pink backlit panels, smoked glass partitions, chrome jewelry cables, plaques & butterflies
+    addFrostedPinkPanel(scene, this.retroKit, -5.0, 2.75, -3.95, 0, 1.35, 2.35);
+    addFrostedPinkPanel(scene, this.retroKit, 5.0, 2.75, -3.95, 0, 1.35, 2.35);
+    addSmokedGlassPartition(scene, this.retroKit, -4.7, 1.3, 1.45, Math.PI * 0.28, 1.9, 2.4);
+    addSmokedGlassPartition(scene, this.retroKit, 4.7, 1.3, 1.45, -Math.PI * 0.28, 1.9, 2.4);
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(-4.2, 4.5, -3.8),
+        new THREE.Vector3(-1.8, 3.9, -3.55),
+        new THREE.Vector3(0, 4.3, -3.65),
+        new THREE.Vector3(1.8, 3.9, -3.55),
+        new THREE.Vector3(4.2, 4.5, -3.8),
+      ],
+      0.018,
+      this.retroKit.chromeMat,
+      this.retroKit.brushedGoldMat,
+    );
+    addRealAlbumPlaques(
+      scene,
+      [
+        { x: -6.08, y: 2.8, z: -2.2, ry: Math.PI / 2, size: 0.78 },
+        { x: 6.08, y: 2.8, z: -2.2, ry: -Math.PI / 2, size: 0.78 },
+      ],
+      assets,
+      this.retroKit,
+    );
+    this.butterflies = addHologramButterflies(scene, 14, [0, 2.15, -0.6], [3.2, 1.1, 2.4], 707);
+    for (const sx of [-1, 1]) {
+      addElectricalOutlet(scene, sx * 6.1, 0.42, -2.5, -sx * Math.PI / 2);
+      addAirVent(scene, sx * 6.1, 4.6, -1.2, -sx * Math.PI / 2, 1.35);
+      addFloorCable(
+        scene,
+        [
+          [sx * 4.2, 0.015, -3.4],
+          [sx * 3.8, 0.014, -2.6],
+          [sx * 3.4, 0.014, -1.85],
+        ],
+        0.014,
+        this.disposables,
+      );
+    }
+    addAirVent(scene, -4.5, 4.8, -4.06, 0, 1.4);
+    addAirVent(scene, 4.5, 4.8, -4.06, 0, 1.4);
     // Rubber anti-fatigue mat under treadmill + glow pools under screens & pump tank
     box(scene, rubberMat, 2.5, 0.012, 3.1, 0, 0.006, 0);
     const pumpPool = plane(scene, cyanPoolMat, 2.2, 2.2, 0.85, 0.005, -2.35);
@@ -1094,6 +1123,7 @@ export class ScientistTestingSimulation implements RoomSimulation {
     const isFlashBar = !song.isSilence && song.valleyFactor < 0.4 && song.barIndex % 2 === 1 && song.barIndex >= 2;
     const flashDecay = isFlashBar ? Math.exp(-song.barFrac * 18) * (0.4 + song.intensity * 0.7) : 0;
     this.flashLight.intensity = flashDecay * 3.6;
+    this.butterflies.update(t, song.beatPulse);
 
     if (Math.abs(t - this.lastHudUpdate) > 0.07) {
       this.lastHudUpdate = t;

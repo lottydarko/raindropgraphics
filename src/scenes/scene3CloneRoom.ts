@@ -11,6 +11,18 @@ import {
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addCryoMorgueWallBay,
+  addElectricalOutlet,
+  addFlightCaseCluster,
+  addFloorCable,
+  addIndustrialPumpTower,
+  addLedStrip,
+  addServerTelemetryRack,
+  addWallTelemetryScreen,
+} from '../engine/roomDetails';
 
 interface CloneSlot {
   actor: ManActor;
@@ -59,8 +71,12 @@ export class CloneRoomSimulation implements RoomSimulation {
     const shadowTex = createContactShadowTexture();
     this.disposables.push(concrete.map, concrete.roughnessMap, concrete.bumpMap, shadowTex);
 
-    const hemi = new THREE.HemisphereLight(0xa3bfb0, 0x141916, 0.78);
+    const hemi = new THREE.HemisphereLight(0xa3bfb0, 0x141916, 0.88);
     scene.add(hemi);
+
+    const rearGlow = new THREE.PointLight(0x28d6b4, 2.2, 12, 1.5);
+    rearGlow.position.set(0, 2.5, -16.5);
+    scene.add(rearGlow);
 
     this.keyLight = new THREE.DirectionalLight(0xdaf0e2, 1.55);
     this.keyLight.position.set(0, 3.3, 3.8);
@@ -152,12 +168,28 @@ export class CloneRoomSimulation implements RoomSimulation {
       depthWrite: false,
     });
     for (let z = 1.5; z >= -16.5; z -= 4.5) {
-      [-3.38, 3.38].forEach((px) => {
+      [-3.38, 3.38].forEach((px, pIdx) => {
         const pil = new THREE.Mesh(pilasterGeo, pilMat);
         pil.position.set(px, 1.775, z);
         scene.add(pil);
+        const accent = Math.abs(Math.round(z)) % 2 === 1 ? 0x26f2bd : 0x3896ff;
+        addLedStrip(scene, 0.022, 3.1, 0.024, px + (pIdx === 0 ? 0.09 : -0.09), 1.65, z, accent, 0, 0, 0, false);
       });
     }
+    // High side-wall telemetry screens & rear corridor bay machinery behind clones (z <= -13.6)
+    for (const [sz, col1, col2] of [[-3.6, '#26f2bd', '#d448ff'], [-8.6, '#3896ff', '#26f2bd'], [-13.6, '#d448ff', '#26f2bd']] as const) {
+      addWallTelemetryScreen(scene, -3.41, 2.05, sz, Math.PI / 2, 0.92, 0.56, col1, col2);
+      addWallTelemetryScreen(scene, 3.41, 2.05, sz, -Math.PI / 2, 0.92, 0.56, col2, col1);
+    }
+    for (const sx of [-1, 1]) {
+      addServerTelemetryRack(scene, sx * 2.9, 0, -14.8, -sx * Math.PI / 2, 0x26f2bd, 0xd448ff);
+      addIndustrialPumpTower(scene, sx * 2.85, 0, -17.2, -sx * Math.PI / 2, 0x3896ff);
+      addCryoMorgueWallBay(scene, sx * 1.45, 0, -18.95, 0, 0x26f2bd, 0xd448ff);
+    }
+    addFlightCaseCluster(scene, 0, 0, -17.6, 0.12, 0x26f2bd);
+    addLedStrip(scene, 6.2, 0.028, 0.028, 0, 3.35, -19.12, 0x26f2bd, 0, 0, 0, false);
+    addLedStrip(scene, 6.2, 0.022, 0.022, 0, 0.16, -19.12, 0xd448ff, 0, 0, 0, false);
+
     [-3.15, 3.15].forEach((gx) => {
       const grime = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 26), grimeMat);
       grime.rotation.x = -Math.PI / 2;
@@ -192,6 +224,37 @@ export class CloneRoomSimulation implements RoomSimulation {
       scene.add(p);
       this.disposables.push(p.geometry);
     });
+    // Corridor baseboards, wall electrical boxes, air vents & damp floor cable runs
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.05, 0.14, 24, sx * 3.42, 0.07, -6.5, 0, 0x1e2420, this.disposables);
+      for (const ez of [-1.2, -5.8, -10.5]) {
+        addElectricalOutlet(scene, sx * 3.43, 0.42, ez, -sx * Math.PI / 2);
+      }
+      addAirVent(scene, sx * 3.43, 2.75, -3.6, -sx * Math.PI / 2, 1.15);
+      addAirVent(scene, sx * 3.43, 2.75, -9.8, -sx * Math.PI / 2, 1.15);
+    }
+    addFloorCable(
+      scene,
+      [
+        [-3.4, 0.015, -1.2],
+        [-2.75, 0.014, -2.1],
+        [-2.95, 0.014, -4.4],
+        [-3.4, 0.015, -5.8],
+      ],
+      0.013,
+      this.disposables,
+    );
+    addFloorCable(
+      scene,
+      [
+        [3.4, 0.015, -10.5],
+        [2.75, 0.014, -13.2],
+        [2.9, 0.014, -15.8],
+        [1.4, 0.015, -18.8],
+      ],
+      0.014,
+      this.disposables,
+    );
     this.disposables.push(pilasterGeo, pilMat, grimeMat, puddleMat);
 
     // Fluorescent ceiling tubes front to back + aluminum fixture hoods

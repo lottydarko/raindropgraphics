@@ -6,10 +6,22 @@ import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
+  createMahoganyTexture,
   getSharedBrushedMetalTextures,
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addElectricalOutlet,
+  addFlightCaseCluster,
+  addFloorCable,
+  addLedStrip,
+  addServerTelemetryRack,
+  addWallTelemetryScreen,
+  getSharedFuturisticPanelTextures,
+} from '../engine/roomDetails';
 
 /**
  * 14. THE PHONE — mundane mockumentary office (Lotty, Dec 10: "that scene
@@ -172,25 +184,28 @@ export class PhoneSimulation implements RoomSimulation {
   init(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer: THREE.WebGLRenderer, assets: AssetStore): void {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
-    scene.background = new THREE.Color(0xcfccc2);
-    scene.fog = null;
+    scene.background = new THREE.Color(0x161c24);
+    scene.fog = new THREE.FogExp2(0x161c24, 0.034);
 
-    // Flat fluorescent office light: bright, even, no drama.
-    scene.add(new THREE.HemisphereLight(0xf4f6ee, 0x8a867c, 0.92));
-    const key = new THREE.DirectionalLight(0xffffff, 1.22);
-    key.position.set(2.5, 5.5, 2.0);
+    // Sleek late-night futuristic office: crisp cool key on Lotty + cyan/amber LED depth
+    scene.add(new THREE.HemisphereLight(0x90badc, 0x181e28, 0.68));
+    const key = new THREE.DirectionalLight(0xf6efe6, 1.44);
+    key.position.set(2.4, 5.2, 2.2);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.left = -6; key.shadow.camera.right = 6;
     key.shadow.camera.top = 6; key.shadow.camera.bottom = -6;
     key.shadow.bias = -0.0004;
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xe8ecdf, 0.55);
-    fill.position.set(-3, 4, -2.5);
+    const fill = new THREE.DirectionalLight(0x46c8e8, 0.48);
+    fill.position.set(-3.2, 3.6, -2.8);
     scene.add(fill);
+    const warmEdge = new THREE.PointLight(0xffa44c, 0.85, 11, 1.6);
+    warmEdge.position.set(3.8, 2.4, -3.2);
+    scene.add(warmEdge);
 
     const D = this.disposables;
-    const mat = (color: number, roughness = 0.92, extra: object = {}) => {
+    const mat = (color: number, roughness = 0.82, extra: object = {}) => {
       const m = new THREE.MeshStandardMaterial({ color, roughness, ...extra }); D.push(m); return m;
     };
     const box = (parent: THREE.Object3D, w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, ry = 0) => {
@@ -199,38 +214,42 @@ export class PhoneSimulation implements RoomSimulation {
       o.castShadow = true; o.receiveShadow = true; parent.add(o); return o;
     };
 
-    // Carpet: gray-beige office tile speckle
+    // Dark charcoal woven carpet tile
     const carpet = canvasTex(256, 256, (c) => {
-      c.fillStyle = '#7d7a72'; c.fillRect(0, 0, 256, 256);
+      c.fillStyle = '#20242c'; c.fillRect(0, 0, 256, 256);
       for (let i = 0; i < 5200; i++) {
-        c.fillStyle = ['#6e6b63', '#8b8880', '#75726a', '#948f83'][i % 4];
+        c.fillStyle = ['#1a1e26', '#282d37', '#232830', '#2d3340'][i % 4];
         c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
       }
-      c.strokeStyle = 'rgba(60,58,52,.55)'; c.strokeRect(0, 0, 256, 256);
+      c.strokeStyle = 'rgba(12,14,18,.7)'; c.strokeRect(0, 0, 256, 256);
     });
     carpet.repeat.set(9, 8); D.push(carpet);
     const floorGeo = new THREE.PlaneGeometry(18, 16); D.push(floorGeo);
-    const floor = new THREE.Mesh(floorGeo, mat(0xffffff, 1, { map: carpet }));
+    const floor = new THREE.Mesh(floorGeo, mat(0xffffff, 0.9, { map: carpet }));
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
-    // Ceiling tiles + fluorescent panels
+    // Dark acoustic slate ceiling + slim architectural LED linear troffers
     const tiles = canvasTex(256, 256, (c) => {
-      c.fillStyle = '#d9d7d0'; c.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 900; i++) { c.fillStyle = 'rgba(150,148,140,.5)'; c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
-      c.strokeStyle = '#a9a79f'; c.lineWidth = 4; c.strokeRect(0, 0, 256, 128); c.strokeRect(0, 128, 256, 128);
+      c.fillStyle = '#1b2029'; c.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 900; i++) { c.fillStyle = 'rgba(54,62,76,.45)'; c.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+      c.strokeStyle = '#0e1117'; c.lineWidth = 4; c.strokeRect(0, 0, 256, 128); c.strokeRect(0, 128, 256, 128);
     });
     tiles.repeat.set(7, 7); D.push(tiles);
     const ceilGeo = new THREE.PlaneGeometry(18, 16); D.push(ceilGeo);
-    const ceil = new THREE.Mesh(ceilGeo, mat(0xffffff, 1, { map: tiles }));
+    const ceil = new THREE.Mesh(ceilGeo, mat(0xffffff, 0.9, { map: tiles }));
     ceil.rotation.x = Math.PI / 2; ceil.position.y = 3.05; scene.add(ceil);
-    const panelMat = new THREE.MeshBasicMaterial({ color: 0xf7f9ec }); D.push(panelMat);
-    const frameMat = mat(0xb0aea6, 0.6, { metalness: 0.35 });
+    const panelMat = new THREE.MeshBasicMaterial({ color: 0xb8e8f8 }); D.push(panelMat);
+    const frameMat = mat(0x28303c, 0.45, { metalness: 0.65 });
     for (let x = -6; x <= 6; x += 3) for (let z = -5.4; z <= 5.4; z += 2.7) {
-      box(scene, 1.28, 0.04, 0.38, frameMat, x, 3.03, z);
-      const p = box(scene, 1.2, 0.03, 0.31, panelMat, x, 3.0, z); p.castShadow = false;
+      box(scene, 1.32, 0.04, 0.36, frameMat, x, 3.03, z);
+      const p = box(scene, 1.22, 0.028, 0.24, panelMat, x, 3.0, z); p.castShadow = false;
+      addLedStrip(scene, 1.28, 0.014, 0.022, x, 2.99, z + 0.17, Math.abs(x) === 3 ? 0xffa648 : 0x26e8ff, 0, 0, 0, false);
     }
 
     const brushed = getSharedBrushedMetalTextures(this.maxAniso);
+    const panelTex = getSharedFuturisticPanelTextures(this.maxAniso);
+    const walnutTex = createMahoganyTexture(this.maxAniso);
+    D.push(walnutTex);
     const grimeTex = getSharedCornerGrimeTexture();
     const glowTex = getSharedSoftGlowTexture();
     const sharedContactTex = createContactShadowTexture();
@@ -239,7 +258,7 @@ export class PhoneSimulation implements RoomSimulation {
     const propShadowMat = new THREE.MeshBasicMaterial({
       map: sharedContactTex,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.38,
       depthWrite: false,
     });
     D.push(propShadowGeo, propShadowMat);
@@ -251,58 +270,102 @@ export class PhoneSimulation implements RoomSimulation {
       parent.add(m);
     };
 
-    const wallMat = mat(0xcac6ba);
-    const partMat = mat(0xa8a294);          // beige cubicle fabric
-    const partMat2 = mat(0x979d9c);         // gray-green alternate
-    const trimMat = mat(0x5d5a52, 0.52, { roughnessMap: brushed.roughnessMap, bumpMap: brushed.bumpMap, bumpScale: 0.004 });
-    const deskMat = mat(0xb9b2a2, 0.68);
-    const darkMat = mat(0x35373c, 0.48, { roughnessMap: brushed.roughnessMap });
-    const paperMat = mat(0xf2f0e8, 1);
-    const screenMat = new THREE.MeshPhysicalMaterial({
-      color: 0x9db4c4,
-      emissive: 0x263844,
-      emissiveIntensity: 0.45,
-      roughness: 0.14,
-      clearcoat: 0.8,
-      clearcoatRoughness: 0.1,
+    const wallMat = mat(0x3a4656, 0.56, {
+      map: panelTex.map,
+      bumpMap: panelTex.bumpMap,
+      bumpScale: 0.01,
+      roughnessMap: panelTex.roughnessMap,
+      metalness: 0.28,
     });
+    const walnutColMat = mat(0x6b4733, 0.52, { map: walnutTex });
+    const partMat = mat(0x283240, 0.88);          // deep slate acoustic cubicle fabric
+    const partMat2 = mat(0x243438, 0.88);         // deep slate-teal alternate
+    const trimMat = mat(0x222832, 0.42, { roughnessMap: brushed.roughnessMap, bumpMap: brushed.bumpMap, bumpScale: 0.004, metalness: 0.72 });
+    const deskMat = mat(0x4a3528, 0.54, { map: walnutTex });
+    const darkMat = mat(0x181c24, 0.42, { roughnessMap: brushed.roughnessMap, metalness: 0.55 });
+    const paperMat = mat(0x9ca4ae, 0.92);
+    const screenTex = canvasTex(128, 80, (c) => {
+      c.fillStyle = '#0a121c'; c.fillRect(0, 0, 128, 80);
+      c.strokeStyle = '#28e6ff'; c.lineWidth = 2; c.strokeRect(4, 4, 120, 72);
+      c.fillStyle = '#18506c'; c.fillRect(10, 12, 46, 24);
+      c.fillStyle = '#d458ff'; c.fillRect(62, 12, 54, 10);
+      c.fillStyle = '#2cf2cc'; c.fillRect(62, 28, 42, 8);
+      for (let i = 0; i < 6; i++) {
+        c.fillStyle = i % 2 === 0 ? '#28e6ff' : '#ffaa44';
+        c.fillRect(10 + i * 18, 48, 12, 20 - (i % 3) * 4);
+      }
+    });
+    D.push(screenTex);
+    const screenMat = new THREE.MeshBasicMaterial({ map: screenTex });
     D.push(screenMat);
-    const chairMat = mat(0x44474f, 0.95);
-    const boxMat = mat(0xb08d63, 1);
+    const chairMat = mat(0x1f242c, 0.85);
+    const boxMat = mat(0x52483c, 0.88);
 
-    // Back + front walls with blinded windows (set reads both directions)
+    // Back + front walls with dark smoked city-glow blinds (set reads both directions)
     const blinds = canvasTex(128, 256, (c) => {
-      c.fillStyle = '#cdd3d2'; c.fillRect(0, 0, 128, 256);
+      c.fillStyle = '#141a24'; c.fillRect(0, 0, 128, 256);
       for (let y = 0; y < 256; y += 9) {
-        c.fillStyle = '#eef0ea'; c.fillRect(0, y, 128, 5);
-        c.fillStyle = 'rgba(110,118,118,.8)'; c.fillRect(0, y + 5, 128, 3);
+        c.fillStyle = '#283444'; c.fillRect(0, y, 128, 6);
+        c.fillStyle = y % 27 === 0 ? 'rgba(62,196,232,0.55)' : 'rgba(18,24,34,0.9)';
+        c.fillRect(0, y + 6, 128, 3);
       }
     });
     D.push(blinds);
-    const blindMat = mat(0xffffff, 0.9, { map: blinds });
+    const blindMat = mat(0x98bed6, 0.45, { map: blinds, emissive: 0x162b3d, emissiveIntensity: 0.42 });
     for (const wz of [-6.4, 7.2]) {
       box(scene, 18, 3.05, 0.15, wallMat, 0, 1.52, wz);
       for (let x = -6.4; x <= 6.4; x += 2.15) {
         box(scene, 1.7, 1.65, 0.06, trimMat, x, 1.85, wz + (wz < 0 ? 0.1 : -0.1));
         box(scene, 1.58, 1.53, 0.05, blindMat, x, 1.85, wz + (wz < 0 ? 0.14 : -0.14));
+        addLedStrip(scene, 1.66, 0.02, 0.02, x, 0.99, wz + (wz < 0 ? 0.14 : -0.14), 0x26d8ff, 0, 0, 0, false);
       }
     }
     for (const wx of [-8.2, 8.2]) box(scene, 0.15, 3.05, 16, wallMat, wx, 1.52, 0);
-    // Columns
-    for (const [x, z] of [[-3.6, -3.4], [3.6, -3.4], [-3.6, 3.8], [3.6, 3.8]] as const)
-      box(scene, 0.42, 3.05, 0.42, wallMat, x, 1.52, z);
+    // Walnut architectural structural columns + vertical amber LED edge trim
+    for (const [x, z] of [[-3.6, -3.4], [3.6, -3.4], [-3.6, 3.8], [3.6, 3.8]] as const) {
+      box(scene, 0.44, 3.05, 0.44, walnutColMat, x, 1.52, z);
+      addLedStrip(scene, 0.024, 2.75, 0.024, x + (x < 0 ? 0.23 : -0.23), 1.52, z, 0xffa648, 0, 0, 0, false);
+    }
+    addBaseboardBox(scene, 16.4, 0.11, 0.04, 0, 0.055, -6.32, 0, 0x5d5a52, D);
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.04, 0.11, 14, sx * 8.12, 0.055, 0.2, 0, 0x5d5a52, D);
+      addElectricalOutlet(scene, sx * 8.12, 0.38, -2.1, -sx * Math.PI / 2);
+      addElectricalOutlet(scene, sx * 8.12, 0.38, 1.4, -sx * Math.PI / 2);
+      addAirVent(scene, sx * 8.12, 2.55, -0.4, -sx * Math.PI / 2, 1.15);
+    }
+    addFloorCable(
+      scene,
+      [
+        [-1.65, 0.012, -1.5],
+        [-2.05, 0.012, -0.8],
+        [-1.65, 0.012, 0.6],
+      ],
+      0.01,
+      D,
+    );
+    addFloorCable(
+      scene,
+      [
+        [1.65, 0.012, -1.5],
+        [2.02, 0.012, -0.5],
+        [1.65, 0.012, 0.9],
+      ],
+      0.01,
+      D,
+    );
 
-    const partition = (x: number, z: number, len: number, ry: number, m = partMat) => {
+    const partition = (x: number, z: number, len: number, ry: number, m = partMat, ledHex = 0x22e4f2) => {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
       box(g, len, 1.52, 0.07, m, 0, 0.86, 0);
       box(g, len + 0.04, 0.05, 0.11, trimMat, 0, 1.645, 0);
       box(g, len, 0.1, 0.09, trimMat, 0, 0.05, 0);
+      addLedStrip(g, len - 0.12, 0.014, 0.016, 0, 1.615, 0.055, ledHex, 0, 0, 0, false);
       return g;
     };
     const deskUnit = (x: number, z: number, ry: number, clutter = 1) => {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
       box(g, 1.7, 0.05, 0.78, deskMat, 0, 0.74, 0);
-      box(g, 0.5, 0.68, 0.7, mat(0x8f8b80, 0.7), -0.56, 0.36, 0);   // pedestal drawers
+      box(g, 0.5, 0.68, 0.7, mat(0x232934, 0.55, { metalness: 0.4 }), -0.56, 0.36, 0);   // pedestal drawers
       box(g, 0.44, 0.03, 0.03, trimMat, -0.56, 0.58, 0.37);
       box(g, 0.44, 0.03, 0.03, trimMat, -0.56, 0.36, 0.37);
       box(g, 0.06, 0.72, 0.06, trimMat, 0.78, 0.36, 0.32);
@@ -312,7 +375,7 @@ export class PhoneSimulation implements RoomSimulation {
       box(g, 0.07, 0.3, 0.05, darkMat, 0.08, 0.93, -0.24);
       const mon = box(g, 0.56, 0.35, 0.04, darkMat, 0.08, 1.14, -0.22); mon.rotation.x = -0.06;
       const scr = box(g, 0.52, 0.31, 0.012, screenMat, 0.08, 1.14, -0.195); scr.rotation.x = -0.06; scr.castShadow = false;
-      box(g, 0.46, 0.025, 0.17, mat(0xd6d3ca, 0.8), 0.06, 0.785, 0.08);
+      box(g, 0.46, 0.025, 0.17, mat(0x1f242e, 0.65, { metalness: 0.35 }), 0.06, 0.785, 0.08);
       box(g, 0.2, 0.06, 0.24, darkMat, 0.66, 0.8, -0.12);
       if (clutter) {
         box(g, 0.3, 0.035, 0.22, paperMat, -0.5, 0.785, 0.12, 0.18);
@@ -336,31 +399,34 @@ export class PhoneSimulation implements RoomSimulation {
 
     // Cubicle rows either side of the aisle he stands in, plus depth both ways
     for (const sx of [-1, 1]) {
-      partition(sx * 1.55, -0.4, 4.6, Math.PI / 2, sx < 0 ? partMat : partMat2);
-      partition(sx * 2.75, -2.7, 2.5, 0);
-      partition(sx * 2.75, 1.9, 2.5, 0, partMat2);
+      partition(sx * 1.55, -0.4, 4.6, Math.PI / 2, sx < 0 ? partMat : partMat2, sx < 0 ? 0x22e4f2 : 0xff9e44);
+      partition(sx * 2.75, -2.7, 2.5, 0, partMat, 0x2cf2cc);
+      partition(sx * 2.75, 1.9, 2.5, 0, partMat2, 0xd84cff);
       deskUnit(sx * 2.7, -1.5, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
       deskUnit(sx * 2.7, 0.9, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
       deskUnit(sx * 4.9, -3.9, 0);
       deskUnit(sx * 4.9, 3.2, Math.PI);
-      partition(sx * 4.9, -4.55, 3.4, 0);
-      partition(sx * 4.9, 3.85, 3.4, 0, partMat2);
+      partition(sx * 4.9, -4.55, 3.4, 0, partMat, 0x26d8ff);
+      partition(sx * 4.9, 3.85, 3.4, 0, partMat2, 0xffa648);
     }
     deskUnit(-1.9, -4.6, 0); deskUnit(1.4, -4.6, 0, 0);
-    partition(0, -5.25, 5.2, 0);
+    partition(0, -5.25, 5.2, 0, partMat, 0x2cf2cc);
     deskUnit(-2.2, 5.6, Math.PI); deskUnit(2.0, 5.6, Math.PI, 0);
-    partition(0, 6.25, 5.6, 0, partMat2);
-    // Water cooler + copier + plant: the mundane tells
-    box(scene, 0.36, 1.0, 0.36, mat(0xd8d5cc, 0.6), -1.7, 0.5, -3.3);
+    partition(0, 6.25, 5.6, 0, partMat2, 0xd84cff);
+
+    // Sleek dark water cooler + futuristic copier + server racks + wall telemetry displays
+    box(scene, 0.36, 1.0, 0.36, mat(0x202630, 0.45, { metalness: 0.55 }), -1.7, 0.5, -3.3);
+    addLedStrip(scene, 0.24, 0.02, 0.02, -1.7, 0.88, -3.11, 0x28e8ff, 0, 0, 0, false);
     const jugGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.42, 14); D.push(jugGeo);
-    const jug = new THREE.Mesh(jugGeo, mat(0x9fc2d4, 0.25, { transparent: true, opacity: 0.75 }));
+    const jug = new THREE.Mesh(jugGeo, mat(0x46b8e0, 0.2, { transparent: true, opacity: 0.72, emissive: 0x104458, emissiveIntensity: 0.45 }));
     jug.position.set(-1.7, 1.22, -3.3); scene.add(jug);
-    box(scene, 1.15, 0.95, 0.65, mat(0xcac7bd, 0.65), 2.1, 0.48, -3.5);
+    box(scene, 1.15, 0.95, 0.65, mat(0x232934, 0.5, { metalness: 0.5 }), 2.1, 0.48, -3.5);
     box(scene, 0.9, 0.1, 0.55, darkMat, 2.1, 1.0, -3.5);
     box(scene, 0.3, 0.02, 0.22, paperMat, 2.1, 1.07, -3.5, 0.1);
+    addLedStrip(scene, 0.72, 0.018, 0.02, 2.1, 0.94, -3.16, 0x2ef2cc, 0, 0, 0, false);
     const potGeo = new THREE.CylinderGeometry(0.2, 0.16, 0.38, 12); D.push(potGeo);
-    const pot = new THREE.Mesh(potGeo, mat(0x6d6a61)); pot.position.set(1.75, 0.19, 2.9); scene.add(pot);
-    const leafMat = mat(0x4a6b45, 1);
+    const pot = new THREE.Mesh(potGeo, mat(0x282d34, 0.7)); pot.position.set(1.75, 0.19, 2.9); scene.add(pot);
+    const leafMat = mat(0x385838, 0.88);
     for (let i = 0; i < 9; i++) {
       const lg = new THREE.ConeGeometry(0.07, 0.85, 5); D.push(lg);
       const leaf = new THREE.Mesh(lg, leafMat);
@@ -369,24 +435,32 @@ export class PhoneSimulation implements RoomSimulation {
       leaf.rotation.set(Math.sin(a) * 0.45, 0, Math.cos(a) * 0.45);
       scene.add(leaf);
     }
-    // Wall clock + plain notice board (no logos, no names)
+
+    // Wall clock + telemetry consoles + perimeter server racks + flight cases
     const clockGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.045, 24); D.push(clockGeo);
-    const clock = new THREE.Mesh(clockGeo, mat(0xf0eee6, 0.7));
+    const clock = new THREE.Mesh(clockGeo, mat(0x28323e, 0.4, { emissive: 0x10222d, emissiveIntensity: 0.35 }));
     clock.rotation.x = Math.PI / 2; clock.position.set(0, 2.62, -6.28); scene.add(clock);
-    box(scene, 0.025, 0.13, 0.02, darkMat, 0.03, 2.66, -6.24);
-    box(scene, 1.5, 1.0, 0.05, mat(0x9a7c5c, 1), -4.4, 1.75, -6.3);
-    for (let i = 0; i < 8; i++)
-      box(scene, 0.2, 0.27, 0.012, paperMat, -4.95 + (i % 4) * 0.36, 1.95 - Math.floor(i / 4) * 0.42, -6.26, (i % 3 - 1) * 0.05);
+    box(scene, 0.025, 0.13, 0.02, mat(0x26e8ff, 0.3, { emissive: 0x26e8ff }), 0.03, 2.66, -6.24);
+    addWallTelemetryScreen(scene, -4.4, 1.75, -6.28, 0, 1.55, 0.95, '#26e8ff', '#ff9e44');
+    addWallTelemetryScreen(scene, 4.4, 1.75, -6.28, 0, 1.35, 0.82, '#d84cff', '#2ef2cc');
+    addWallTelemetryScreen(scene, -8.08, 1.8, -1.8, Math.PI / 2, 1.4, 0.85, '#2cf2cc', '#ff9e44');
+    addWallTelemetryScreen(scene, 8.08, 1.8, 1.2, -Math.PI / 2, 1.4, 0.85, '#ff9e44', '#26e8ff');
+    addServerTelemetryRack(scene, -6.8, 0, -5.5, 0, 0x26e8ff, 0xd84cff);
+    addServerTelemetryRack(scene, 6.8, 0, -5.5, 0, 0xffa648, 0x26e8ff);
+    addServerTelemetryRack(scene, -6.8, 0, 5.8, Math.PI, 0x2cf2cc, 0xd84cff);
+    addServerTelemetryRack(scene, 6.8, 0, 5.8, Math.PI, 0x26e8ff, 0xffa648);
+    addFlightCaseCluster(scene, -2.5, 0, -3.7, 0.4, 0x26e8ff);
+    addFlightCaseCluster(scene, 2.6, 0, 3.8, -0.5, 0xffa648);
 
     floorShadow(-1.7, -3.3, 0.55, 0.55);
     floorShadow(2.1, -3.5, 1.35, 0.85);
     floorShadow(1.75, 2.9, 0.52, 0.52);
 
-    // Baseboard corner grime + subtle overhead fluorescent bounce pools along the aisle
+    // Baseboard corner grime + subtle cool-teal overhead bounce pools along the aisle
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.42,
       depthWrite: false,
     });
     const grimeWallGeo = new THREE.PlaneGeometry(16.4, 0.55);
@@ -402,7 +476,7 @@ export class PhoneSimulation implements RoomSimulation {
     const fluorPoolGeo = new THREE.PlaneGeometry(2.6, 2.6);
     const fluorPoolMat = new THREE.MeshBasicMaterial({
       map: glowTex,
-      color: 0xf6f9ec,
+      color: 0x3ec8e8,
       transparent: true,
       opacity: 0.14,
       blending: THREE.AdditiveBlending,

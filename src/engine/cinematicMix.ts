@@ -1,4 +1,4 @@
-import { CameraMode } from './cinematicDirector';
+import { CameraMode, CrashZoomEvent, evaluateCrashZoomMultiplier } from './cinematicDirector';
 import {
   BAR_INTERVAL,
   SCENES,
@@ -17,6 +17,7 @@ export interface MixCut {
   cameraMode: CameraMode;
   role: 'establish' | 'verse' | 'lift' | 'build' | 'climax' | 'chorus' | 'valley' | 'surge' | 'outro';
   note: string;
+  officeZooms?: CrashZoomEvent[];
 }
 
 export interface CinematicMixPlan {
@@ -223,6 +224,28 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
               ? 'Closing frame'
               : `${slot.role} (${cameraMode})`;
 
+    const comedyZoomPool = new Set<SceneId>([8, 11, 14, 15, 18, 19, 20, 21, 22, 23]);
+    const highComedy = new Set<SceneId>([22, 23, 14, 19, 20]);
+    let officeZooms: CrashZoomEvent[] | undefined;
+    const cutDur = endSec - startSec;
+    if (
+      comedyZoomPool.has(sceneId) &&
+      cutDur >= 3.2 &&
+      rng() < (highComedy.has(sceneId) ? 0.72 : 0.45)
+    ) {
+      const offset = Math.min(cutDur * 0.42, 0.9 + rng() * 1.1);
+      const holdSec = Math.max(0.85, Math.min(1.65, cutDur - offset - 0.85));
+      officeZooms = [
+        {
+          atSec: startSec + offset,
+          mult: 1.85 + rng() * 0.55,
+          inSec: 0.3,
+          holdSec,
+          outSec: 0.42,
+        },
+      ];
+    }
+
     cuts.push({
       index: i,
       startBar: slot.startBar,
@@ -233,11 +256,17 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
       sceneTitle: SCENE_TITLE_MAP[sceneId],
       cameraMode,
       role: slot.role,
-      note,
+      note: officeZooms ? `${note} · Office zoom` : note,
+      officeZooms,
     });
   }
 
   return { seed, cuts };
+}
+
+export function evaluateMixZoomAt(cut: MixCut, timeSec: number): number {
+  if (!cut.officeZooms || cut.officeZooms.length === 0) return 1;
+  return evaluateCrashZoomMultiplier(timeSec, cut.officeZooms);
 }
 
 export function evaluateMixAt(

@@ -146,18 +146,18 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.moonRays = [];
     this.orbitProps = [];
 
-    scene.background = new THREE.Color(0x232d3f);
-    scene.fog = new THREE.FogExp2(0x232d3f, 0.006);
+    scene.background = new THREE.Color(0x0a0e16);
+    scene.fog = new THREE.FogExp2(0x0a0e16, 0.022);
 
     const woodTex = createDarkWoodPlankTextures(this.maxAniso, 5, 5);
     const shadowTex = createContactShadowTexture();
     this.disposables.push(woodTex.map, woodTex.bumpMap, shadowTex);
 
-    // Readable nocturnal bedroom illumination: cold silver-blue moonlight + warm bedside lamp + amber hallway crack
-    this.hemiLight = new THREE.HemisphereLight(0xcce0ff, 0x74604f, 1.95);
+    // Spooky nocturnal chiaroscuro: deep dark shadows + raking cold moonlight through blinds + warm bedside lamp & hallway crack
+    this.hemiLight = new THREE.HemisphereLight(0x88a8dc, 0x1d1714, 0.56);
     scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xe6f1ff, 1.9);
+    this.keyLight = new THREE.DirectionalLight(0xd2e6ff, 1.65);
     this.keyLight.position.set(-2.6, 2.95, -0.35); // cold key from left window blinds
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -168,25 +168,25 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
-    // Raking moonlight across the mattress, air gap & right-facing side profile
-    this.moonLight = new THREE.DirectionalLight(0xbcd6ff, 2.05);
+    // Raking moonlight carving out mattress edge, air gap & arched silhouette
+    this.moonLight = new THREE.DirectionalLight(0xa2c3f8, 2.15);
     this.moonLight.position.set(2.2, 2.9, 1.2);
     scene.add(this.moonLight);
 
-    this.fillLight = new THREE.DirectionalLight(0xd9e4f8, 1.4);
+    this.fillLight = new THREE.DirectionalLight(0xa6badb, 0.42);
     this.fillLight.position.set(1.5, 2.2, 2.8);
     scene.add(this.fillLight);
 
-    this.roomFillLight = new THREE.PointLight(0x90abdb, 2.4, 15, 1.1);
+    this.roomFillLight = new THREE.PointLight(0x6e8bbd, 0.72, 14, 1.35);
     this.roomFillLight.position.set(0.9, 2.55, 0.55);
     scene.add(this.roomFillLight);
 
-    this.lampLight = new THREE.PointLight(0xffd294, 3.3, 10.0, 1.35);
+    this.lampLight = new THREE.PointLight(0xffbd6b, 2.35, 8.5, 1.45);
     this.lampLight.position.set(-1.22, 1.12, -0.94);
     scene.add(this.lampLight);
 
     // Warm hallway spill from cracked bedroom door on back-left wall (-1.95), visible in side-profile shots
-    this.hallwayLight = new THREE.SpotLight(0xffc37d, 4.8, 10.5, 0.85, 0.65, 1.15);
+    this.hallwayLight = new THREE.SpotLight(0xffb563, 3.8, 10.0, 0.8, 0.68, 1.25);
     this.hallwayLight.position.set(-1.95, 1.72, -2.25);
     this.hallwayLight.target.position.set(-0.3, 0.12, -0.35);
     scene.add(this.hallwayLight);
@@ -209,7 +209,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.manShadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.58,
       depthWrite: false,
     });
     this.manShadow = new THREE.Mesh(msGeo, this.manShadowMat);
@@ -249,24 +249,24 @@ export class PossessedLevitationSimulation implements RoomSimulation {
   ): void {
     const D = this.disposables;
 
-    // Plaster bedroom wall texture (readable slate plaster with subtle grain & wainscot band)
+    // Moody slate-navy bedroom plaster wall texture with wainscot shadow & plaster grain
     const wallTex = makeCanvasTexture(
       512,
       512,
       (c, w, h) => {
         const g = c.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, '#7888a3');
-        g.addColorStop(0.68, '#62708a');
-        g.addColorStop(1, '#4b566b');
+        g.addColorStop(0, '#465166');
+        g.addColorStop(0.68, '#353d4e');
+        g.addColorStop(1, '#242a37');
         c.fillStyle = g;
         c.fillRect(0, 0, w, h);
         // Subtle wainscot shadow band along lower wall
-        c.fillStyle = 'rgba(26, 32, 44, 0.22)';
+        c.fillStyle = 'rgba(12, 15, 22, 0.32)';
         c.fillRect(0, h * 0.72, w, h * 0.28);
-        c.fillStyle = 'rgba(210, 222, 244, 0.14)';
+        c.fillStyle = 'rgba(160, 178, 210, 0.12)';
         c.fillRect(0, h * 0.715, w, 4);
         for (let i = 0; i < 3600; i++) {
-          c.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.035)';
+          c.fillStyle = i % 2 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.045)';
           c.fillRect((i * 137) % w, (i * 251) % h, 2, 2);
         }
       },
@@ -276,12 +276,12 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     wallTex.repeat.set(3, 1);
     D.push(wallTex);
 
-    // Readable warm aged oak/walnut wood plank texture (avoids crushed 0.003 linear black)
+    // Readable dark walnut wood plank texture
     const warmWoodMap = makeCanvasTexture(
       512,
       512,
       (c, w, h) => {
-        c.fillStyle = '#6c4f3a';
+        c.fillStyle = '#4e3829';
         c.fillRect(0, 0, w, h);
         const planks = 8;
         const pw = w / planks;
@@ -292,16 +292,16 @@ export class PossessedLevitationSimulation implements RoomSimulation {
         };
         for (let p = 0; p < planks; p++) {
           const x0 = p * pw;
-          const base = 92 + Math.floor(rand() * 26);
-          c.fillStyle = `rgb(${base + 24}, ${Math.floor(base * 0.84)}, ${Math.floor(base * 0.62)})`;
+          const base = 74 + Math.floor(rand() * 22);
+          c.fillStyle = `rgb(${base + 18}, ${Math.floor(base * 0.82)}, ${Math.floor(base * 0.6)})`;
           c.fillRect(x0, 0, pw, h);
           for (let y = 0; y < h; y += 2) {
-            const grain = Math.sin(y * 0.08 + p * 2.1) * 10 + (rand() - 0.5) * 8;
-            const gLum = Math.max(58, Math.min(148, Math.floor(base + grain)));
-            c.fillStyle = `rgba(${gLum + 22}, ${Math.floor(gLum * 0.82)}, ${Math.floor(gLum * 0.6)}, 0.45)`;
+            const grain = Math.sin(y * 0.08 + p * 2.1) * 9 + (rand() - 0.5) * 7;
+            const gLum = Math.max(42, Math.min(122, Math.floor(base + grain)));
+            c.fillStyle = `rgba(${gLum + 18}, ${Math.floor(gLum * 0.8)}, ${Math.floor(gLum * 0.58)}, 0.48)`;
             c.fillRect(x0 + 1, y, pw - 2, 2);
           }
-          c.fillStyle = '#332216';
+          c.fillStyle = '#24170f';
           c.fillRect(x0, 0, 2, h);
         }
       },
@@ -314,25 +314,25 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     const wallMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: wallTex,
-      roughness: 0.86,
+      roughness: 0.88,
       metalness: 0.02,
     });
     const ceilingMat = new THREE.MeshStandardMaterial({
-      color: 0x59647a,
-      roughness: 0.9,
+      color: 0x2a3140,
+      roughness: 0.92,
     });
     const trimMat = new THREE.MeshStandardMaterial({
-      color: 0xc8aa8c,
+      color: 0xa4886c,
       map: warmWoodMap,
       roughness: 0.62,
     });
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0xc8a484,
+      color: 0xa68366,
       map: warmWoodMap,
       bumpMap: woodTex.bumpMap,
       bumpScale: 0.014,
-      roughness: 0.55,
-      metalness: 0.04,
+      roughness: 0.5,
+      metalness: 0.06,
     });
     const darkWoodMat = new THREE.MeshStandardMaterial({
       color: 0xd6ae88,
@@ -1101,25 +1101,25 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       op.mesh.rotation.set(orb * 0.4, t * orb * 0.6, orb * 0.3);
     }
 
-    // Horror-dark yet ALWAYS readable: bedside lamp + cold moonlight through blinds + warm ajar door
+    // Spooky horror-dark yet ALWAYS readable: bedside lamp flicker + cold moonlight through blinds + warm ajar door
     const lampFlicker = song.isSilence
       ? 1
-      : 1 - song.climaxFactor * (0.24 + Math.max(0, Math.sin(t * 17)) * 0.2);
+      : 1 - song.climaxFactor * (0.34 + Math.max(0, Math.sin(t * 19)) * 0.28);
     const lightLevel = song.isSilence
-      ? 0.98
-      : clamp01(1 - song.firstLiftFactor * 0.1 - song.peakWindowFactor * 0.22 - song.surgeFactor * 0.12);
+      ? 0.92
+      : clamp01(1 - song.firstLiftFactor * 0.18 - song.peakWindowFactor * 0.36 - song.surgeFactor * 0.22);
 
-    this.lampLight.intensity = 3.3 * lightLevel * lampFlicker;
-    this.lampShadeMat.emissiveIntensity = 1.45 * lightLevel * lampFlicker;
-    this.hallwayLight.intensity = 4.8 + (1 - lightLevel) * 1.8;
-    this.keyLight.intensity = 1.9 + (1 - lightLevel) * 0.75;
-    this.moonLight.intensity = 2.05 + (1 - lightLevel) * 1.1;
-    this.fillLight.intensity = 1.4 + (1 - lightLevel) * 0.35;
-    this.roomFillLight.intensity = 2.4 * (0.9 + 0.1 * lightLevel);
-    this.hemiLight.intensity = 1.95 * (0.92 + 0.08 * lightLevel);
+    this.lampLight.intensity = 2.35 * lightLevel * lampFlicker;
+    this.lampShadeMat.emissiveIntensity = 1.25 * lightLevel * lampFlicker;
+    this.hallwayLight.intensity = 3.8 + (1 - lightLevel) * 1.4;
+    this.keyLight.intensity = 1.65 + (1 - lightLevel) * 0.65;
+    this.moonLight.intensity = 2.15 + (1 - lightLevel) * 0.95;
+    this.fillLight.intensity = 0.42 + (1 - lightLevel) * 0.18;
+    this.roomFillLight.intensity = 0.72 * (0.85 + 0.15 * lightLevel);
+    this.hemiLight.intensity = 0.56 * (0.85 + 0.15 * lightLevel);
 
     for (let i = 0; i < this.moonRays.length; i++) {
-      this.moonRays[i].opacity = 0.06 + (1 - lightLevel) * 0.045;
+      this.moonRays[i].opacity = 0.075 + (1 - lightLevel) * 0.045;
     }
 
     if (!song.isSilence) {
@@ -1138,7 +1138,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       cameraOverride: true,
       focusDistance: this.camera.position.distanceTo(this._levLook),
       aperture: 0.045,
-      exposure: 1.56 + lightLevel * 0.14,
+      exposure: 1.22 + lightLevel * 0.1,
     };
   }
 

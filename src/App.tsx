@@ -18,6 +18,8 @@ import {
   Shuffle,
   Download,
   Camera,
+  Images,
+  Layers,
 } from 'lucide-react';
 import {
   SCENES,
@@ -33,6 +35,7 @@ import { AssetStore, AssetStatus } from './engine/AssetStore';
 import { QualityMode, RoomStage, RoomSimulation } from './engine/RoomStage';
 import {
   evaluateMixAt,
+  evaluateMixZoomAt,
   generateCinematicMix,
   nextMixSeed,
 } from './engine/cinematicMix';
@@ -45,6 +48,11 @@ import {
   renderStillFrame,
   renderVideoDeterministically,
 } from './engine/videoExporter';
+import {
+  exportAllStillsContactSheetAndZip,
+  exportSceneStills3Pack,
+  exportThumbnailsPack,
+} from './engine/filmStills';
 import { drawScene22BroadcastHud } from './scenes/scene22Hud';
 import { EyeRoomSimulation } from './scenes/scene1EyeRoom';
 import { PossessedLevitationSimulation } from './scenes/scene2PossessedLevitation';
@@ -142,6 +150,8 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   jawJsonName: null,
   monarchImageCount: 0,
   monarchImageNames: [],
+  albumCoverCount: 0,
+  albumCoverNames: [],
   notice: null,
   restoringFromDb: false,
   hasSavedCache: false,
@@ -339,10 +349,12 @@ export default function App() {
 
         let targetScene = sceneIdRef.current;
         let targetCam = cameraModeRef.current;
+        let mixZoomMult = 1;
         if (mixEnabledRef.current) {
           const m = evaluateMixAt(mixPlanRef.current, t);
           targetScene = m.cut.sceneId;
           targetCam = m.cut.cameraMode;
+          mixZoomMult = evaluateMixZoomAt(m.cut, t);
           if (isPlaying && m.nextCut && m.timeUntilNext <= 1.2) {
             stage.prewarmSimulation(
               m.nextCut.sceneId,
@@ -357,7 +369,7 @@ export default function App() {
         }
 
         const song = evaluateSongState(t);
-        stage.renderFrame(song, isPlaying ? rawDt : 0, assets, targetCam);
+        stage.renderFrame(song, isPlaying ? rawDt : 0, assets, targetCam, mixZoomMult);
 
         if (targetScene === 22) {
           drawLiveScene22Hud(t);
@@ -556,6 +568,117 @@ export default function App() {
       setExportNotice(err instanceof Error ? err.message : 'Still export failed.');
     }
   }, [mixEnabled, mixPlan, sceneId, cameraMode, exportRes]);
+
+  const handleExportFilmStills = useCallback(async () => {
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    const wasPlaying = playingRef.current;
+    const savedTime = timeRef.current;
+    setPlaying(false);
+    audioRef.current?.syncMedia(savedTime, false);
+
+    const abort = new AbortController();
+    exportAbortRef.current = abort;
+    setIsRendering(true);
+    setExportResult(null);
+    setExportNotice(null);
+    setExportProgress({
+      phase: 'preparing',
+      frame: 0,
+      totalFrames: SCENES.length * 3,
+      timeSec: 0,
+      percent: 0,
+      sceneId: activeDisplaySceneId,
+      statusText: 'Preparing 2x supersampled 69-frame Film Stills...',
+    });
+
+    try {
+      const { sheetFilename, zipFilename } = await exportAllStillsContactSheetAndZip({
+        stage: stageRef.current,
+        assets: assetsRef.current,
+        createSimulation,
+        restoreSceneId: activeDisplaySceneId,
+        signal: abort.signal,
+        onProgress: (info) => setExportProgress(info),
+      });
+      setExportNotice(`Saved ${sheetFilename} + ${zipFilename}`);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setExportNotice('Film stills export canceled.');
+      } else {
+        setExportNotice(err instanceof Error ? err.message : 'Film stills export failed.');
+      }
+    } finally {
+      exportAbortRef.current = null;
+      setIsRendering(false);
+      timeRef.current = savedTime;
+      setTimeSec(savedTime);
+      audioRef.current?.syncMedia(savedTime, wasPlaying);
+      setPlaying(wasPlaying);
+    }
+  }, [activeDisplaySceneId]);
+
+  const handleExportScene3Pack = useCallback(async () => {
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    setExportNotice(null);
+    try {
+      const targetScene = mixEnabled ? evaluateMixAt(mixPlan, timeRef.current).cut.sceneId : sceneId;
+      if (stageRef.current.getActiveSceneId() !== targetScene) {
+        stageRef.current.activateScene(targetScene, () => createSimulation(targetScene), assetsRef.current);
+      }
+      const filename = await exportSceneStills3Pack(stageRef.current, assetsRef.current, targetScene);
+      setExportNotice(`Saved 3-pack (wide/hero/close): ${filename}`);
+    } catch (err) {
+      setExportNotice(err instanceof Error ? err.message : 'Scene 3-pack export failed.');
+    }
+  }, [mixEnabled, mixPlan, sceneId]);
+
+  const handleExportThumbnails = useCallback(async () => {
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    const wasPlaying = playingRef.current;
+    const savedTime = timeRef.current;
+    setPlaying(false);
+    audioRef.current?.syncMedia(savedTime, false);
+
+    const abort = new AbortController();
+    exportAbortRef.current = abort;
+    setIsRendering(true);
+    setExportResult(null);
+    setExportNotice(null);
+    setExportProgress({
+      phase: 'preparing',
+      frame: 0,
+      totalFrames: 15,
+      timeSec: 0,
+      percent: 0,
+      sceneId: activeDisplaySceneId,
+      statusText: 'Preparing 1280x720 / 1080x1080 / 1080x1920 thumbnails...',
+    });
+
+    try {
+      const filename = await exportThumbnailsPack({
+        stage: stageRef.current,
+        assets: assetsRef.current,
+        createSimulation,
+        restoreSceneId: activeDisplaySceneId,
+        signal: abort.signal,
+        onProgress: (info) => setExportProgress(info),
+      });
+      setExportNotice(`Saved 15 multi-aspect thumbnails: ${filename}`);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setExportNotice('Thumbnails export canceled.');
+      } else {
+        setExportNotice(err instanceof Error ? err.message : 'Thumbnails export failed.');
+      }
+    } finally {
+      exportAbortRef.current = null;
+      setIsRendering(false);
+      timeRef.current = savedTime;
+      setTimeSec(savedTime);
+      audioRef.current?.syncMedia(savedTime, wasPlaying);
+      setPlaying(wasPlaying);
+    }
+  }, [activeDisplaySceneId]);
 
   const handleCancelRender = useCallback(() => {
     exportAbortRef.current?.abort();
@@ -1085,22 +1208,50 @@ export default function App() {
                 </div>
 
                 {!isRendering ? (
-                  <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div className="space-y-2 pt-1">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleStartVideoRender}
+                        className="flex items-center justify-center gap-1.5 rounded bg-emerald-400 px-3 py-2 font-medium text-zinc-950 hover:bg-emerald-300 transition-colors"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Render Video</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRenderStill}
+                        className="flex items-center justify-center gap-1.5 rounded bg-zinc-800 px-3 py-2 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
+                      >
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>Still Frame</span>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportFilmStills}
+                        className="flex items-center justify-center gap-1.5 rounded bg-amber-300 px-2.5 py-2 font-medium text-zinc-950 hover:bg-amber-200 transition-colors"
+                      >
+                        <Images className="h-3.5 w-3.5" />
+                        <span>Film Stills (Sheet + ZIP)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportScene3Pack}
+                        className="flex items-center justify-center gap-1.5 rounded bg-zinc-800 px-2.5 py-2 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
+                      >
+                        <Layers className="h-3.5 w-3.5" />
+                        <span>Scene 3-Pack</span>
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      onClick={handleStartVideoRender}
-                      className="flex items-center justify-center gap-1.5 rounded bg-emerald-400 px-3 py-2 font-medium text-zinc-950 hover:bg-emerald-300 transition-colors"
+                      onClick={handleExportThumbnails}
+                      className="flex w-full items-center justify-center gap-1.5 rounded bg-zinc-800 px-3 py-2 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
                     >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>Render Video</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRenderStill}
-                      className="flex items-center justify-center gap-1.5 rounded bg-zinc-800 px-3 py-2 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
-                    >
-                      <Camera className="h-3.5 w-3.5" />
-                      <span>Still Frame</span>
+                      <Film className="h-3.5 w-3.5" />
+                      <span>Thumbnails (ZIP)</span>
                     </button>
                   </div>
                 ) : (

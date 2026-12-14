@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BAR_INTERVAL, SceneId, SongState, easeInOutCubic } from './songMap';
+import { applyCraneCameraOrientation } from './craneRig';
 
 export type CameraMode = 'sequence' | 'one-take';
 
@@ -21,6 +22,8 @@ export interface CameraShot {
   /** Telescoping robotic-arm crane: posA/posB are head positions reached
    *  from this fixed floor base by boom swing + lift + telescope. */
   crane?: { base: [number, number, number] };
+  /** Smooth camera roll range in degrees (supports 0 -> 180 upside-down crane inversions). */
+  rollDeg?: [number, number];
 }
 
 export interface EvaluatedLens {
@@ -34,6 +37,55 @@ export function focalMmToFovDeg(mm: number): number {
   const sensorH = 24.0;
   return THREE.MathUtils.radToDeg(2 * Math.atan(sensorH / (2 * mm)));
 }
+
+export interface CrashZoomEvent {
+  atSec: number;
+  mult: number;
+  inSec?: number;
+  holdSec?: number;
+  outSec?: number;
+}
+
+export function evaluateCrashZoomMultiplier(
+  t: number,
+  events: readonly CrashZoomEvent[],
+): number {
+  let peak = 1;
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    const inS = ev.inSec ?? 0.34;
+    const holdS = ev.holdSec ?? 1.55;
+    const outS = ev.outSec ?? 0.48;
+    const tInEnd = ev.atSec + inS;
+    const tHoldEnd = tInEnd + holdS;
+    const tOutEnd = tHoldEnd + outS;
+    if (t < ev.atSec || t > tOutEnd) continue;
+
+    let m = 1;
+    if (t < tInEnd) {
+      const u = (t - ev.atSec) / Math.max(0.05, inS);
+      const ease = 1 - Math.pow(1 - u, 3.2);
+      const settle = u > 0.55 ? Math.sin(u * Math.PI) * 0.06 : 0;
+      m = 1 + (ev.mult - 1) * (ease + settle);
+    } else if (t < tHoldEnd) {
+      m = ev.mult;
+    } else if (outS > 0.01) {
+      const u = (t - tHoldEnd) / outS;
+      const ease = u * u * (3 - 2 * u);
+      m = ev.mult + (1 - ev.mult) * ease;
+    }
+    if (m > peak) peak = m;
+  }
+  return peak;
+}
+
+const SCENE_11_CRASH_ZOOMS: readonly CrashZoomEvent[] = [
+  { atSec: 21.8, mult: 2.1, holdSec: 1.6 },
+  { atSec: 53.5, mult: 2.2, holdSec: 1.5 },
+  { atSec: 77.6, mult: 2.35, holdSec: 1.75 },
+  { atSec: 132.0, mult: 2.15, holdSec: 1.6 },
+  { atSec: 184.5, mult: 2.2, holdSec: 1.55 },
+];
 
 const _clamp01 = (v: number) => THREE.MathUtils.clamp(v, 0, 1);
 // Smootherstep: zero velocity AND zero acceleration at both ends — a heavy
@@ -208,13 +260,13 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-3.8, 3.8, 7.2], posB: [0, 1.5, 6.6], lookA: [0, 1.45, -0.5], lookB: [0, 1.35, 0], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // crane down
     { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-3.6, 1.45, 5.6], posB: [3.4, 1.42, 5.3], lookA: [0, 1.35, 0], lookB: [0, 1.35, 0], aperture: 0 }, // eye track
     { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [2.6, 0.85, 4.9], posB: [-1.5, 1.55, 3.2], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0.08 }, // low dolly in
-    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.5, 1.58, 3], posB: [3.8, 3.7, 7], lookA: [0, 1.45, 0], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // crane up/out
-    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [1.2, 3.9, 6.8], posB: [-3.8, 3.8, 7.2], lookA: [0, 1.45, -0.5], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // high boom swing
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.5, 1.58, 3], posB: [3.8, 4.4, 5.2], lookA: [0, 1.45, 0], lookB: [0, 1.15, -0.5], crane: { base: [0, 0.55, 9.5] }, rollDeg: [0, 180], aperture: 0 }, // smooth gradual upside-down crane up/out
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [1.2, 4.6, 4.2], posB: [-3.8, 3.8, 7.2], lookA: [0, 1.15, -0.5], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, rollDeg: [180, 0], aperture: 0 }, // smooth inverted -> upright swing
     { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [3.4, 1.42, 5.3], posB: [-1.5, 1.55, 3.2], lookA: [0, 1.35, 0], lookB: [0, 1.45, 0], aperture: 0.1 }, // dolly in
-    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-2.6, 0.8, 5.2], posB: [1.2, 3.9, 6.8], lookA: [0, 1.45, 0], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // low-to-high crane
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-2.6, 0.8, 5.2], posB: [0.4, 5.1, 2.2], lookA: [0, 1.45, 0], lookB: [0, 1.15, -0.2], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // eye-level -> top-down crane
     { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.5, 1.55, 3.2], posB: [2.6, 0.85, 4.9], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0.06 }, // build push
-    { startBar: 32, endBar: 35, focalMm: 23, focalMmB: 26, posA: [-3.2, 0.9, 5.4], posB: [2, 4.1, 6.3], lookA: [0, 1.4, 0], lookB: [0, 1.65, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // 1:18 centre wakes, boom lifts to row+screen
-    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [3.8, 3.7, 7], posB: [0, 1.5, 6.6], lookA: [0, 1.45, -0.5], lookB: [0, 1.35, 0], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // crane descend
+    { startBar: 32, endBar: 35, focalMm: 23, focalMmB: 26, posA: [-3.2, 0.9, 5.4], posB: [2, 4.6, 5.6], lookA: [0, 1.4, 0], lookB: [0, 1.35, -0.5], crane: { base: [0, 0.55, 9.5] }, rollDeg: [0, -180], aperture: 0 }, // 1:18 smooth upside-down crane reveal
+    { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [3.8, 3.7, 7], posB: [0, 1.5, 6.6], lookA: [0, 1.45, -0.5], lookB: [0, 1.35, 0], crane: { base: [0, 0.55, 9.5] }, rollDeg: [-180, 0], aperture: 0 }, // crane descend back upright
     { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [3.4, 1.42, 5.3], posB: [-3.6, 1.45, 5.6], lookA: [0, 1.35, 0], lookB: [0, 1.35, 0], aperture: 0 }, // reverse track
     { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-3.8, 3.8, 7.2], posB: [1.2, 3.9, 6.8], lookA: [0, 1.45, -0.5], lookB: [0, 1.45, -0.5], crane: { base: [0, 0.55, 9.5] }, aperture: 0 }, // high reveal
     { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.5, 1.58, 3], posB: [-1.5, 1.55, 3.2], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0.12 }, // medium arc
@@ -264,10 +316,10 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.4, 3.6, 3.8], posB: [0, 1.7, 4.9], lookA: [0, 1, -0.3], lookB: [0, 1.2, 0], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // crane down
     { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.1, 1.75, 4.2], posB: [2.1, 1.72, 3.9], lookA: [0, 1.2, 0], lookB: [0, 1.2, 0], aperture: 0 }, // eye track
     { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [1.8, 1.48, 3.6], posB: [-1.2, 1.7, 2.7], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0.08 }, // low dolly in
-    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.2, 1.72, 2.5], posB: [2.4, 3.5, 3.6], lookA: [0, 1.3, 0], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // crane up/out
-    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.7, 3.9, 2.3], posB: [-2.4, 3.6, 3.8], lookA: [0, 1, -0.3], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // high boom swing
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.2, 1.72, 2.5], posB: [2.2, 4.3, 2.6], lookA: [0, 1.3, 0], lookB: [0, 0.9, -0.2], crane: { base: [0, 0.55, 6.6] }, rollDeg: [0, 180], aperture: 0 }, // crane top-down + inversion
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.2, 4.6, 0.9], posB: [-2.4, 3.6, 3.8], lookA: [0, 0.9, -0.2], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, rollDeg: [180, 0], aperture: 0 }, // overhead swing back to eye level
     { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.1, 1.72, 3.9], posB: [-1.2, 1.7, 2.7], lookA: [0, 1.2, 0], lookB: [0, 1.3, 0], aperture: 0.1 }, // dolly in
-    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.8, 1.46, 3.9], posB: [0.7, 3.9, 2.3], lookA: [0, 1.3, 0], lookB: [0, 1, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // low-to-high crane
+    { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.8, 1.46, 3.9], posB: [0.4, 4.5, 1.1], lookA: [0, 1.3, 0], lookB: [0, 0.8, -0.1], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // rhythmic low -> overhead crane
     { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.2, 1.7, 2.7], posB: [1.8, 1.48, 3.6], lookA: [0, 1.3, 0], lookB: [0, 1.3, 0], aperture: 0.06 }, // build push
     { startBar: 32, endBar: 35, focalMm: 25, focalMmB: 28, posA: [-2.2, 1.5, 3.7], posB: [1.8, 3.7, 4.2], lookA: [0, 1.35, 0], lookB: [0, 1.05, -0.3], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // 1:18 chest-high water from above
     { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.4, 3.5, 3.6], posB: [0, 1.7, 4.9], lookA: [0, 1, -0.3], lookB: [0, 1.2, 0], crane: { base: [0, 0.55, 6.6] }, aperture: 0 }, // crane descend
@@ -297,7 +349,7 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [0.45, 1.55, 3.8], posB: [-0.4, 1.5, 2.9], lookA: [0, 1.35, -2.8], lookB: [0, 1.2, -1.2], aperture: 0.1 }, // dolly in
     { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-0.35, 0.75, 5.2], posB: [0, 5, 3.2], lookA: [0, 1.2, -1.2], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // low-to-high crane
     { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-0.4, 1.5, 2.9], posB: [0.35, 0.82, 4], lookA: [0, 1.2, -1.2], lookB: [0, 1.2, -1.2], aperture: 0.06 }, // build push
-    { startBar: 32, endBar: 35, focalMm: 24, focalMmB: 30, posA: [0, 5.2, 6.2], posB: [0.3, 1.7, 3.4], lookA: [0, 1, -2.4], lookB: [0, 1.25, -2.2], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // 1:18 every pew filled, boom dives the aisle
+    { startBar: 32, endBar: 35, focalMm: 22, focalMmB: 26, posA: [0, 2.25, 5.8], posB: [0.22, 1.85, 3.8], lookA: [0, 2.5, -3.8], lookB: [0, 2.1, -3.8], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // 1:18 every pew filled, frames full Gothic cathedral nave
     { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.6, 4.2, 5.2], posB: [0, 1.65, 6], lookA: [0, 1, -2.4], lookB: [0, 1.35, -2.8], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // crane descend
     { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [0.45, 1.55, 3.8], posB: [-0.45, 1.62, 6.2], lookA: [0, 1.35, -2.8], lookB: [0, 1.35, -2.8], aperture: 0 }, // reverse track
     { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.6, 4.4, 5.6], posB: [0, 5, 3.2], lookA: [0, 1, -2.4], lookB: [0, 1, -2.4], crane: { base: [0, 0.55, 8.5] }, aperture: 0 }, // high reveal
@@ -412,14 +464,13 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 52, endBar: 72, focalMm: 70, focalMmB: 110, posA: [-1.2, 2.1, -1.3], posB: [0.8, 1.72, 2.9], lookA: [-0.02, 1.44, 0.4], lookB: [0, 1.6, 0.08], aperture: 0.08 },
     { startBar: 72, endBar: 96, focalMm: 72, focalMmB: 128, posA: [0.25, 1.74, 3.2], posB: [0.05, 1.76, 2.9], lookA: [0, 1.6, 0.08], lookB: [-0.03, 1.72, 0.05], aperture: 0.08 },
   ],
-  // 15. SPEAKER ROOM — scene15 drives its own table (robotic cranes + bass handheld,
-  // 1:18 spin); fallback mirrors the high coverage
+  // 15. SPEAKER ROOM — smooth cinematic crane + above-eye-level glides (no corny handheld bounce)
   15: [
-    { startBar: 0, endBar: 10, focalMm: 21, focalMmB: 26, posA: [-4.2, 6.6, 13.6], posB: [2, 2.2, 11], lookA: [0, 2.6, -3], lookB: [0, 2.6, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-    { startBar: 10, endBar: 32, focalMm: 26, posA: [-7.5, 1.8, 9.5], posB: [-4.5, 6.8, 11], lookA: [0, 2.6, -3], lookB: [0, 2.6, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-    { startBar: 32, endBar: 35, focalMm: 24, posA: [0, 2.05, 6.9], posB: [0, 2.7, 6.9], lookA: [0, 1.7, 0], lookB: [0, 1.7, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0, handheld: 'mk-ultra' },
-    { startBar: 35, endBar: 63, focalMm: 24, posA: [7.5, 6, 9.5], posB: [-6.5, 3.2, 10.5], lookA: [0, 2.4, -3], lookB: [0, 2.7, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-    { startBar: 63, endBar: 96, focalMm: 23, posA: [-7, 1.4, 8], posB: [2, 6.2, 10], lookA: [0, 2.4, -2.5], lookB: [0, 2.3, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
+    { startBar: 0, endBar: 10, focalMm: 23, focalMmB: 28, posA: [-3.2, 5.4, 12.6], posB: [1.2, 2.15, 9.6], lookA: [0, 2.1, -2.5], lookB: [0, 1.9, -2.2], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+    { startBar: 10, endBar: 32, focalMm: 27, focalMmB: 32, posA: [-5.8, 2.05, 8.8], posB: [4.2, 2.25, 6.2], lookA: [0, 1.85, -2.4], lookB: [0, 1.9, -2.4], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+    { startBar: 32, endBar: 35, focalMm: 25, posA: [0, 2.15, 6.9], posB: [0, 2.35, 6.9], lookA: [0, 1.75, 0], lookB: [0, 1.75, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0 },
+    { startBar: 35, endBar: 63, focalMm: 26, focalMmB: 34, posA: [6.2, 4.8, 9.2], posB: [-4.8, 2.2, 9.8], lookA: [0, 2.0, -2.5], lookB: [0, 2.1, -2.5], crane: { base: [0, 0.6, 16.8] }, rollDeg: [0, 180], aperture: 0 },
+    { startBar: 63, endBar: 96, focalMm: 24, focalMmB: 28, posA: [-5.4, 2.1, 7.6], posB: [1.6, 2.3, 10.6], lookA: [0, 2.0, -2.2], lookB: [0, 2.0, -2.5], crane: { base: [0, 0.6, 16.8] }, rollDeg: [180, 0], aperture: 0 },
   ],
   // 16. THE DOOR — the scene drives its own camera in both modes (hand ECU,
   // couch, peephole, doorway reveal, push through at 1:18, deadpan step-out).
@@ -574,10 +625,56 @@ export function evaluateSequenceShot(
     _lA.x += Math.sin(song.time * 1.4 - 0.6) * 0.08;
     _lA.y += Math.cos(song.time * 1.9 - 0.5) * 0.04;
   }
-  camera.lookAt(_lA);
-  camera.rotation.z += dutchRoll;
 
-  const targetMm = (shot.focalMmB ? THREE.MathUtils.lerp(shot.focalMm, shot.focalMmB, u) : shot.focalMm) + zoomHunt;
+  let craneRollDeg = shot.rollDeg ? THREE.MathUtils.lerp(shot.rollDeg[0], shot.rollDeg[1], u) : 0;
+
+  // Periodic Kendrick-style speed-ramped 3-axis Robot Arm whip:
+  // subject stays locked dead-center while camera whips across all 3 axes cleanly.
+  const whipExcluded = sceneId === 2 || sceneId === 10 || sceneId === 14 || sceneId === 17;
+  if (!whipExcluded && !song.isSilence && !shot.orbitDeg) {
+    const whipWindows: readonly [number, number][] = [
+      [38.0, 41.2],
+      [81.0, 84.4],
+      [130.0, 133.4],
+      [182.0, 185.2],
+    ];
+    for (let wi = 0; wi < whipWindows.length; wi++) {
+      const [w0, w1] = whipWindows[wi];
+      if (song.time < w0 || song.time > w1) continue;
+      const wu = _clamp01((song.time - w0) / (w1 - w0));
+      // Speed-ramp curve: explosive whip into apex lock, slow breath, snappy return
+      const ramp =
+        wu < 0.36
+          ? Math.pow(wu / 0.36, 0.42)
+          : wu < 0.64
+            ? 1.0 - (wu - 0.36) * 0.06
+            : 1.0 - Math.pow((wu - 0.64) / 0.36, 2.1);
+      const env = Math.sin(wu * Math.PI);
+      const offsetVec = new THREE.Vector3().subVectors(camera.position, _lA);
+      const radius = THREE.MathUtils.clamp(offsetVec.length(), 2.2, 6.4);
+      const sign = wi % 2 === 0 ? 1 : -1;
+      const yaw = sign * ramp * Math.PI * 1.15;
+      const pitch = Math.sin(ramp * Math.PI) * 0.42 * sign;
+      const baseAz = Math.atan2(offsetVec.x, offsetVec.z);
+      const az = baseAz + yaw;
+      camera.position.set(
+        _lA.x + Math.sin(az) * Math.cos(pitch) * radius,
+        Math.max(0.55, _lA.y + Math.sin(pitch) * radius + 0.35 * env),
+        _lA.z + Math.cos(az) * Math.cos(pitch) * radius,
+      );
+      craneRollDeg += sign * ramp * 42 * env;
+      break;
+    }
+  }
+
+  applyCraneCameraOrientation(camera, _lA, craneRollDeg + THREE.MathUtils.radToDeg(dutchRoll));
+
+  const rawMm = (shot.focalMmB ? THREE.MathUtils.lerp(shot.focalMm, shot.focalMmB, u) : shot.focalMm) + zoomHunt;
+  const zMult =
+    sceneId === 11 && !song.isSilence
+      ? evaluateCrashZoomMultiplier(song.time, SCENE_11_CRASH_ZOOMS)
+      : 1;
+  const targetMm = Math.min(180, rawMm * zMult);
   const fovDeg = focalMmToFovDeg(Math.max(18, targetMm));
   if (Math.abs(camera.fov - fovDeg) > 0.01) {
     camera.fov = fovDeg;

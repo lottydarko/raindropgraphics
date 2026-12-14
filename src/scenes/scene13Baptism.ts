@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
-import { CameraMode } from '../engine/cinematicDirector';
+import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { applyCraneCameraOrientation, RoboticCrane } from '../engine/craneRig';
 import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
@@ -11,16 +12,41 @@ import {
   getSharedMasonryStoneTextures,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAirVent,
+  addBaseboardBox,
+  addChromeJewelryCables,
+  addFrostedPinkPanel,
+  addHologramButterflies,
+  addLedStrip,
+  addRealAlbumPlaques,
+  addRetroLoungeBanquette,
+  addSmokedGlassPartition,
+  createRetroMaterials,
+  HologramButterflySystem,
+} from '../engine/roomDetails';
 
 const POOL_VERT = `
   uniform float uTime;
   uniform float uRipple;
+  uniform float uBlood;
   varying vec3 vWorldPos;
+  varying vec3 vNormal;
 
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
     float d = length(wp.xz);
-    wp.y += sin(d * 18.0 - uTime * 3.6) * 0.012 * uRipple * exp(-d * 0.65);
+    float speed = mix(3.8, 2.7, uBlood);
+    float amp = mix(0.015, 0.013, uBlood) * uRipple;
+    float w1 = sin(d * 18.0 - uTime * speed) * exp(-d * 0.65);
+    float w2 = sin(wp.x * 6.4 + uTime * 2.1) * cos(wp.z * 5.8 - uTime * 1.7) * 0.45;
+    wp.y += (w1 + w2) * amp;
+
+    float dw1 = cos(d * 18.0 - uTime * speed) * 18.0 * exp(-d * 0.65) * amp;
+    vec2 dir = d > 0.001 ? wp.xz / d : vec2(0.0);
+    float nx = -dir.x * dw1 - cos(wp.x * 6.4 + uTime * 2.1) * cos(wp.z * 5.8 - uTime * 1.7) * 6.4 * 0.45 * amp;
+    float nz = -dir.y * dw1 + sin(wp.x * 6.4 + uTime * 2.1) * sin(wp.z * 5.8 - uTime * 1.7) * 5.8 * 0.45 * amp;
+    vNormal = normalize(vec3(nx, 1.0, nz));
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
@@ -29,34 +55,152 @@ const POOL_VERT = `
 const POOL_FRAG = `
   uniform float uTime;
   uniform float uRipple;
+  uniform float uBlood;
   uniform vec3 uCamPos;
   varying vec3 vWorldPos;
+  varying vec3 vNormal;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
 
   void main() {
-    float d = length(vWorldPos.xz);
-    float ring = sin(d * 22.0 - uTime * 4.2) * 0.5 + 0.5;
-    float aura = exp(-d * 0.75) * pow(ring, 3.0) * (0.28 + 0.55 * uRipple);
+    vec3 n = normalize(vNormal);
     vec3 v = normalize(uCamPos - vWorldPos);
-    float fres = pow(1.0 - max(0.0, v.y), 2.8);
-    vec3 col = mix(vec3(0.05, 0.08, 0.11), vec3(0.55, 0.68, 0.82), fres * 0.72 + aura * 0.45);
-    float alpha = clamp(0.76 + fres * 0.2, 0.74, 0.94);
-    gl_FragColor = vec4(col, alpha);
+    float ndv = max(0.0, dot(n, v));
+    float fres = pow(1.0 - ndv, 3.0);
+
+    float d = length(vWorldPos.xz);
+    float ring = sin(d * 20.0 - uTime * 4.0) * 0.5 + 0.5;
+    float waveCaustic = exp(-d * 0.72) * pow(ring, 3.0) * (0.25 + 0.55 * uRipple);
+
+    float swirl = vnoise(vWorldPos.xz * 3.8 + vec2(sin(uTime * 0.7) * 0.35, cos(uTime * 0.6) * 0.35));
+    float swirl2 = vnoise(vWorldPos.xz * 8.5 - vec2(uTime * 0.25, -uTime * 0.2));
+    float rNorm = clamp(d / 1.72, 0.0, 1.0);
+    float frontPos = uBlood * 1.24;
+    float localBlood = uBlood <= 0.001
+      ? 0.0
+      : uBlood >= 0.999
+        ? 1.0
+        : smoothstep(frontPos, frontPos - 0.16, rNorm + (swirl - 0.5) * 0.14);
+
+    vec3 refl = reflect(-v, n);
+    vec3 lightDir = normalize(vec3(0.0, 1.0, 0.08));
+    vec3 halfVec = normalize(lightDir + v);
+    float specPower = mix(92.0, 56.0, localBlood);
+    float spotSpec = pow(max(0.0, dot(n, halfVec)), specPower);
+    float skylightBand = smoothstep(0.35, 0.95, refl.y) * exp(-length(refl.xz) * 2.2);
+
+    vec3 candleSpec = vec3(0.0);
+    vec2 candles[4];
+    candles[0] = vec2(-1.55, -0.95);
+    candles[1] = vec2( 1.55, -0.95);
+    candles[2] = vec2(-1.55,  0.95);
+    candles[3] = vec2( 1.55,  0.95);
+    for (int i = 0; i < 4; i++) {
+      vec3 cPos = vec3(candles[i].x, 0.51, candles[i].y);
+      vec3 cDir = normalize(cPos - vWorldPos);
+      vec3 ch = normalize(cDir + v);
+      float distC = length(cPos - vWorldPos);
+      candleSpec += vec3(1.0, 0.56, 0.24) * pow(max(0.0, dot(n, ch)), 38.0) / (0.65 + distC * distC * 0.45);
+    }
+
+    // 1) CLEAR SANCTUARY WATER
+    vec3 waterDeep = vec3(0.03, 0.09, 0.16);
+    vec3 waterRefl = vec3(0.56, 0.42, 0.78);
+    vec3 waterCol = mix(waterDeep, waterRefl, clamp(fres * 0.78 + skylightBand * 0.35, 0.0, 0.88));
+    waterCol += vec3(0.45, 0.68, 0.92) * waveCaustic * 0.36;
+    waterCol += vec3(0.92, 0.92, 1.0) * spotSpec * 0.68;
+    waterCol += candleSpec * 0.55;
+    float meniscusWater = exp(-pow((d - 0.28) * 14.0, 2.0)) * 0.18;
+    waterCol += vec3(0.62, 0.78, 0.96) * meniscusWater;
+    float waterAlpha = clamp(0.46 + fres * 0.42 + waveCaustic * 0.12, 0.44, 0.90);
+
+    // 2) THICK GLOSSY CRIMSON BLOOD
+    float bodyShade = 1.0 - smoothstep(0.18, 0.75, d);
+    float spotPool = exp(-dot(vWorldPos.xz, vWorldPos.xz) * 0.42);
+    float clotVar = mix(0.72, 1.24, swirl * 0.65 + swirl2 * 0.35);
+    vec3 bloodDark = vec3(0.06, 0.003, 0.006);
+    vec3 bloodLit = vec3(0.48, 0.015, 0.022) * clotVar;
+    vec3 bloodCol = mix(bloodDark, bloodLit, clamp(0.24 + spotPool * 0.76, 0.0, 1.0));
+    bloodCol *= mix(1.0, 0.58, bodyShade);
+    bloodCol = mix(bloodCol, vec3(0.36, 0.06, 0.12), fres * 0.52 + skylightBand * 0.25);
+    bloodCol += vec3(1.0, 0.36, 0.32) * spotSpec * 0.95;
+    bloodCol += candleSpec * vec3(1.0, 0.38, 0.24) * 0.78;
+    bloodCol += vec3(0.52, 0.02, 0.025) * waveCaustic * 0.34;
+    float meniscusBlood = exp(-pow((d - 0.28) * 14.0, 2.0)) * 0.32;
+    bloodCol += vec3(0.66, 0.04, 0.04) * meniscusBlood;
+    float bloodAlpha = clamp(0.95 + fres * 0.045, 0.94, 0.992);
+
+    float frontEdge = exp(-pow((rNorm + (swirl - 0.5) * 0.14 - frontPos + 0.08) * 14.0, 2.0)) * step(0.002, uBlood) * step(uBlood, 0.998);
+    vec3 finalCol = mix(waterCol, bloodCol, localBlood) + vec3(0.72, 0.04, 0.04) * frontEdge * 0.85;
+    float finalAlpha = mix(waterAlpha, bloodAlpha, localBlood);
+    gl_FragColor = vec4(finalCol, finalAlpha);
   }
 `;
+
+// Smooth camera dip-into-blood windows (after blood turn at t=52s)
+const BLOOD_DIP_WINDOWS: readonly [number, number][] = [
+  [58.0, 62.5],
+  [84.5, 89.0],
+  [135.0, 139.5],
+  [194.5, 198.8],
+];
 
 export class BaptismSimulation implements RoomSimulation {
   public readonly id = 13;
 
   private camera!: THREE.PerspectiveCamera;
   private man!: ManActor;
+  private bloodYUniform = { value: 0.16 };
+  private bloodMixUniform = { value: 0.0 };
   private supineOuter = new THREE.Group();
   private supineWrapper = new THREE.Group();
   private poolMat!: THREE.ShaderMaterial;
   private poolMesh!: THREE.Mesh;
   private skylight!: THREE.SpotLight;
+  private bloodBounce!: THREE.PointLight;
   private candleFlames: { mesh: THREE.Mesh; light: THREE.PointLight; phase: number }[] = [];
+  private butterflies!: HologramButterflySystem;
+  private crane!: RoboticCrane;
+  private _camPos = new THREE.Vector3();
+  private _camLook = new THREE.Vector3();
+  private _dipPos = new THREE.Vector3();
+  private _dipLook = new THREE.Vector3();
   private maxAniso = 1;
   private disposables: { dispose(): void }[] = [];
+
+  private applyBloodSplatModifier(): void {
+    this.man.setColorModifier({
+      uniforms: {
+        uBloodY: this.bloodYUniform,
+        uBloodMix: this.bloodMixUniform,
+      },
+      glsl: `
+        void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splatIndex, inout vec4 color) {
+          if (uBloodMix > 0.02) {
+            float below = 1.0 - smoothstep(uBloodY - 0.03, uBloodY + 0.07, center.y);
+            float stain = below * uBloodMix;
+            vec3 crimson = color.rgb * vec3(0.55, 0.08, 0.10) + vec3(0.24, 0.01, 0.015);
+            color.rgb = mix(color.rgb, crimson, clamp(stain * 0.88, 0.0, 0.92));
+          }
+        }
+      `,
+    });
+  }
 
   init(
     scene: THREE.Scene,
@@ -67,19 +211,20 @@ export class BaptismSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x07090d);
-    scene.fog = new THREE.FogExp2(0x07090d, 0.055);
+    scene.background = new THREE.Color(0x090818);
+    scene.fog = new THREE.FogExp2(0x090818, 0.042);
 
     const concrete = createDampConcreteTextures(this.maxAniso, 4, 4);
     const shadowTex = createContactShadowTexture();
-    this.disposables.push(concrete.map, concrete.roughnessMap, concrete.bumpMap, shadowTex);
+    const retroKit = createRetroMaterials(this.maxAniso);
+    this.disposables.push(concrete.map, concrete.roughnessMap, concrete.bumpMap, shadowTex, retroKit);
 
-    const hemi = new THREE.HemisphereLight(0x7488a6, 0x0b0c10, 0.55);
+    const hemi = new THREE.HemisphereLight(0xb288ff, 0x161026, 0.72);
     scene.add(hemi);
 
-    this.skylight = new THREE.SpotLight(0xdceaff, 4.4, 14, Math.PI * 0.24, 0.52, 1.3);
-    this.skylight.position.set(0, 5.2, 0.4);
-    this.skylight.target.position.set(0, 0.1, 0);
+    this.skylight = new THREE.SpotLight(0xffdbf2, 4.6, 15, Math.PI * 0.28, 0.52, 1.3);
+    this.skylight.position.set(0, 5.4, 0.4);
+    this.skylight.target.position.set(0, 0.12, 0);
     this.skylight.castShadow = true;
     this.skylight.shadow.mapSize.set(1024, 1024);
     this.skylight.shadow.bias = -0.0005;
@@ -91,31 +236,21 @@ export class BaptismSimulation implements RoomSimulation {
     const glowTex = getSharedSoftGlowTexture();
 
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: 0x262930,
+      color: 0x181c36,
       map: masonry.map,
       roughnessMap: masonry.roughnessMap,
       bumpMap: masonry.bumpMap,
       bumpScale: 0.02,
-      roughness: 0.82,
-    });
-    const floorStoneMat = new THREE.MeshStandardMaterial({
-      color: 0x1e2127,
-      map: concrete.map,
-      roughnessMap: concrete.roughnessMap,
-      bumpMap: concrete.bumpMap,
-      bumpScale: 0.014,
-      roughness: 0.56,
-      metalness: 0.06,
+      roughness: 0.78,
     });
 
-    // Sanctuary stone floor surround + sunken pool rim
+    // Wet black tile & iridescent reflective floor surround
     const floorGeo = new THREE.PlaneGeometry(16, 16);
-    const floor = new THREE.Mesh(floorGeo, floorStoneMat);
+    const floor = new THREE.Mesh(floorGeo, retroKit.wetBlackTileMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    // Enclosed sanctuary masonry walls + pilasters + ceiling with skylight oculus
     const wallGeo = new THREE.PlaneGeometry(16, 7);
     const backWall = new THREE.Mesh(wallGeo, stoneMat);
     backWall.position.set(0, 3.5, -4.8);
@@ -137,10 +272,11 @@ export class BaptismSimulation implements RoomSimulation {
     ceiling.position.set(0, 6.2, 0.2);
     scene.add(ceiling);
 
-    const skyFrameGeo = new THREE.BoxGeometry(3.1, 0.28, 2.05);
-    const skyGlassGeo = new THREE.PlaneGeometry(2.7, 1.7);
-    const skyGlassMat = new THREE.MeshBasicMaterial({ color: 0xbcd4f2 });
-    const skyFrame = new THREE.Mesh(skyFrameGeo, stoneMat);
+    // Pink frosted skylight oculus + brushed gold trim
+    const skyFrameGeo = new THREE.BoxGeometry(3.2, 0.28, 2.15);
+    const skyGlassGeo = new THREE.PlaneGeometry(2.75, 1.75);
+    const skyGlassMat = new THREE.MeshBasicMaterial({ color: 0xffa6df });
+    const skyFrame = new THREE.Mesh(skyFrameGeo, retroKit.brushedGoldMat);
     skyFrame.position.set(0, 6.08, 0.35);
     scene.add(skyFrame);
     const skyGlass = new THREE.Mesh(skyGlassGeo, skyGlassMat);
@@ -148,6 +284,7 @@ export class BaptismSimulation implements RoomSimulation {
     skyGlass.position.set(0, 5.93, 0.35);
     scene.add(skyGlass);
 
+    // Deep purple velvet perimeter drapes & pilasters
     const pilasterGeo = new THREE.BoxGeometry(0.45, 6.2, 0.36);
     for (const px of [-4.2, -1.9, 1.9, 4.2]) {
       const pil = new THREE.Mesh(pilasterGeo, stoneMat);
@@ -155,7 +292,44 @@ export class BaptismSimulation implements RoomSimulation {
       pil.castShadow = true;
       pil.receiveShadow = true;
       scene.add(pil);
+      addLedStrip(scene, 0.022, 5.2, 0.024, px, 3.1, -4.44, Math.abs(px) > 3 ? 0xff3ea5 : 0xa64dff);
     }
+
+    // Japanese retrofuturist sanctuary props: smoked glass partitions, pink lightboxes, velvet/corduroy pews, chrome jewelry cables, plaques, butterflies
+    addFrostedPinkPanel(scene, retroKit, -3.05, 2.8, -4.68, 0, 1.4, 2.8);
+    addFrostedPinkPanel(scene, retroKit, 3.05, 2.8, -4.68, 0, 1.4, 2.8);
+    addSmokedGlassPartition(scene, retroKit, -3.4, 1.4, -2.1, Math.PI / 6, 2.2, 2.5);
+    addSmokedGlassPartition(scene, retroKit, 3.4, 1.4, -2.1, -Math.PI / 6, 2.2, 2.5);
+    addRetroLoungeBanquette(scene, retroKit, -4.3, 0, -0.4, Math.PI / 2, 'velvet');
+    addRetroLoungeBanquette(scene, retroKit, 4.3, 0, -0.4, -Math.PI / 2, 'corduroy');
+    addRealAlbumPlaques(scene, [
+      { x: 0, y: 2.9, z: -4.74, ry: 0, size: 0.9 },
+      { x: -6.12, y: 2.8, z: -1.8, ry: Math.PI / 2, size: 0.82 },
+      { x: 6.12, y: 2.8, z: -1.8, ry: -Math.PI / 2, size: 0.82 },
+    ], assets, retroKit);
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(-4.2, 5.4, -4.4),
+        new THREE.Vector3(-2.6, 4.3, -2.4),
+        new THREE.Vector3(-1.55, 0.45, -0.95),
+      ],
+      0.018,
+      retroKit.chromeMat,
+      retroKit.brushedGoldMat,
+    );
+    addChromeJewelryCables(
+      scene,
+      [
+        new THREE.Vector3(4.2, 5.4, -4.4),
+        new THREE.Vector3(2.6, 4.3, -2.4),
+        new THREE.Vector3(1.55, 0.45, -0.95),
+      ],
+      0.018,
+      retroKit.chromeMat,
+      retroKit.brushedGoldMat,
+    );
+    this.butterflies = addHologramButterflies(scene, 14, [0, 2.0, -0.2], [3.6, 1.2, 2.8], 1313);
 
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
@@ -169,12 +343,15 @@ export class BaptismSimulation implements RoomSimulation {
     grimeBack.position.set(0, 0.008, -4.38);
     scene.add(grimeBack);
 
-    // Dark wet basin floor + glossy wet stone coping caps
+    // Submerged basin floor (visible under clear water, disappears under blood)
     const basinGeo = new THREE.PlaneGeometry(2.94, 1.78);
     const basinMat = new THREE.MeshStandardMaterial({
-      color: 0x090e14,
-      roughness: 0.24,
-      metalness: 0.1,
+      color: 0x1a263a,
+      map: masonry.map,
+      bumpMap: masonry.bumpMap,
+      bumpScale: 0.014,
+      roughness: 0.36,
+      metalness: 0.08,
     });
     const basin = new THREE.Mesh(basinGeo, basinMat);
     basin.rotation.x = -Math.PI / 2;
@@ -182,21 +359,15 @@ export class BaptismSimulation implements RoomSimulation {
     basin.receiveShadow = true;
     scene.add(basin);
 
-    const wetCopingMat = new THREE.MeshPhysicalMaterial({
-      color: 0x20242c,
-      map: masonry.map,
-      roughness: 0.22,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.15,
-    });
+    const wetCopingMat = retroKit.brushedGoldMat;
 
-    // Sunken stone pool curbs
+    // Pool curbs & brushed gold coping rim
     const curbLongGeo = new THREE.BoxGeometry(3.2, 0.24, 0.22);
     const curbShortGeo = new THREE.BoxGeometry(0.22, 0.24, 2.0);
-    const capLongGeo = new THREE.BoxGeometry(3.26, 0.03, 0.26);
-    const capShortGeo = new THREE.BoxGeometry(0.26, 0.03, 2.04);
+    const capLongGeo = new THREE.BoxGeometry(3.26, 0.035, 0.26);
+    const capShortGeo = new THREE.BoxGeometry(0.26, 0.035, 2.04);
     [-0.95, 0.95].forEach((cz) => {
-      const c = new THREE.Mesh(curbLongGeo, stoneMat);
+      const c = new THREE.Mesh(curbLongGeo, retroKit.wetBlackTileMat);
       c.position.set(0, 0.12, cz);
       c.castShadow = true;
       c.receiveShadow = true;
@@ -207,7 +378,7 @@ export class BaptismSimulation implements RoomSimulation {
       scene.add(cap);
     });
     [-1.55, 1.55].forEach((cx) => {
-      const c = new THREE.Mesh(curbShortGeo, stoneMat);
+      const c = new THREE.Mesh(curbShortGeo, retroKit.wetBlackTileMat);
       c.position.set(cx, 0.12, 0);
       c.castShadow = true;
       scene.add(c);
@@ -216,14 +387,37 @@ export class BaptismSimulation implements RoomSimulation {
       cap.receiveShadow = true;
       scene.add(cap);
     });
+    addBaseboardBox(scene, 12.6, 0.16, 0.08, 0, 0.08, -4.76, 0, 0x1a1632, this.disposables);
+    for (const sx of [-1, 1]) {
+      addBaseboardBox(scene, 0.08, 0.16, 16, sx * 6.16, 0.08, 0.2, 0, 0x1a1632, this.disposables);
+      addAirVent(scene, sx * 6.17, 0.48, -1.5, -sx * Math.PI / 2, 1.15);
+    }
 
-    // Animated ring-ripple water surface inside pool
-    const poolGeo = new THREE.PlaneGeometry(2.9, 1.75, 48, 32);
+    const splashMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1c142e,
+      roughness: 0.08,
+      metalness: 0.12,
+      transparent: true,
+      opacity: 0.36,
+      clearcoat: 1.0,
+      alphaMap: glowTex,
+      depthWrite: false,
+    });
+    const splashGeo = new THREE.PlaneGeometry(3.8, 2.55);
+    const splash = new THREE.Mesh(splashGeo, splashMat);
+    splash.rotation.x = -Math.PI / 2;
+    splash.position.set(0, 0.005, 0.15);
+    scene.add(splash);
+    this.disposables.push(splashMat, splashGeo);
+
+    // Animated clear water -> sudden crimson blood surface inside pool
+    const poolGeo = new THREE.PlaneGeometry(2.9, 1.75, 56, 36);
     poolGeo.rotateX(-Math.PI / 2);
     this.poolMat = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uRipple: { value: 0.6 },
+        uBlood: { value: 0 },
         uCamPos: { value: new THREE.Vector3() },
       },
       vertexShader: POOL_VERT,
@@ -232,18 +426,22 @@ export class BaptismSimulation implements RoomSimulation {
       depthWrite: false,
     });
     this.poolMesh = new THREE.Mesh(poolGeo, this.poolMat);
-    this.poolMesh.position.set(0, 0.14, 0);
+    this.poolMesh.position.set(0, 0.16, 0);
     scene.add(this.poolMesh);
 
-    // Perimeter sanctuary candles around pool corners
+    this.bloodBounce = new THREE.PointLight(0xb80814, 0, 5.2, 1.6);
+    this.bloodBounce.position.set(0, 0.42, 0);
+    scene.add(this.bloodBounce);
+
+    // Corner sanctuary candles
     const candleGeo = new THREE.CylinderGeometry(0.025, 0.028, 0.24, 8);
     const flameGeo = new THREE.ConeGeometry(0.014, 0.055, 6);
-    const waxMat = new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: 0.65 });
+    const waxMat = new THREE.MeshStandardMaterial({ color: 0xe6d8f0, roughness: 0.65 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd28c });
     const candleGlowGeo = new THREE.PlaneGeometry(0.95, 0.95);
     const candleGlowMat = new THREE.MeshBasicMaterial({
       map: glowTex,
-      color: 0xffb35c,
+      color: 0xffa65c,
       transparent: true,
       opacity: 0.24,
       blending: THREE.AdditiveBlending,
@@ -276,13 +474,13 @@ export class BaptismSimulation implements RoomSimulation {
       const fl = new THREE.Mesh(flameGeo, flameMat);
       fl.position.set(cx, 0.51, cz);
       scene.add(fl);
-      const pt = new THREE.PointLight(0xffcb82, 0.52, 3.4, 2);
+      const pt = new THREE.PointLight(0xffb878, 0.62, 3.6, 2);
       pt.position.set(cx, 0.54, cz);
       scene.add(pt);
       this.candleFlames.push({ mesh: fl, light: pt, phase: idx * 1.6 });
     });
 
-    // Centered-pelvis supine wrapper aligned along -X (head left, matching shot lookA: [-0.58, 0.14, 0])
+    // Floating supine hero in possessed arch pose (opisthotonus)
     this.supineWrapper.rotation.x = -Math.PI / 2;
     this.man = new ManActor(assets, this.maxAniso);
     this.man.root.position.set(0, -CENTERED_SUPINE_HALF_LEN, 0);
@@ -291,14 +489,33 @@ export class BaptismSimulation implements RoomSimulation {
     this.supineOuter.position.set(0, 0.12, 0);
     this.supineOuter.add(this.supineWrapper);
     scene.add(this.supineOuter);
+    this.applyBloodSplatModifier();
+
+    // Continuous top-down + mind-bending robotic crane work around the crimson basin
+    this.crane = new RoboticCrane(
+      [0, 0.4, 5.4],
+      [
+        { t: 0, pos: [-2.1, 3.4, 2.8], look: [0, 0.14, 0], mm: 26, rollDeg: 0 },
+        { t: 16, pos: [0.2, 4.3, 0.6], look: [0, 0.14, 0], mm: 28, rollDeg: 18 },
+        { t: 32, pos: [2.2, 3.6, 1.8], look: [0, 0.14, 0], mm: 30, rollDeg: 35 },
+        { t: 48, pos: [0.0, 4.5, 0.35], look: [0, 0.15, 0], mm: 27, rollDeg: 0 },
+        { t: 54, pos: [-0.9, 3.8, 0.85], look: [0, 0.16, 0], mm: 29, rollDeg: -22 },
+        { t: 74, pos: [0.15, 4.6, 0.4], look: [0, 0.18, 0], mm: 26, rollDeg: 180 },
+        { t: 96, pos: [-1.8, 3.9, 1.2], look: [0, 0.16, 0], mm: 28, rollDeg: 90 },
+        { t: 120, pos: [1.6, 4.2, 0.8], look: [0, 0.16, 0], mm: 30, rollDeg: 0 },
+        { t: 148, pos: [-0.25, 4.4, 0.45], look: [0, 0.16, 0], mm: 28, rollDeg: -90 },
+        { t: 176, pos: [1.4, 3.7, 1.5], look: [0, 0.16, 0], mm: 29, rollDeg: -180 },
+        { t: 200, pos: [0.0, 4.5, 0.5], look: [0, 0.15, 0], mm: 26, rollDeg: 0 },
+        { t: 228, pos: [-1.4, 4.1, 2.4], look: [0, 0.14, 0], mm: 24, rollDeg: 0 },
+      ],
+      { limits: { minReach: 2.2, maxReach: 9.2, maxLiftDeg: 86, maxSwingDeg: 115 } },
+    );
 
     this.disposables.push(
       stoneMat,
-      floorStoneMat,
       skyGlassMat,
       grimeMat,
       basinMat,
-      wetCopingMat,
       candleGlowMat,
       candleShMat,
       this.poolMat,
@@ -324,12 +541,13 @@ export class BaptismSimulation implements RoomSimulation {
       candleShGeo,
     );
 
-    camera.position.set(-1.8, 2.55, 3.8);
-    camera.lookAt(0, 0.08, 0);
+    camera.position.set(0, 4.2, 0.9);
+    applyCraneCameraOrientation(camera, new THREE.Vector3(0, 0.15, 0), 0);
   }
 
   onAssetsChanged(): void {
     this.man.rebuildVisual(this.maxAniso);
+    this.applyBloodSplatModifier();
   }
 
   update(
@@ -339,17 +557,26 @@ export class BaptismSimulation implements RoomSimulation {
     cameraMode: CameraMode = 'sequence',
   ): LensSettings {
     const t = song.time;
-    const surgeLift = song.climaxFactor * 0.14 + song.surgeFactor * 0.07;
-    const breathFloat = song.isSilence ? 0 : Math.sin(t * 1.1) * 0.015;
-    this.supineOuter.position.set(0, 0.12 + surgeLift + breathFloat, 0);
 
-    const wakeEyes = smoothstep(73.5, 77.5, t);
+    // Sudden crimson blood turn at 51.4..52.0s!
+    const bloodTurn = smoothstep(51.4, 52.0, t);
+    this.bloodMixUniform.value = bloodTurn;
+    this.bloodYUniform.value = 0.16;
+
+    // Possessed opisthotonus arch pose floating & bobbing IN and OUT of the blood!
+    const bob = song.isSilence ? 0 : Math.sin(t * 1.45) * 0.068 + song.beatPulse * 0.025;
+    const archSurge = song.climaxFactor * 0.055 + song.surgeFactor * 0.035;
+    this.supineOuter.position.set(0, 0.10 + bob + archSurge, 0);
+
+    const wakeEyes = smoothstep(51.5, 53.5, t);
+    const archDeg = 22 + bloodTurn * 10 + song.climaxFactor * 9 + Math.sin(t * 1.45) * 3;
     this.man.setPose(
       {
         supineAmount: 0,
-        spineArchDeg: song.climaxFactor * 16 + song.surgeFactor * 8,
-        eyeClosed: 1 - wakeEyes,
-        breath: song.isSilence ? 0 : 0.25 + song.beatPulse * 0.45,
+        spineArchDeg: archDeg,
+        headPitchDeg: -14 - bloodTurn * 4,
+        eyeClosed: 1 - wakeEyes * 0.85,
+        breath: song.isSilence ? 0 : 0.35 + song.beatPulse * 0.45,
         clipKind: 'none',
       },
       song.isSilence ? 0 : dt,
@@ -357,26 +584,65 @@ export class BaptismSimulation implements RoomSimulation {
 
     this.poolMat.uniforms.uTime.value = t;
     this.poolMat.uniforms.uRipple.value = song.isSilence
-      ? 0
-      : clamp01((0.28 + song.intensity * 0.72) * (1 - song.valleyFactor * 0.85));
+      ? 0.25
+      : clamp01((0.38 + song.intensity * 0.65) * (1 - song.valleyFactor * 0.78));
+    this.poolMat.uniforms.uBlood.value = bloodTurn;
     this.poolMat.uniforms.uCamPos.value.copy(this.camera.position);
+    this.bloodBounce.intensity = bloodTurn * (1.25 + song.beatPulse * 0.4);
 
     for (let i = 0; i < this.candleFlames.length; i++) {
       const cf = this.candleFlames[i];
       cf.mesh.rotation.z = song.isSilence ? 0 : Math.sin(t * 7.4 + cf.phase) * 0.08;
-      cf.light.intensity = 0.45 + (song.isSilence ? 0 : Math.sin(t * 6.5 + cf.phase) * 0.08);
+      cf.light.intensity = 0.55 + (song.isSilence ? 0 : Math.sin(t * 6.5 + cf.phase) * 0.1);
+    }
+    this.butterflies.update(t, song.beatPulse);
+
+    // Continuous top-down robotic crane + periodic dips INTO the blood + trailing blood drip off lens!
+    const state = this.crane.evaluate(t, this._camPos, this._camLook);
+    let mm = state.mm;
+    let rollDeg = state.rollDeg;
+    if (cameraMode === 'one-take') {
+      // Smooth continuous overhead glide even tighter over the pool
+      this._camPos.y = Math.max(this._camPos.y, 3.6);
     }
 
-    if (cameraMode === 'one-take') {
-      const push = song.climaxFactor * 0.85;
-      const cyc = Math.sin(t * ((Math.PI * 2) / 40) + 1.2) * 0.5 + 0.5; // robotic-crane lift cycle
-      this.camera.position.set(Math.sin(t * 0.11) * 1.2, 1.7 + cyc * 2.6 - push * 0.3, 3.9 - cyc * 1.1 - push * 0.4);
-      this.camera.lookAt(0, 0.12, 0);
+    // Calculate blood dip blend & drip residue fading over 6s after each dip
+    let dipBlend = 0;
+    let bloodDrip = 0;
+    for (const [w0, w1] of BLOOD_DIP_WINDOWS) {
+      const enter = smoothstep(w0, w0 + 1.1, t);
+      const exit = 1 - smoothstep(w1 - 1.1, w1, t);
+      dipBlend = Math.max(dipBlend, enter * exit);
+      if (t >= w0 + 0.6 && t <= w1 + 6.5) {
+        const afterExit = t < w1 ? 1.0 : 1 - smoothstep(w1 - 0.3, w1 + 6.5, t);
+        bloodDrip = Math.max(bloodDrip, afterExit * 0.94);
+      }
+    }
+
+    if (dipBlend > 0.001) {
+      // Plunge right down to the blood meniscus beside his arched chest & face
+      this._dipPos.set(Math.sin(t * 0.7) * 0.65, 0.125 + Math.sin(t * 2.1) * 0.018, 0.72);
+      this._dipLook.set(-0.22, 0.24, 0.0);
+      this._camPos.lerp(this._dipPos, dipBlend);
+      this._camLook.lerp(this._dipLook, dipBlend);
+      mm = THREE.MathUtils.lerp(mm, 34, dipBlend);
+      rollDeg = THREE.MathUtils.lerp(rollDeg, Math.sin(t * 1.1) * 6, dipBlend);
+    }
+
+    this.camera.position.copy(this._camPos);
+    applyCraneCameraOrientation(this.camera, this._camLook, rollDeg);
+    const fov = focalMmToFovDeg(mm);
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
     }
 
     return {
+      cameraOverride: true,
       focusDistance: this.camera.position.distanceTo(this.supineOuter.position),
       aperture: 0.14,
+      exposure: 1.06,
+      bloodDrip,
     };
   }
 
@@ -386,3 +652,4 @@ export class BaptismSimulation implements RoomSimulation {
     this.candleFlames = [];
   }
 }
+

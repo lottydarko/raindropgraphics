@@ -10,14 +10,34 @@ import {
 } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, CameraShot, focalMmToFovDeg, roboticCranePosition } from '../engine/cinematicDirector';
+import { applyCraneCameraOrientation } from '../engine/craneRig';
 import { ManActor } from '../engine/characterRig';
 import {
-  createClinicalWhiteTexture,
   createContactShadowTexture,
   getSharedBrushedMetalTextures,
   getSharedCornerGrimeTexture,
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
+import {
+  addAcousticBassTrapPillar,
+  addAirVent,
+  addBaseboardBox,
+  addChromeJewelryCables,
+  addElectricalOutlet,
+  addFlightCaseCluster,
+  addFrostedPinkPanel,
+  addHologramButterflies,
+  addIndustrialPumpTower,
+  addLedStrip,
+  addRealAlbumPlaques,
+  addRetroLoungeBanquette,
+  addServerTelemetryRack,
+  addSmokedGlassPartition,
+  addWallTelemetryScreen,
+  createRetroMaterials,
+  getSharedAcousticDiffuserTextures,
+  HologramButterflySystem,
+} from '../engine/roomDetails';
 
 /**
  * 15. THE SPEAKER ROOM (Lotty, Dec 10 punch-up)
@@ -112,29 +132,31 @@ function kickAtTime(t: number): number {
 // ---------------------------------------------------------------------------
 
 const SHOTS: CameraShot[] = [
-  { startBar: 0, endBar: 6, focalMm: 21, focalMmB: 24, posA: [-4.2, 6.6, 13.6], posB: [1.6, 2.25, 11.6], lookA: [0, 2.6, -3], lookB: [0, 2.8, -2], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 6, endBar: 10, focalMm: 26, posA: [-6.5, 1.05, 7.8], posB: [4.5, 1.25, 6.6], lookA: [0, 2.2, -3], lookB: [0, 2.2, -3], aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 10, endBar: 14, focalMm: 38, focalMmB: 46, posA: [2.9, 1.72, 5.4], posB: [1.5, 1.62, 3.7], lookA: [0, 1.42, 0], lookB: [0, 1.42, 0], aperture: 0.12, handheld: 'mk-ultra' },
-  // Cone cutaway: operator walks the center subs, cones pumping past the lens
-  { startBar: 14, endBar: 18, focalMm: 34, posA: [-2.4, 1.15, -4.0], posB: [2.0, 1.55, -4.7], lookA: [-0.3, 1.5, -7.6], lookB: [0.4, 1.9, -7.6], aperture: 0.1, handheld: 'mk-ultra' },
-  { startBar: 18, endBar: 23, focalMm: 24, posA: [-7.5, 1.8, 9.5], posB: [-4.5, 6.8, 11.0], lookA: [0, 2.6, -3], lookB: [0, 2.6, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 23, endBar: 27, focalMm: 28, posA: [0, 2.0, 7.8], posB: [0, 2.2, 7.2], lookA: [0, 1.9, -1], lookB: [0, 1.9, -1], orbitDeg: [-58, 58], orbitCenter: [0, 0, 0], aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 27, endBar: 30, focalMm: 22, posA: [3.8, 0.5, 5.8], posB: [1.2, 0.75, 4.2], lookA: [0, 2.4, -2.5], lookB: [0, 2.4, -2.5], aperture: 0, handheld: 'mk-ultra' },
-  // Back away as it builds, then the 1:18 full 360 (radius clears the wall)
-  { startBar: 30, endBar: 32, focalMm: 26, focalMmB: 24, posA: [0.9, 1.7, 4.6], posB: [0, 2.3, 9.8], lookA: [0, 2.2, -2], lookB: [0, 2.4, -2], aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 32, endBar: 35, focalMm: 24, posA: [0, 2.05, 6.9], posB: [0, 2.7, 6.9], lookA: [0, 1.7, 0], lookB: [0, 1.7, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 35, endBar: 42, focalMm: 26, posA: [6.5, 5.4, 10.5], posB: [-6.0, 3.2, 11.0], lookA: [0, 1.8, -1.5], lookB: [0, 2.2, -2], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 42, endBar: 48, focalMm: 42, posA: [-3.2, 1.66, 4.8], posB: [-1.6, 1.58, 3.4], lookA: [0, 1.42, 0], lookB: [0, 1.42, 0], aperture: 0.12, handheld: 'mk-ultra' },
-  { startBar: 48, endBar: 54, focalMm: 24, posA: [5.5, 7.0, 10.5], posB: [3.5, 2.4, 11.5], lookA: [0, 2.6, -3], lookB: [0, 2.6, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-  // Valley: one intimate pass, then voyeur extreme wide — he is tiny, still nodding
-  { startBar: 54, endBar: 58, focalMm: 50, posA: [1.8, 1.6, 3.6], posB: [0.8, 1.56, 3.0], lookA: [0, 1.45, 0], lookB: [0, 1.45, 0], aperture: 0.16, handheld: 'mk-ultra' },
-  { startBar: 58, endBar: 66, focalMm: 21, posA: [-2.4, 3.0, 14.6], posB: [2.6, 6.9, 13.0], lookA: [0, 3.0, -3], lookB: [0, 2.5, -3], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 66, endBar: 72, focalMm: 36, posA: [2.6, 2.6, -4.2], posB: [-1.6, 1.3, -4.9], lookA: [0.3, 2.9, -7.6], lookB: [-0.3, 2.2, -7.6], aperture: 0.1, handheld: 'mk-ultra' },
-  { startBar: 72, endBar: 79, focalMm: 26, posA: [-7.0, 1.4, 8.0], posB: [5.0, 6.3, 9.2], lookA: [0, 2.4, -2.5], lookB: [0, 2.2, -2.5], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 79, endBar: 84, focalMm: 23, posA: [2.2, 6.1, 11.2], posB: [-0.8, 2.0, 8.6], lookA: [0, 2.3, -2.5], lookB: [0, 2.4, -2], crane: { base: [0, 0.6, 16.8] }, aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 84, endBar: 89, focalMm: 34, posA: [-4.5, 1.8, 6.0], posB: [4.0, 1.9, 6.5], lookA: [0, 1.8, -1], lookB: [0, 1.8, -1], aperture: 0.08, handheld: 'mk-ultra' },
-  { startBar: 89, endBar: 93, focalMm: 21, posA: [2.5, 2.6, 11.0], posB: [0, 2.5, 13.4], lookA: [0, 3.0, -3], lookB: [0, 3.0, -3], aperture: 0, handheld: 'mk-ultra' },
-  { startBar: 93, endBar: 96, focalMm: 21, posA: [0, 2.5, 13.4], posB: [0, 2.5, 13.6], lookA: [0, 3.0, -3], lookB: [0, 3.0, -3], aperture: 0 },
+  // Smooth cinematic glides slightly above eye level (y ~ 1.9..2.4m), going cleanly in and out
+  { startBar: 0, endBar: 6, focalMm: 23, focalMmB: 28, posA: [-3.2, 2.35, 12.2], posB: [0.6, 2.05, 8.6], lookA: [0, 1.85, -2.5], lookB: [0, 1.75, -1.6], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+  { startBar: 6, endBar: 10, focalMm: 28, focalMmB: 32, posA: [-4.6, 1.98, 7.2], posB: [3.6, 2.15, 5.8], lookA: [0, 1.72, -1.2], lookB: [0, 1.72, -1.2], aperture: 0 },
+  { startBar: 10, endBar: 14, focalMm: 36, focalMmB: 48, posA: [2.4, 2.05, 5.4], posB: [0.95, 1.92, 3.2], lookA: [0, 1.56, 0], lookB: [0, 1.56, 0], aperture: 0.1 },
+  // Smooth push toward center subs & back out
+  { startBar: 14, endBar: 18, focalMm: 34, posA: [-1.8, 2.05, -2.8], posB: [1.6, 2.15, -4.4], lookA: [-0.2, 1.7, -7.6], lookB: [0.2, 1.85, -7.6], aperture: 0.08 },
+  { startBar: 18, endBar: 23, focalMm: 25, posA: [-5.4, 2.15, 9.2], posB: [-2.4, 2.4, 7.2], lookA: [0, 1.9, -2.4], lookB: [0, 1.85, -2.0], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+  { startBar: 23, endBar: 27, focalMm: 30, posA: [0, 2.12, 7.4], posB: [0, 2.25, 5.6], lookA: [0, 1.65, -0.6], lookB: [0, 1.65, -0.6], orbitDeg: [-44, 44], orbitCenter: [0, 0, 0], aperture: 0 },
+  { startBar: 27, endBar: 30, focalMm: 24, posA: [2.8, 1.95, 5.6], posB: [0.8, 2.05, 7.8], lookA: [0, 1.8, -2.0], lookB: [0, 1.8, -2.0], aperture: 0 },
+  { startBar: 30, endBar: 32, focalMm: 26, focalMmB: 24, posA: [0.9, 1.95, 4.4], posB: [0, 2.2, 9.2], lookA: [0, 1.8, -1.6], lookB: [0, 1.9, -1.8], aperture: 0 },
+  // 1:18 Climax smooth full 360 around him slightly above eye level
+  { startBar: 32, endBar: 35, focalMm: 24, posA: [0, 2.1, 6.8], posB: [0, 2.35, 6.2], lookA: [0, 1.58, 0], lookB: [0, 1.58, 0], orbitDeg: [0, 360], orbitCenter: [0, 0, 0], aperture: 0 },
+  // Mind-bending smooth crane inversion (0 -> 180 -> 0)
+  { startBar: 35, endBar: 42, focalMm: 26, posA: [5.2, 2.4, 9.6], posB: [-4.8, 2.15, 9.2], lookA: [0, 1.75, -1.2], lookB: [0, 1.8, -1.4], crane: { base: [0, 0.6, 16.8] }, rollDeg: [0, 180], aperture: 0 },
+  { startBar: 42, endBar: 48, focalMm: 42, posA: [-2.8, 2.02, 4.8], posB: [-1.1, 1.9, 3.0], lookA: [0, 1.56, 0], lookB: [0, 1.56, 0], rollDeg: [180, 0], aperture: 0.1 },
+  { startBar: 48, endBar: 54, focalMm: 25, posA: [4.5, 2.35, 10.2], posB: [2.2, 2.1, 7.6], lookA: [0, 1.9, -2.5], lookB: [0, 1.9, -2.5], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+  // Valley: quiet close glide in, then long above-eye pullback out
+  { startBar: 54, endBar: 58, focalMm: 46, posA: [1.6, 1.96, 3.8], posB: [0.7, 1.88, 2.8], lookA: [0, 1.55, 0], lookB: [0, 1.55, 0], aperture: 0.14 },
+  { startBar: 58, endBar: 66, focalMm: 22, posA: [-1.8, 2.15, 9.2], posB: [1.8, 2.45, 12.8], lookA: [0, 2.1, -2.5], lookB: [0, 2.1, -2.5], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+  { startBar: 66, endBar: 72, focalMm: 34, posA: [2.2, 2.25, -3.6], posB: [-1.4, 2.05, -4.8], lookA: [0.2, 2.1, -7.6], lookB: [-0.2, 2.0, -7.6], aperture: 0.08 },
+  { startBar: 72, endBar: 79, focalMm: 26, posA: [-5.6, 2.1, 8.2], posB: [4.4, 2.35, 8.8], lookA: [0, 1.9, -2.0], lookB: [0, 1.9, -2.0], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+  { startBar: 79, endBar: 84, focalMm: 24, posA: [1.8, 2.25, 10.6], posB: [-0.6, 2.02, 7.6], lookA: [0, 1.9, -2.0], lookB: [0, 1.9, -1.8], crane: { base: [0, 0.6, 16.8] }, aperture: 0 },
+  { startBar: 84, endBar: 89, focalMm: 34, posA: [-3.8, 2.04, 6.0], posB: [3.5, 2.12, 6.2], lookA: [0, 1.65, -0.8], lookB: [0, 1.65, -0.8], aperture: 0.08 },
+  { startBar: 89, endBar: 93, focalMm: 22, posA: [1.8, 2.2, 9.8], posB: [0, 2.25, 12.6], lookA: [0, 2.0, -2.5], lookB: [0, 2.0, -2.5], aperture: 0 },
+  { startBar: 93, endBar: 96, focalMm: 22, posA: [0, 2.25, 12.6], posB: [0, 2.28, 13.0], lookA: [0, 2.0, -2.5], lookB: [0, 2.0, -2.5], aperture: 0 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -230,6 +252,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
   private hemi!: THREE.HemisphereLight;
   private stripMat!: THREE.MeshStandardMaterial;
   private ledMat!: THREE.MeshStandardMaterial;
+  private ledRingMat!: THREE.MeshBasicMaterial;
   private meterMats: THREE.MeshBasicMaterial[] = [];
 
   private dust!: THREE.Points;
@@ -248,6 +271,10 @@ export class SpeakerRoomSimulation implements RoomSimulation {
   private screwReqs: InstanceRequest[] = [];
   private cornerReqs: InstanceRequest[] = [];
   private ledReqs: InstanceRequest[] = [];
+  private ledRingReqs: InstanceRequest[] = [];
+  private extraGroup = new THREE.Group();
+  private butterflies!: HologramButterflySystem;
+  private assetsRef!: AssetStore;
 
   // -------------------------------------------------------------------------
   init(
@@ -258,15 +285,17 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     isSoftwareGl: boolean,
   ): void {
     this.camera = camera;
+    this.assetsRef = assets;
     this.software = isSoftwareGl;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
     this.root = new THREE.Group();
+    this.extraGroup = new THREE.Group();
     scene.add(this.root);
+    scene.add(this.extraGroup);
 
-    // Pale, empty, slightly warm hall — black towers read as silhouette and
-    // detail at once, and the room's size is legible in every wide.
-    scene.background = new THREE.Color(0xa9a49b);
-    scene.fog = new THREE.FogExp2(0xa9a49b, 0.011);
+    // Japanese retrofuturist speaker cathedral: deep navy-violet hall, pink/purple/gold LED speaker rings & iridescent floor
+    scene.background = new THREE.Color(0x0c0b22);
+    scene.fog = new THREE.FogExp2(0x0c0b22, 0.015);
 
     this.buildSpeakerAssets();
     this.buildRoom();
@@ -458,7 +487,10 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     this.textures.push(tolexTex, baffleTex, coneTex, badgeTex);
 
     this.ledMat = new THREE.MeshStandardMaterial({
-      color: 0x2a0d08, emissive: 0xff3b14, emissiveIntensity: 0.7, roughness: 0.4,
+      color: 0x2a0d08, emissive: 0xff7b24, emissiveIntensity: 0.9, roughness: 0.4,
+    });
+    this.ledRingMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
     });
 
     this.mats = {
@@ -572,6 +604,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
         return g;
       })(),
       ring: new THREE.RingGeometry(0.965, 1, 48),
+      ledRing: new THREE.TorusGeometry(1.09, 0.018, 8, seg),
     };
   }
 
@@ -626,6 +659,16 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     flange.scale.setScalar(r);
     flange.position.z = 0.012;
     g.add(flange);
+
+    // Chromatic glowing LED ring framing every speaker driver
+    this.ledRingReqs.push({
+      obj: g,
+      local: new THREE.Matrix4().compose(
+        new THREE.Vector3(0, 0, 0.018),
+        new THREE.Quaternion(),
+        new THREE.Vector3(r, r, 1),
+      ),
+    });
 
     // Mounting screws around the flange (instanced later, world space)
     const n = spec.kind === 'sub' ? 10 : 8;
@@ -808,54 +851,57 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     const aniso = this.maxAniso;
     const floorTex = canvasTexture(512, 512, (ctx, w, h) => {
       const rand = seededRand(1510);
-      ctx.fillStyle = '#98938a';
+      ctx.fillStyle = '#23262d';
       ctx.fillRect(0, 0, w, h);
       for (let i = 0; i < 420; i++) {
         const x = rand() * w, y = rand() * h, r = 16 + rand() * 80;
-        const dark = rand() > 0.5;
+        const dark = rand() > 0.45;
         const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, dark ? `rgba(96,92,84,${0.05 + rand() * 0.09})` : `rgba(190,184,172,${0.05 + rand() * 0.08})`);
-        g.addColorStop(1, 'rgba(150,145,135,0)');
+        g.addColorStop(0, dark ? `rgba(12,14,18,${0.12 + rand() * 0.14})` : `rgba(62,66,76,${0.08 + rand() * 0.1})`);
+        g.addColorStop(1, 'rgba(35,38,45,0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, Math.PI * 2);
         ctx.fill();
       }
       for (let i = 0; i < 6500; i++) {
-        const v = 118 + Math.floor(rand() * 62);
-        ctx.fillStyle = `rgba(${v},${v - 3},${v - 10},0.75)`;
+        const v = 26 + Math.floor(rand() * 34);
+        ctx.fillStyle = `rgba(${v},${v + 2},${v + 6},0.65)`;
         ctx.fillRect(rand() * w, rand() * h, 2, 2);
       }
       // Tyre / caster scuff arcs
-      for (let i = 0; i < 22; i++) {
-        ctx.strokeStyle = `rgba(52,50,46,${0.08 + rand() * 0.14})`;
+      for (let i = 0; i < 24; i++) {
+        ctx.strokeStyle = `rgba(10,11,14,${0.18 + rand() * 0.18})`;
         ctx.lineWidth = 2 + rand() * 3;
         ctx.beginPath();
         ctx.arc(rand() * w, rand() * h, 30 + rand() * 130, rand() * 3, rand() * 3 + 0.7);
         ctx.stroke();
       }
-      // Saw-cut expansion joint on the tile edge
-      ctx.fillStyle = 'rgba(58,55,50,0.85)';
+      // Saw-cut expansion joint on the slab edge
+      ctx.fillStyle = 'rgba(10,11,14,0.9)';
       ctx.fillRect(0, 0, w, 3);
       ctx.fillRect(0, 0, 3, h);
-      ctx.fillStyle = 'rgba(205,199,188,0.5)';
+      ctx.fillStyle = 'rgba(84,88,96,0.35)';
       ctx.fillRect(0, 3, w, 1.6);
       ctx.fillRect(3, 0, 1.6, h);
     }, { repeat: true, aniso });
     floorTex.repeat.set(7, 6);
     this.textures.push(floorTex);
 
-    const wall = createClinicalWhiteTexture(aniso);
-    this.textures.push(wall.map, wall.bumpMap);
+    const diffSet = getSharedAcousticDiffuserTextures(aniso);
+    const retroKit = createRetroMaterials(aniso);
 
-    const floorMat = new THREE.MeshStandardMaterial({
-      map: floorTex, bumpMap: floorTex, bumpScale: 0.01,
-      roughness: 0.38, metalness: 0.06,
-    });
+    const floorMat = retroKit.oilSlickFloorMat;
     const wallMat = new THREE.MeshStandardMaterial({
-      color: 0xbdb7ad, map: wall.map, bumpMap: wall.bumpMap, bumpScale: 0.005, roughness: 0.94,
+      color: 0x16193b,
+      map: diffSet.map,
+      bumpMap: diffSet.bumpMap,
+      roughnessMap: diffSet.roughnessMap,
+      bumpScale: 0.014,
+      roughness: 0.72,
+      metalness: 0.18,
     });
-    const darkMat = new THREE.MeshStandardMaterial({ color: 0x3c3a37, roughness: 0.85 });
+    const darkMat = retroKit.brushedGoldMat;
 
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(38, 32), floorMat);
     floor.rotation.x = -Math.PI / 2;
@@ -881,9 +927,9 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     ceiling.position.set(0, 12, 2);
     this.root.add(ceiling);
 
-    // Ceiling beams + recessed light strips (the strips sag with the bass)
+    // Ceiling beams + pink/violet/gold luminaire strips + overhead stage trusses
     this.stripMat = new THREE.MeshStandardMaterial({
-      color: 0xf4f1e8, emissive: 0xfff2da, emissiveIntensity: 1.5, roughness: 0.5,
+      color: 0xff66cc, emissive: 0xd938b8, emissiveIntensity: 1.5, roughness: 0.45,
     });
     for (let i = 0; i < 6; i++) {
       const z = -8.5 + i * 4.6;
@@ -899,28 +945,100 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       }
     }
 
-    // Far columns and a dark skirting line: scale cues, nothing else.
-    // The room stays empty on purpose.
+    // Lighting rigging truss bridges + glowing pink/violet truss rails
+    for (const tz of [-4.2, 4.2]) {
+      const truss = new THREE.Mesh(this.geos.box, darkMat);
+      truss.scale.set(28, 0.36, 0.42);
+      truss.position.set(0, 9.6, tz);
+      this.root.add(truss);
+      addLedStrip(this.extraGroup, 26, 0.032, 0.036, 0, 9.39, tz, tz < 0 ? 0xff3ea5 : 0x9b4dff, 0, 0, 0, false);
+    }
+
+    // Retrofuturist acoustic lounge furniture, smoked glass dividers, frosted pink panels, chrome jewelry cables, plaques & butterflies
+    addFrostedPinkPanel(this.extraGroup, retroKit, -16.86, 4.2, 1.5, Math.PI / 2, 2.8, 3.8);
+    addFrostedPinkPanel(this.extraGroup, retroKit, 16.86, 4.2, 1.5, -Math.PI / 2, 2.8, 3.8);
+    addSmokedGlassPartition(this.extraGroup, retroKit, -8.8, 1.4, 2.2, 0.45, 2.6, 2.6);
+    addSmokedGlassPartition(this.extraGroup, retroKit, 8.8, 1.4, 2.2, -0.45, 2.6, 2.6);
+    addRetroLoungeBanquette(this.extraGroup, retroKit, -9.2, 0, 4.8, 0.72, 'velvet');
+    addRetroLoungeBanquette(this.extraGroup, retroKit, 9.2, 0, 4.8, -0.72, 'corduroy');
+    addRealAlbumPlaques(this.extraGroup, [
+      { x: -16.85, y: 3.4, z: -6.8, ry: Math.PI / 2, size: 1.1 },
+      { x: 16.85, y: 3.4, z: -6.8, ry: -Math.PI / 2, size: 1.1 },
+      { x: -9.5, y: 3.6, z: -10.35, ry: 0, size: 1.05 },
+      { x: 9.5, y: 3.6, z: -10.35, ry: 0, size: 1.05 },
+    ], this.assetsRef, retroKit);
+    addChromeJewelryCables(
+      this.extraGroup,
+      [
+        new THREE.Vector3(-4.7, 1.2, -6.5),
+        new THREE.Vector3(-3.0, 0.35, -3.2),
+        new THREE.Vector3(0.0, 0.08, 2.6),
+        new THREE.Vector3(3.0, 0.35, -3.2),
+        new THREE.Vector3(4.7, 1.2, -6.5),
+      ],
+      0.024,
+      retroKit.chromeMat,
+      retroKit.brushedGoldMat,
+    );
+    this.butterflies = addHologramButterflies(this.extraGroup, 18, [0, 3.0, 1.2], [7.8, 2.2, 5.2], 1515);
+
     for (const sx of [-1, 1]) {
       for (const z of [-7, 1.5, 10]) {
         const col = new THREE.Mesh(this.geos.box, wallMat);
-        col.scale.set(0.7, 12, 0.7);
+        col.scale.set(0.76, 12, 0.76);
         col.position.set(sx * 14.6, 6, z);
         col.castShadow = true;
         col.receiveShadow = true;
         this.root.add(col);
+        addAcousticBassTrapPillar(this.extraGroup, sx * 15.8, 0, z, 11.5, z === 1.5 ? 0x9b4dff : 0xff3ea5);
       }
+      addWallTelemetryScreen(this.extraGroup, sx * 16.9, 3.6, -3.0, -sx * Math.PI / 2, 2.2, 1.25, '#ff45b4', '#b460ff');
+      addWallTelemetryScreen(this.extraGroup, sx * 16.9, 3.6, 5.8, -sx * Math.PI / 2, 2.2, 1.25, '#ffd24d', '#ff45b4');
+      addServerTelemetryRack(this.extraGroup, sx * 16.0, 0, -5.0, -sx * Math.PI / 2, 0xff3ea5, 0x9b4dff, 0.9, 2.6, 0.72);
+      addServerTelemetryRack(this.extraGroup, sx * 16.0, 0, 3.8, -sx * Math.PI / 2, 0x9b4dff, 0xffcc48, 0.9, 2.6, 0.72);
+      addIndustrialPumpTower(this.extraGroup, sx * 15.6, 0, -0.6, -sx * Math.PI / 2, 0xff3ea5);
+      addFlightCaseCluster(this.extraGroup, sx * 13.6, 0, 5.4, -sx * 0.55, 0x9b4dff);
+      addFlightCaseCluster(this.extraGroup, sx * 13.8, 0, -4.4, sx * 0.45, 0xffcc48);
+      addLedStrip(this.extraGroup, 0.03, 0.03, 28, sx * 16.92, 0.28, 2, 0xff3ea5, 0, 0, 0, false);
+      addLedStrip(this.extraGroup, 0.03, 0.03, 28, sx * 16.92, 6.8, 2, 0x9b4dff, 0, 0, 0, false);
     }
+
+    for (const bx of [-12.2, -5.5, 5.5, 12.2]) {
+      addAcousticBassTrapPillar(this.extraGroup, bx, 0, -10.1, 11.5, Math.abs(bx) > 8 ? 0x9b4dff : 0xff3ea5);
+    }
+    addWallTelemetryScreen(this.extraGroup, -12.6, 4.2, -10.42, 0, 2.2, 1.25, '#ff45b4', '#b460ff');
+    addWallTelemetryScreen(this.extraGroup, 12.6, 4.2, -10.42, 0, 2.2, 1.25, '#ffd24d', '#ff45b4');
+    addServerTelemetryRack(this.extraGroup, -13.4, 0, -9.4, 0.32, 0xff3ea5, 0x9b4dff, 0.95, 2.7, 0.74);
+    addServerTelemetryRack(this.extraGroup, 13.4, 0, -9.4, -0.32, 0x9b4dff, 0xffcc48, 0.95, 2.7, 0.74);
+    addFlightCaseCluster(this.extraGroup, -8.2, 0, 14.4, 0.35, 0xff3ea5);
+    addFlightCaseCluster(this.extraGroup, 8.2, 0, 14.4, -0.35, 0x9b4dff);
+    addWallTelemetryScreen(this.extraGroup, -5.2, 3.8, 17.42, Math.PI, 2.2, 1.25, '#ff45b4', '#ffd24d');
+    addWallTelemetryScreen(this.extraGroup, 5.2, 3.8, 17.42, Math.PI, 2.2, 1.25, '#b460ff', '#ff45b4');
+    addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 0.28, -10.42, 0xff3ea5, 0, 0, 0, false);
+    addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 6.8, -10.42, 0x9b4dff, 0, 0, 0, false);
+    addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 0.28, 17.42, 0xffcc48, 0, 0, 0, false);
+
     const skirt = new THREE.Mesh(this.geos.box, darkMat);
     skirt.scale.set(38, 0.22, 0.06);
     skirt.position.set(0, 0.11, -10.44);
     this.root.add(skirt);
+    addBaseboardBox(this.root, 32, 0.22, 0.06, -16.96, 0.11, 2, Math.PI / 2, 0x181a20);
+    addBaseboardBox(this.root, 32, 0.22, 0.06, 16.96, 0.11, 2, -Math.PI / 2, 0x181a20);
+    for (const ox of [-10.2, -3.4, 3.4, 10.2]) {
+      addElectricalOutlet(this.root, ox, 0.44, -10.45);
+    }
+    for (const sx of [-1, 1]) {
+      addAirVent(this.root, sx * 16.94, 9.6, -4.5, sx < 0 ? Math.PI / 2 : -Math.PI / 2, 2.2);
+      addAirVent(this.root, sx * 16.94, 9.6, 5.5, sx < 0 ? Math.PI / 2 : -Math.PI / 2, 2.2);
+    }
+    addAirVent(this.root, -8.5, 10.2, -10.46, 0, 2.4);
+    addAirVent(this.root, 8.5, 10.2, -10.46, 0, 2.4);
 
     const grimeTex = getSharedCornerGrimeTexture();
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.48,
       depthWrite: false,
     });
     const backGrime = new THREE.Mesh(new THREE.PlaneGeometry(36, 1.0), grimeMat);
@@ -937,9 +1055,9 @@ export class SpeakerRoomSimulation implements RoomSimulation {
 
     const warmPoolMat = new THREE.MeshBasicMaterial({
       map: getSharedSoftGlowTexture(),
-      color: 0xffd9ae,
+      color: 0xff9b38,
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -953,10 +1071,10 @@ export class SpeakerRoomSimulation implements RoomSimulation {
   }
 
   private buildLights(): void {
-    this.hemi = new THREE.HemisphereLight(0xd8d2c6, 0x55504a, 0.72);
+    this.hemi = new THREE.HemisphereLight(0xffb868, 0x161412, 0.42);
     this.root.add(this.hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff0dc, 1.75);
+    this.keyLight = new THREE.DirectionalLight(0xffa94d, 1.95);
     this.keyLight.position.set(-10, 12, 8);
     this.keyLight.castShadow = !this.software;
     this.keyLight.shadow.mapSize.set(this.software ? 1024 : 2048, this.software ? 1024 : 2048);
@@ -971,15 +1089,19 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     this.root.add(this.keyLight);
     this.root.add(this.keyLight.target);
 
-    const fill = new THREE.DirectionalLight(0xc4d2e4, 0.38);
+    const fill = new THREE.DirectionalLight(0xff922e, 0.48);
     fill.position.set(11, 7, 6);
     this.root.add(fill);
 
-    // Low warm bounce off the floor in front of the wall, so cones model
-    // instead of going flat black in the wide
+    // Center warm amber overhead accent so Lotty reads crisply in the dark charcoal hall
+    const heroLight = new THREE.PointLight(0xffbe74, 16, 12, 1.8);
+    heroLight.position.set(0, 4.4, 1.6);
+    this.root.add(heroLight);
+
+    // Low warm amber bounce off the charcoal floor in front of the speaker wall
     for (const x of [-5.5, 5.5]) {
-      const p = new THREE.PointLight(0xffd9ae, 14, 15, 2);
-      p.position.set(x, 0.7, -3.4);
+      const p = new THREE.PointLight(0xff9636, 18, 15, 2);
+      p.position.set(x, 0.75, -3.4);
       this.root.add(p);
     }
   }
@@ -1143,7 +1265,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       geo: THREE.BufferGeometry,
       mat: THREE.Material,
     ) => {
-      if (!reqs.length) return;
+      if (!reqs.length) return null;
       const inst = new THREE.InstancedMesh(geo, mat, reqs.length);
       reqs.forEach((r, i) => {
         _m1.multiplyMatrices(r.obj.matrixWorld, r.local);
@@ -1151,13 +1273,25 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       });
       inst.instanceMatrix.needsUpdate = true;
       this.root.add(inst);
+      return inst;
     };
     build(this.screwReqs, this.geos.screw, this.mats.steelDark);
     build(this.cornerReqs, this.geos.corner, this.mats.steelDark);
     build(this.ledReqs, this.geos.led, this.ledMat);
+    const ringInst = build(this.ledRingReqs, this.geos.ledRing, this.ledRingMat);
+    if (ringInst) {
+      const ringPalette = [0xff3ea5, 0xa84dff, 0xffcc48, 0x4be2ff, 0xff62d4];
+      const col = new THREE.Color();
+      for (let i = 0; i < this.ledRingReqs.length; i++) {
+        col.setHex(ringPalette[i % ringPalette.length]);
+        ringInst.setColorAt(i, col);
+      }
+      if (ringInst.instanceColor) ringInst.instanceColor.needsUpdate = true;
+    }
     this.screwReqs = [];
     this.cornerReqs = [];
     this.ledReqs = [];
+    this.ledRingReqs = [];
   }
 
   private finalizeEmitters(): void {
@@ -1271,10 +1405,11 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       tw.group.rotation.z = Math.sin(t * 61 + tw.phase) * 0.0007 * shudder;
     }
     const sag = Math.max(0, kick) * (0.25 + song.climaxFactor * 0.9 + song.surgeFactor * 0.5);
-    this.keyLight.intensity = 1.75 * (1 - 0.13 * sag);
-    this.hemi.intensity = 0.72 * (1 - 0.1 * sag);
-    this.stripMat.emissiveIntensity = 1.5 * (1 - 0.34 * sag) + song.peakWindowFactor * 0.25;
-    this.ledMat.emissiveIntensity = 0.6 + Math.max(0, kick) * drive * 1.6;
+    this.keyLight.intensity = 1.95 * (1 - 0.13 * sag);
+    this.hemi.intensity = 0.42 * (1 - 0.1 * sag);
+    this.stripMat.emissiveIntensity = 1.45 * (1 - 0.34 * sag) + song.peakWindowFactor * 0.25;
+    this.ledMat.emissiveIntensity = 0.8 + Math.max(0, kick) * drive * 1.6;
+    this.ledRingMat.color.setScalar(song.isSilence ? 0.65 : 0.85 + Math.max(0, kick) * drive * 0.45);
     this.meterMats.forEach((m, i) => {
       const lvl = clamp01(Math.max(0, kick) * drive * (0.75 + ((i * 37) % 10) / 22));
       m.opacity = song.isSilence ? 0.08 : 0.25 + lvl * 0.75;
@@ -1284,17 +1419,17 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     this.updateRings(song, drive);
     this.updateDust(song, drive);
     this.updateMan(song, dt, assets);
+    this.butterflies.update(t, song.beatPulse);
 
     const look = cameraMode === 'one-take'
-      ? this.oneTakeCamera(song, kick, drive)
-      : this.sequenceCamera(song, kick, drive);
+      ? this.oneTakeCamera(song)
+      : this.sequenceCamera(song);
 
     return {
       cameraOverride: true,
       focusDistance: Math.max(0.6, this.camera.position.distanceTo(look)),
       aperture: 0.12,
-      exposure: 1.05 - sag * 0.045 + song.peakWindowFactor * 0.05,
-      foundFootage: 0.5,
+      exposure: 1.06 - sag * 0.035 + song.peakWindowFactor * 0.05,
     };
   }
 
@@ -1319,7 +1454,6 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       ring.quaternion.copy(emitter.quat);
       const s = emitter.r * (1.04 + u * 1.7);
       ring.scale.set(s, s, 1);
-      // Subtle: pressure you notice in the wide, never a cartoon shockwave
       mat.opacity = Math.pow(1 - u, 2) * 0.085 * Math.min(1.7, drive)
         * (beatIdx % 4 === 0 ? 1.25 : 1);
     });
@@ -1338,7 +1472,6 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       const by = this.dustBase[i * 3 + 1];
       const bz = this.dustBase[i * 3 + 2];
       if (kind === 0) {
-        // Floor dust hops when the pressure front reaches it
         const k = song.isSilence ? 0 : Math.max(0, kickAtTime(t - delay));
         const hop = Math.pow(k, 1.4) * drive * amp * (0.05 + 0.05 * Math.sin(seed * 7));
         arr[i * 3] = bx + Math.sin(seed * 13) * hop * 0.5;
@@ -1359,10 +1492,6 @@ export class SpeakerRoomSimulation implements RoomSimulation {
   // -------------------------------------------------------------------------
   private updateMan(song: SongState, dt: number, assets: AssetStore): void {
     const t = song.time;
-
-    // Scrub / seek detection: the rig only applies clipPhaseOffset when the
-    // clip (re)starts, so a jump forces one idle frame, then the nod clip
-    // restarts exactly on the song grid.
     if (this.prevSongTime >= 0 && Math.abs(t - (this.prevSongTime + dt)) > 0.35) {
       this.rephaseFrames = 1;
     }
@@ -1371,11 +1500,6 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     const nodClip = assets.clips.nod;
     const hasNod = Boolean(nodClip && nodClip.duration > 0.2);
 
-    // Retime the real nod clip onto the 99 BPM grid: the rig exposes no
-    // timeScale, but playback is dt-driven, so scaling dt scales the clip.
-    // The loop is snapped to the nearest whole number of beats (rate stays
-    // near 1, the performance is never chipmunked) and phase-locked so a
-    // loop boundary always lands on a beat.
     let clipDt = dt;
     let phaseOffset = 0.001;
     if (hasNod && nodClip) {
@@ -1385,9 +1509,6 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       phaseOffset = ((t % loopSec) / loopSec) * nodClip.duration + 0.001;
     }
 
-    // Beat nod waveform: head down just after the kick, recovered by the
-    // off-beat. With the real clip this is a small additive lock to the
-    // grid; without it, it IS the nod (over standing idle).
     const nodWave = song.isSilence
       ? 0
       : Math.pow(0.5 + 0.5 * Math.cos((song.beatFrac - 0.1) * Math.PI * 2), 1.25);
@@ -1405,8 +1526,6 @@ export class SpeakerRoomSimulation implements RoomSimulation {
         clipPhaseOffset: phaseOffset,
         stripHorizontalRootMotion: true,
         headPitchDeg: headPitch,
-        // Eyes mostly closed, listening; a flicker of awareness at 1:18,
-        // then straight back into it — he never stops nodding
         eyeClosed: THREE.MathUtils.clamp(
           0.62 - song.peakWindowFactor * 0.4 + song.valleyFactor * 0.18, 0, 0.85,
         ),
@@ -1422,44 +1541,10 @@ export class SpeakerRoomSimulation implements RoomSimulation {
   }
 
   // -------------------------------------------------------------------------
-  // Camera — director conventions (eased bar shots, orbit, MK-ULTRA
-  // handheld) plus bass shake summed on top.
+  // Smooth cinematic glides slightly above eye level (y ~ 1.95..2.35m), zero bouncy shake
   // -------------------------------------------------------------------------
-  private applyHandheldAndBass(
-    song: SongState, kick: number, drive: number, look: THREE.Vector3,
-  ): { roll: number; zoomHunt: number } {
-    if (song.isSilence) return { roll: 0, zoomHunt: 0 };
-    const t = song.time;
-    const panic = song.climaxFactor;
-    const calm = 1 - song.valleyFactor * 0.55; // valley: voyeur stillness, breath only
-
-    const stepFreq = 3.2 + panic * 4.5;
-    this.camera.position.x +=
-      (Math.sin(t * 1.9) * (0.04 + panic * 0.07) + Math.sin(t * 0.85) * 0.035) * calm;
-    this.camera.position.y +=
-      (Math.abs(Math.sin(t * stepFreq)) * (0.022 + panic * 0.04) + Math.sin(t * 0.85) * 0.014) * calm;
-    look.x += Math.sin(t * 1.4 - 0.6) * 0.07 * calm;   // reframing late
-    look.y += Math.cos(t * 1.9 - 0.5) * 0.035 * calm;
-
-    // Bass shake: impulse on every kick, violent only when the wall surges.
-    // High-frequency sines alias per-frame into a real vibration.
-    const shake = Math.max(0, kick)
-      * (0.006 + 0.02 * song.intensity + 0.085 * song.climaxFactor + 0.045 * song.surgeFactor)
-      * Math.min(1.4, drive);
-    this.camera.position.y += Math.sin(t * 83) * shake;
-    this.camera.position.x += Math.sin(t * 71 + 1.3) * shake * 0.7;
-    this.camera.position.z += Math.sin(t * 97 + 2.1) * shake * 0.45;
-
-    return {
-      roll: (Math.sin(t * 1.35) * 0.028 + panic * Math.sin(t * 7.8) * 0.05) * calm
-        + Math.sin(t * 67) * shake * 0.4,
-      zoomHunt: Math.sin(t * 2.1) * (1.4 + panic * 4.2) * calm,
-    };
-  }
-
-  private finishCamera(look: THREE.Vector3, roll: number, focalMm: number): THREE.Vector3 {
-    this.camera.lookAt(look);
-    this.camera.rotation.z += roll;
+  private finishCamera(look: THREE.Vector3, rollDeg: number, focalMm: number): THREE.Vector3 {
+    applyCraneCameraOrientation(this.camera, look, rollDeg);
     const fov = focalMmToFovDeg(Math.max(17, focalMm));
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;
@@ -1468,7 +1553,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     return look;
   }
 
-  private sequenceCamera(song: SongState, kick: number, drive: number): THREE.Vector3 {
+  private sequenceCamera(song: SongState): THREE.Vector3 {
     const barFloat = song.time / BAR_INTERVAL;
     let shot = SHOTS[SHOTS.length - 1];
     for (const s of SHOTS) {
@@ -1477,14 +1562,11 @@ export class SpeakerRoomSimulation implements RoomSimulation {
         break;
       }
     }
-    const u = easeInOutCubic(
-      clamp01((barFloat - shot.startBar) / Math.max(1, shot.endBar - shot.startBar)),
-    );
+    const rawU = clamp01((barFloat - shot.startBar) / Math.max(1, shot.endBar - shot.startBar));
+    const u = easeInOutCubic(rawU);
 
     _v1.set(...shot.posA);
     _v2.set(...shot.posB);
-    // Telescoping robotic crane where authored; bass/handheld still sum on top.
-    const rawU = clamp01((barFloat - shot.startBar) / Math.max(1, shot.endBar - shot.startBar));
     if (!roboticCranePosition(shot, song.isSilence ? 1 : rawU, this.camera.position)) {
       this.camera.position.lerpVectors(_v1, _v2, u);
     }
@@ -1503,36 +1585,33 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     _v1.set(...shot.lookA);
     _v2.set(...shot.lookB);
     const look = _v3.lerpVectors(_v1, _v2, u).clone();
-
-    const { roll, zoomHunt } = shot.handheld === 'mk-ultra'
-      ? this.applyHandheldAndBass(song, kick, drive, look)
-      : { roll: 0, zoomHunt: 0 };
-    const mm = (shot.focalMmB
+    const rollDeg = shot.rollDeg
+      ? THREE.MathUtils.lerp(shot.rollDeg[0], shot.rollDeg[1], u)
+      : 0;
+    const mm = shot.focalMmB
       ? THREE.MathUtils.lerp(shot.focalMm, shot.focalMmB, u)
-      : shot.focalMm) + zoomHunt;
-    return this.finishCamera(look, roll, mm);
+      : shot.focalMm;
+    return this.finishCamera(look, rollDeg, mm);
   }
 
-  private oneTakeCamera(song: SongState, kick: number, drive: number): THREE.Vector3 {
+  private oneTakeCamera(song: SongState): THREE.Vector3 {
     const t = song.time;
-    // One unbroken operator walk: extreme wide, slow arcs in the front
-    // hemisphere, drawn in as the song builds, shoved back by the 1:18
-    // surge, drifting out to the final wide. Never inside the wall.
-    const radius = 12.6
-      - smoothstep(8, 70, t) * 4.6
-      + song.climaxFactor * 1.6
-      + song.valleyFactor * 2.6
-      - song.surgeFactor * 1.2
-      + song.outroFactor * 3.2;
-    const angle = Math.sin(t * 0.055) * 0.72 + song.climaxFactor * Math.sin(t * 0.5) * 0.35;
+    // Smooth unbroken cinema dolly-crane slightly above eye level, moving steadily in & out
+    const inOut = Math.sin(t * 0.22) * 2.4;
+    const radius =
+      9.4 -
+      smoothstep(8, 70, t) * 2.6 +
+      inOut +
+      song.valleyFactor * 2.2 +
+      song.outroFactor * 2.6;
+    const angle = Math.sin(t * 0.085) * 0.58;
     this.camera.position.set(
       Math.sin(angle) * radius,
-      3.1 + Math.sin(t * 0.14) * 2.3 + song.valleyFactor * 0.9, // crane lift cycle, ceiling y12
+      2.05 + Math.sin(t * 0.16) * 0.28 + song.valleyFactor * 0.22,
       Math.cos(angle) * radius,
     );
-    const look = new THREE.Vector3(0, 2.2 - song.climaxFactor * 0.5, -1.6);
-    const { roll, zoomHunt } = this.applyHandheldAndBass(song, kick, drive, look);
-    return this.finishCamera(look, roll, 23 + song.climaxFactor * 3 + zoomHunt);
+    const look = new THREE.Vector3(0, 1.72, -1.2);
+    return this.finishCamera(look, 0, 26 + song.climaxFactor * 4);
   }
 
   // -------------------------------------------------------------------------
@@ -1549,6 +1628,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     this.baffleCache.forEach((g) => seen.add(g));
     this.textures.forEach((t) => seen.add(t));
     seen.forEach((d) => d.dispose());
+    this.extraGroup.clear();
     this.baffleCache.clear();
     this.drivers = [];
     this.towers = [];
