@@ -3,7 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
-import { ManActor } from '../engine/characterRig';
+import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
   getSharedCornerGrimeTexture,
@@ -91,15 +91,15 @@ const WATER_FRAG = `
     vec3 refl = reflect(-v, n);
     float sky = smoothstep(-0.08, 0.82, refl.y);
     float d = length(p);
-    float bodyShadow = 1.0 - smoothstep(0.14, 0.54, d);
+    float bodyShadow = 1.0 - smoothstep(0.18, 0.88, d);
 
     // Deep indigo/violet water reflecting retrofuturist LED grid
-    vec3 deepCol = vec3(0.018, 0.018, 0.068);
-    vec3 skyCol = vec3(0.26, 0.17, 0.46) * (0.45 + 0.55 * sky);
-    vec3 col = mix(deepCol, skyCol, clamp(0.14 + 0.72 * fresnel, 0.0, 0.88));
-    col *= mix(1.0, 0.66, bodyShadow * (1.0 - fresnel));
+    vec3 deepCol = vec3(0.018, 0.018, 0.072);
+    vec3 skyCol = vec3(0.26, 0.17, 0.46) * (0.48 + 0.52 * sky);
+    vec3 col = mix(deepCol, skyCol, clamp(0.16 + 0.72 * fresnel, 0.0, 0.88));
+    col *= mix(1.0, 0.84, bodyShadow * (1.0 - fresnel));
 
-    // Glowing retrofuturist LED grid reflections on back wall, side walls & skylight
+    // Glowing retrofuturist LED grid reflections on back wall, side walls, floor grid & skylight
     vec3 ledRefl = vec3(0.0);
 
     // Back wall (z = -3.42)
@@ -134,19 +134,29 @@ const WATER_FRAG = `
       }
     }
 
-    // Skylight frame LED strips overhead (y = 5.56)
+    // Skylight & overhead retrofuturist neon grid reflected directly beneath hovering Lotty (y = 5.56)
     if (refl.y > 0.08) {
       float tc = (5.56 - vWorldPos.y) / refl.y;
       if (tc > 0.0 && tc < 32.0) {
         vec3 hc = vWorldPos + refl * tc;
-        if (abs(hc.x) < 2.8 && hc.z > -2.4 && hc.z < 2.6) {
-          ledRefl += ledLineGlow(abs(abs(hc.x) - 2.58), vec3(1.0, 0.26, 0.74)) * 0.85;
-          ledRefl += ledLineGlow(abs(hc.z + 1.98), vec3(0.68, 0.34, 1.0)) * 0.78;
+        if (abs(hc.x) < 3.4 && hc.z > -3.2 && hc.z < 3.4) {
+          ledRefl += ledLineGlow(abs(abs(hc.x) - 2.58), vec3(1.0, 0.26, 0.74)) * 0.92;
+          ledRefl += ledLineGlow(abs(abs(hc.x) - 1.25), vec3(0.68, 0.34, 1.0)) * 0.78;
+          ledRefl += ledLineGlow(abs(hc.x), vec3(1.0, 0.78, 0.28)) * 0.85;
+          ledRefl += ledLineGlow(abs(hc.z + 1.98), vec3(0.68, 0.34, 1.0)) * 0.85;
+          ledRefl += ledLineGlow(abs(hc.z + 0.45), vec3(0.32, 0.84, 1.0)) * 0.75;
+          ledRefl += ledLineGlow(abs(hc.z - 1.10), vec3(1.0, 0.26, 0.74)) * 0.75;
         }
       }
     }
 
-    col += ledRefl * (0.54 + 0.92 * fresnel);
+    // Subtle crisp water-surface retrofuturist grid shimmer staying directly under levitating Lotty
+    vec2 gDist = abs(fract(p * 1.15 + 0.5) - 0.5) / 1.15;
+    float waveGridX = exp(-gDist.x * gDist.x * 1600.0);
+    float waveGridZ = exp(-gDist.y * gDist.y * 1600.0);
+    vec3 floorGridGlow = vec3(0.56, 0.34, 0.98) * (waveGridX * 0.28 + waveGridZ * 0.28) * exp(-d * 0.24);
+
+    col += ledRefl * (0.68 + 0.95 * fresnel) + floorGridGlow;
 
     // Keylight specular sheen catching concentric wave crests
     vec3 keyDir = normalize(vec3(0.24, 0.88, 0.62));
@@ -154,22 +164,18 @@ const WATER_FRAG = `
     float crestSpec = pow(max(0.0, dot(n, halfVec)), 54.0);
     col += vec3(1.0, 0.86, 0.98) * crestSpec * 0.95;
 
-    // Distinct bright concentric ripple rings expanding outward from Lotty's body
+    // Distinct bright concentric ripple rings expanding beneath Lotty's levitating silhouette
     float ring1 = pow(max(0.0, sin(dC * 26.0 - uTime * 5.1) * 0.5 + 0.5), 6.0) * exp(-dC * 0.48);
     float ring2 = pow(max(0.0, sin(dC * 15.0 - uTime * 3.4 + 1.2) * 0.5 + 0.5), 5.0) * exp(-dC * 0.36);
     float twinRing = (
       pow(max(0.0, sin(dL * 32.0 - uTime * 5.8 + 0.8) * 0.5 + 0.5), 7.0) * exp(-dL * 0.95) +
       pow(max(0.0, sin(dR * 32.0 - uTime * 5.8 + 2.4) * 0.5 + 0.5), 7.0) * exp(-dR * 0.95)
     );
-    col += vec3(0.86, 0.74, 1.0) * (ring1 * 0.58 + ring2 * 0.32 + twinRing * 0.42) * (0.55 + 0.45 * uRippleAmp);
+    col += vec3(0.86, 0.74, 1.0) * (ring1 * 0.54 + ring2 * 0.30 + twinRing * 0.36) * (0.55 + 0.45 * uRippleAmp);
 
-    // Crisp luminous waterline collar hugging his torso / legs
-    float meniscus = exp(-pow((d - 0.19) * 14.5, 2.0)) * 0.78 + exp(-pow((d - 0.12) * 18.0, 2.0)) * 0.45;
-    col += vec3(0.95, 0.78, 1.0) * meniscus;
-
-    // Keep alpha translucent right around Lotty so his mirrored underwater reflection reads sharply!
-    float centerWindow = smoothstep(0.16, 1.35, length(vWorldPos.xz));
-    float alpha = clamp(mix(0.36, 0.72, centerWindow) + fresnel * 0.22 + crestSpec * 0.16, 0.34, 0.92);
+    // Keep alpha translucent under him so both mirrored reflection and grid lines stay clear
+    float centerWindow = smoothstep(0.18, 1.45, length(vWorldPos.xz));
+    float alpha = clamp(mix(0.38, 0.70, centerWindow) + fresnel * 0.20 + crestSpec * 0.14, 0.36, 0.90);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -180,7 +186,12 @@ export class FloodSimulation implements RoomSimulation {
   private camera!: THREE.PerspectiveCamera;
   private man!: ManActor;
   private reflectionMan!: ManActor;
-  private waterLevelUniform = { value: 0.42 };
+  private supineOuter!: THREE.Group;
+  private supineWrapper!: THREE.Group;
+  private reflOuter!: THREE.Group;
+  private reflWrapper!: THREE.Group;
+  private waterLevelUniform = { value: 0.44 };
+  private hoverLevelUniform = { value: 1.15 };
   private waterTimeUniform = { value: 0 };
   private waterMesh!: THREE.Mesh;
   private waterMat!: THREE.ShaderMaterial;
@@ -203,27 +214,15 @@ export class FloodSimulation implements RoomSimulation {
     this.man.setColorModifier({
       uniforms: {
         uWaterY: this.waterLevelUniform,
+        uHoverY: this.hoverLevelUniform,
         uTime: this.waterTimeUniform,
       },
       glsl: `
         void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splatIndex, inout vec4 color) {
-          float d = max(0.0, length(center.xz) - 0.12);
-          float ripple = sin(d * 24.0 - uTime * 5.0) * exp(-d * 0.5) * 0.022;
-          float wy = uWaterY + ripple;
-          float diff = center.y - wy;
-          if (diff < 0.0) {
-            // Wet below waterline: clearly darker, glossy saturated cool indigo wetness
-            float depthWet = smoothstep(-0.35, 0.0, diff);
-            color.rgb *= mix(vec3(0.24, 0.27, 0.42), vec3(0.32, 0.36, 0.54), depthWet);
-            color.rgb += vec3(0.05, 0.06, 0.14) * depthWet;
-          } else {
-            // Narrow dark capillary soak zone climbing ~3cm above waterline
-            float capillary = exp(-pow(diff * 34.0, 2.0));
-            color.rgb *= mix(1.0, 0.62, capillary);
-          }
-          // Sharp gleaming waterline meniscus right where water hugs his body
-          float lineGlow = exp(-pow(diff * 54.0, 2.0));
-          color.rgb += vec3(0.55, 0.48, 0.78) * lineGlow;
+          // Levitating crisp above the water: subtle upward pink/violet water-reflection bounce under him
+          float underGlow = clamp(1.0 - (center.y - uHoverY + 0.18) * 1.4, 0.0, 1.0);
+          float shimmer = 0.85 + 0.15 * sin(center.x * 8.0 + center.z * 6.0 - uTime * 3.8);
+          color.rgb += vec3(0.16, 0.11, 0.28) * underGlow * shimmer;
         }
       `,
     });
@@ -238,10 +237,10 @@ export class FloodSimulation implements RoomSimulation {
           if (center.y > uWaterY - 0.006) {
             color.a = 0.0;
           } else {
-            float depthFade = smoothstep(uWaterY - 1.45, uWaterY - 0.03, center.y);
-            float wave = 0.85 + 0.15 * sin((uWaterY - center.y) * 32.0 - uTime * 5.2);
-            color.rgb = mix(color.rgb * vec3(0.76, 0.72, 1.02), vec3(0.34, 0.22, 0.58), 0.16) * wave;
-            color.a *= 0.68 * (0.28 + 0.72 * depthFade);
+            float depthFade = smoothstep(uWaterY - 1.75, uWaterY - 0.08, center.y);
+            float wave = 0.86 + 0.14 * sin((center.x * 10.0 + center.z * 14.0) - uTime * 4.8);
+            color.rgb = mix(color.rgb * vec3(0.76, 0.72, 1.04), vec3(0.38, 0.22, 0.62), 0.18) * wave;
+            color.a *= 0.64 * (0.28 + 0.72 * depthFade);
           }
         }
       `,
@@ -478,18 +477,31 @@ export class FloodSimulation implements RoomSimulation {
     addElectricalOutlet(scene, -1.8, 2.48, -3.48, 0);
     addAirVent(scene, 1.65, 3.9, -3.48, 0, 1.25);
 
-    // Real ManActor standing calmly IN the rising water + mirrored submerged splat reflection beneath water
+    // Real ManActor levitating horizontally supine ABOVE the reflective flooded water + exact planar reflection underneath
+    this.supineOuter = new THREE.Group();
+    this.supineOuter.position.set(0, 1.15, 0);
+    this.supineWrapper = new THREE.Group();
+    this.supineWrapper.rotation.x = -Math.PI / 2;
     this.man = new ManActor(assets, this.maxAniso);
-    this.man.root.position.set(0, 0, 0);
-    this.man.root.rotation.y = 0;
+    this.man.root.position.set(0, -CENTERED_SUPINE_HALF_LEN, 0);
+    this.man.root.rotation.set(0, 0, 0);
     this.man.root.renderOrder = 4;
-    scene.add(this.man.root);
+    this.supineWrapper.add(this.man.root);
+    this.supineOuter.add(this.supineWrapper);
+    scene.add(this.supineOuter);
 
+    this.reflOuter = new THREE.Group();
+    this.reflOuter.position.set(0, -0.27, 0);
+    this.reflOuter.scale.set(1, -1, 1);
+    this.reflWrapper = new THREE.Group();
+    this.reflWrapper.rotation.x = -Math.PI / 2;
     this.reflectionMan = new ManActor(assets, this.maxAniso, { usePerfTier: true, cloneMaterials: true });
-    this.reflectionMan.root.position.set(0, 0.84, 0);
-    this.reflectionMan.root.scale.set(1, -1, 1);
+    this.reflectionMan.root.position.set(0, -CENTERED_SUPINE_HALF_LEN, 0);
+    this.reflectionMan.root.rotation.set(0, 0, 0);
     this.reflectionMan.root.renderOrder = 1;
-    scene.add(this.reflectionMan.root);
+    this.reflWrapper.add(this.reflectionMan.root);
+    this.reflOuter.add(this.reflWrapper);
+    scene.add(this.reflOuter);
     this.applyWaterModifiers();
 
     const shGeo = new THREE.PlaneGeometry(1.1, 1.1);
@@ -629,15 +641,28 @@ export class FloodSimulation implements RoomSimulation {
   ): LensSettings {
     const t = song.time;
 
-    // Starts knee-deep (0.42m) so waterline ALWAYS cuts his body, rises to chest-deep (1.22m) by 1:18
-    const riseEarly = smoothstep(4, 77.6, t) * 0.8;
-    const surgeSwell = song.surgeFactor * 0.08;
-    const beatSwell = song.isSilence ? 0 : song.beatPulse * 0.012 * (1 - song.valleyFactor * 0.9);
-    const waterY = 0.42 + riseEarly + surgeSwell + beatSwell;
+    // Shallow reflective pavilion flood so glowing LED grid reflection & mirrored Lotty stay unmistakably clear underneath him
+    const riseEarly = smoothstep(6, 78, t) * 0.20;
+    const surgeSwell = song.surgeFactor * 0.04;
+    const beatSwell = song.isSilence ? 0 : song.beatPulse * 0.010 * (1 - song.valleyFactor * 0.9);
+    const waterY = 0.44 + riseEarly + surgeSwell + beatSwell;
     this.waterMesh.position.y = waterY;
     this.waterLevelUniform.value = waterY;
     this.waterTimeUniform.value = t;
-    this.reflectionMan.root.position.set(0, waterY * 2, 0);
+
+    // Supine levitation CLEARLY hovering above waterY with visible air gap & arched back
+    const levitationGain = smoothstep(3, 74, t) * 0.36 + song.climaxFactor * 0.22 + song.surgeFactor * 0.16;
+    const floatBob = song.isSilence ? 0 : Math.sin(t * 0.82) * 0.055 + song.beatPulse * 0.025;
+    const hoverY = waterY + 0.62 + levitationGain + floatBob;
+    const slowYaw = song.isSilence ? 0.14 : 0.14 + Math.sin(t * 0.26) * 0.16;
+    this.hoverLevelUniform.value = hoverY;
+
+    this.supineOuter.position.set(0, hoverY, 0);
+    this.supineOuter.rotation.set(0, slowYaw, 0);
+
+    // Exact planar reflection across y = waterY beneath him
+    this.reflOuter.position.set(0, waterY * 2 - hoverY, 0);
+    this.reflOuter.rotation.set(0, slowYaw, 0);
 
     const rippleAmp = song.isSilence
       ? 0.25
@@ -651,10 +676,10 @@ export class FloodSimulation implements RoomSimulation {
     for (let r = 0; r < this.rippleRings.length; r++) {
       const rr = this.rippleRings[r];
       const cyc = (t * ringSpeed + rr.phase) % 1.0;
-      const rad = 0.20 + cyc * 1.15;
+      const rad = 0.28 + cyc * 1.25;
       rr.mesh.position.set(0, waterY + 0.005, 0);
       rr.mesh.scale.set(rad, 1, rad);
-      rr.mat.opacity = (1.0 - cyc) * (0.18 + 0.22 * rippleAmp);
+      rr.mat.opacity = (1.0 - cyc) * (0.16 + 0.20 * rippleAmp);
     }
 
     const orbitRate = song.isSilence ? 0 : 0.14 * (1 - song.valleyFactor * 0.85);
@@ -685,33 +710,40 @@ export class FloodSimulation implements RoomSimulation {
     }
     this.rainMesh.instanceMatrix.needsUpdate = true;
 
+    const opis = clamp01(0.56 + song.climaxFactor * 0.24 + song.surgeFactor * 0.16);
+    const archDeg = opis * 66;
     const pose = {
-      breath: song.isSilence ? 0 : 0.25 + song.beatPulse * 0.35,
-      headPitchDeg: 0,
-      clipKind: 'standingIdle' as const,
-      idleSeed: 897,
-      idleAmount: 0.45,
-      idleStyle: 'settled' as const,
+      supineAmount: 0,
+      spineArchDeg: archDeg,
+      opisthotonus: opis,
+      kneeBendDeg: 0,
+      armHangFactor: 0,
+      handReach: 0,
+      headPitchDeg: -archDeg * 0.32,
+      headYawDeg: song.isSilence ? 0 : Math.sin(t * 0.35) * 8,
+      breath: song.isSilence ? 0 : 0.3 + song.beatPulse * 0.4,
+      brightness: 1,
+      clipKind: 'none' as const,
     };
     const poseDt = song.isSilence ? 0 : dt;
     this.man.setPose(pose, poseDt);
     this.reflectionMan.setPose(pose, poseDt);
 
     if (cameraMode === 'one-take') {
-      const push = song.climaxFactor * 1.45 + song.valleyFactor * 0.7;
-      const cyc = Math.sin(t * ((Math.PI * 2) / 40) + 1.1) * 0.5 + 0.5;
+      const push = song.climaxFactor * 1.35 + song.valleyFactor * 0.65;
+      const cyc = Math.sin(t * ((Math.PI * 2) / 38) + 1.1) * 0.5 + 0.5;
       this.camera.position.set(
-        Math.sin(t * 0.12) * 1.3,
-        Math.max(1.45, waterY + 0.35) + cyc * 2.0,
-        4.35 + cyc * 0.7 - push,
+        Math.sin(t * 0.14) * 1.95,
+        Math.max(1.48, hoverY + 0.38) + cyc * 1.45,
+        3.95 + cyc * 0.65 - push,
       );
-      this.camera.lookAt(0, Math.max(0.95, waterY + 0.14) - cyc * 0.1, 0);
+      this.camera.lookAt(0, waterY + 0.38, 0);
     }
 
     return {
-      focusDistance: this.camera.position.distanceTo(this.man.root.position),
-      aperture: 0.16,
-      exposure: 1.04,
+      focusDistance: this.camera.position.distanceTo(this.supineOuter.position),
+      aperture: 0.12,
+      exposure: 1.06,
     };
   }
 

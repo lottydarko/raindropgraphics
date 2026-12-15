@@ -153,6 +153,7 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   baddieGlbCount: 0,
   baddieGlbNames: [],
   empireVideoName: null,
+  argVideoName: null,
   brandTextureNames: { empire: null, hollywoodPack: null, lottydarko: null },
   signAssetCount: 0,
   signAssetNames: [],
@@ -166,6 +167,7 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   roomCaptureHeight: 1.5,
   roomSplatCount: 0,
   roomError: null,
+  heroError: null,
   videoName: null,
   audioName: null,
   isVideoStream: false,
@@ -215,6 +217,7 @@ export default function App() {
   const [draggingFiles, setDraggingFiles] = useState<boolean>(false);
   const [assetStatus, setAssetStatus] = useState<AssetStatus>(INITIAL_ASSET_STATUS);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [hideMissingBar, setHideMissingBar] = useState(false);
 
   // Automatic Cinematic Mix
   const [mixEnabled, setMixEnabled] = useState<boolean>(false);
@@ -316,7 +319,9 @@ export default function App() {
     setAssetStatus({ ...assets.status });
 
     stage.setSimulation(createSimulation(sceneIdRef.current), assets);
-    assets.hydrateFromIndexedDb().catch(() => {});
+    assets.hydrateFromIndexedDb().catch((err) => {
+      setLoadError(err instanceof Error ? err.message : String(err));
+    });
 
     const resizeObserver = new ResizeObserver(() => {
       if (!frameRef.current || !stageRef.current) return;
@@ -782,38 +787,56 @@ export default function App() {
   }, []);
 
   const hasStandingIdle = assetStatus.clipsLoaded.includes('standingIdle');
-  const sciLoadedCount = assetStatus.scientistNames.filter(Boolean).length;
+  const missingScientists = ([0, 1, 2] as const)
+    .filter((idx) => !assetStatus.scientistNames[idx])
+    .map((idx) => `0${idx + 1}`);
+  const sciLoadedCount = 3 - missingScientists.length;
   const hasVipMeshyBaddie = assetStatus.baddieGlbNames.some((n) =>
     n.toLowerCase().includes('baddie-blonde-phone-meshy'),
   );
-  const dirtBikeOrCourtCount =
-    assetStatus.dirtbikeCount + assetStatus.dirtbikeRiderCount + assetStatus.courtCount;
-  const signAndGeminiCount = assetStatus.signAssetCount + assetStatus.geminiGraphicsCount;
 
   const assetChecklist: { label: string; ok: boolean; count: string; detail: string }[] = [
     {
       label: 'Hero (.vsplat)',
       ok: Boolean(assetStatus.heroModelName),
       count: assetStatus.heroModelName ? '1' : '0',
-      detail: assetStatus.heroModelName ?? 'Missing .vsplat (no fake mannequins)',
-    },
-    {
-      label: 'Crowd (.vsplat)',
-      ok: Boolean(assetStatus.perfModelName),
-      count: assetStatus.perfModelName ? '1' : '0',
-      detail: assetStatus.perfModelName ?? 'Missing (optional crowd tier)',
-    },
-    {
-      label: 'Scientists 01–03 (.vsplat)',
-      ok: sciLoadedCount === 3,
-      count: `${sciLoadedCount}/3`,
-      detail: sciLoadedCount > 0 ? `${sciLoadedCount}/3 loaded` : 'Missing .vsplat trio',
+      detail: assetStatus.heroError ?? assetStatus.heroModelName ?? 'Missing hero / broll-07 .vsplat',
     },
     {
       label: 'Lotty (.vsplat)',
       ok: Boolean(assetStatus.lottyModelName),
       count: assetStatus.lottyModelName ? '1' : '0',
-      detail: assetStatus.lottyModelName ?? 'Missing .vsplat',
+      detail: assetStatus.heroError ?? assetStatus.lottyModelName ?? 'Missing lotty .vsplat',
+    },
+    {
+      label: 'Crowd (.vsplat)',
+      ok: Boolean(assetStatus.perfModelName),
+      count: assetStatus.perfModelName ? '1' : '0',
+      detail: assetStatus.perfModelName ?? 'Missing broll-14 crowd .vsplat',
+    },
+    {
+      label: 'Scientists 01–03 (.vsplat)',
+      ok: sciLoadedCount === 3,
+      count: `${sciLoadedCount}/3`,
+      detail:
+        sciLoadedCount === 3
+          ? 'All 3 loaded'
+          : `Missing scientist ${missingScientists.join(', ')} .vsplat`,
+    },
+    {
+      label: 'Standing Idle (.glb)',
+      ok: hasStandingIdle,
+      count: hasStandingIdle ? '1' : '0',
+      detail: hasStandingIdle ? 'Loaded' : 'Missing standing-idle.glb',
+    },
+    {
+      label: 'Motion / Rap Clips (.glb)',
+      ok: assetStatus.clipsLoaded.length > 1,
+      count: `${assetStatus.clipsLoaded.length}`,
+      detail:
+        assetStatus.clipsLoaded.length > 1
+          ? `${assetStatus.clipsLoaded.length} clip(s)`
+          : 'Missing walk/run/hang/death .glb clips',
     },
     {
       label: 'People Pack (crowd-*.glb)',
@@ -822,23 +845,65 @@ export default function App() {
       detail:
         assetStatus.crowdGlbCount > 0
           ? `${assetStatus.crowdGlbCount} GLB model(s)`
-          : 'Missing (no fake crowd)',
+          : 'Missing crowd-*.glb models',
     },
     {
       label: 'VIP Baddie Meshy',
-      ok: assetStatus.baddieGlbCount > 0,
+      ok: hasVipMeshyBaddie,
       count: `${assetStatus.baddieGlbCount}`,
       detail: hasVipMeshyBaddie
         ? assetStatus.baddieGlbNames[0]
         : assetStatus.baddieGlbCount > 0
           ? `${assetStatus.baddieGlbNames[0]} (needs baddie-blonde-phone-meshy.glb)`
-          : 'Missing baddie-blonde-phone-meshy.glb (blue-dress excluded)',
+          : 'Missing baddie-blonde-phone-meshy.glb',
+    },
+    {
+      label: 'Dirt Bike (.glb)',
+      ok: assetStatus.dirtbikeCount > 0,
+      count: `${assetStatus.dirtbikeCount}`,
+      detail:
+        assetStatus.dirtbikeCount > 0
+          ? assetStatus.dirtbikeNames.join(', ')
+          : 'Missing prop-dirt-bike-meshy.glb',
+    },
+    {
+      label: 'Dirt Bike Rider (.glb)',
+      ok: assetStatus.dirtbikeRiderCount > 0,
+      count: `${assetStatus.dirtbikeRiderCount}`,
+      detail:
+        assetStatus.dirtbikeRiderCount > 0
+          ? assetStatus.dirtbikeRiderNames.join(', ')
+          : 'Missing prop-dirt-bike-rider-meshy.glb',
+    },
+    {
+      label: 'Basketball Court (.glb)',
+      ok: assetStatus.courtCount > 0,
+      count: `${assetStatus.courtCount}`,
+      detail:
+        assetStatus.courtCount > 0
+          ? assetStatus.courtNames.join(', ')
+          : 'Missing basketball court .glb',
+    },
+    {
+      label: 'Import Props (prop-*.glb)',
+      ok: assetStatus.propGlbCount > 0,
+      count: `${assetStatus.propGlbCount}`,
+      detail:
+        assetStatus.propGlbCount > 0
+          ? `${assetStatus.propGlbCount} prop GLB(s)`
+          : 'Missing prop-*.glb props',
     },
     {
       label: 'EMPIRE Animation (.mp4)',
       ok: Boolean(assetStatus.empireVideoName),
       count: assetStatus.empireVideoName ? '1' : '0',
-      detail: assetStatus.empireVideoName ?? 'Missing empire-intro-v2.mp4 (wrong static logo removed)',
+      detail: assetStatus.empireVideoName ?? 'Missing empire-intro-v2.mp4',
+    },
+    {
+      label: 'ARG 90s Logo (.mp4)',
+      ok: Boolean(assetStatus.argVideoName),
+      count: assetStatus.argVideoName ? '1' : '0',
+      detail: assetStatus.argVideoName ?? 'Missing sign-arg-management-90s.mp4',
     },
     {
       label: 'Hollywood Sunshine Pack',
@@ -848,9 +913,9 @@ export default function App() {
     },
     {
       label: 'Billboard / Signs & Gemini',
-      ok: signAndGeminiCount > 0,
+      ok: assetStatus.signAssetCount + assetStatus.geminiGraphicsCount > 0,
       count: `${assetStatus.signAssetCount}+${assetStatus.geminiGraphicsCount}g+${assetStatus.animatedMarqueeCount}m`,
-      detail: `sign-*.png: ${assetStatus.signAssetCount}, Gemini: ${assetStatus.geminiGraphicsCount}, Red LED marquees: ${assetStatus.animatedMarqueeCount}`,
+      detail: `sign-*.png: ${assetStatus.signAssetCount}, Gemini: ${assetStatus.geminiGraphicsCount}`,
     },
     {
       label: 'Album Plaques (plaque-*)',
@@ -858,17 +923,8 @@ export default function App() {
       count: `${assetStatus.albumCoverCount}`,
       detail:
         assetStatus.albumCoverCount > 0
-          ? `${assetStatus.albumCoverCount} cover(s) (never Monarch)`
-          : 'Missing plaque-* covers (never Monarch)',
-    },
-    {
-      label: 'Import Props (prop-*.glb)',
-      ok: assetStatus.propGlbCount > 0,
-      count: `${assetStatus.propGlbCount}`,
-      detail:
-        assetStatus.propGlbCount > 0
-          ? `${assetStatus.propGlbCount} prop GLB(s)`
-          : 'Missing prop-*.glb',
+          ? `${assetStatus.albumCoverCount} cover(s)`
+          : 'Missing plaque-* album covers',
     },
     {
       label: 'Textures (tex-*)',
@@ -883,43 +939,31 @@ export default function App() {
       label: 'Sketches (Reference Only)',
       ok: assetStatus.sketchRefCount > 0,
       count: `${assetStatus.sketchRefCount}`,
-      detail: `${assetStatus.sketchRefCount} cataloged (never runtime)`,
-    },
-    {
-      label: 'Standing Idle (.glb)',
-      ok: hasStandingIdle,
-      count: hasStandingIdle ? '1' : '0',
-      detail: hasStandingIdle ? 'Loaded' : 'Missing standing-idle.glb',
-    },
-    {
-      label: 'Motion / Rap Clips (.glb)',
-      ok: assetStatus.clipsLoaded.length > 1,
-      count: `${assetStatus.clipsLoaded.length}`,
-      detail: `${assetStatus.clipsLoaded.length} clip(s)`,
+      detail: `${assetStatus.sketchRefCount} cataloged`,
     },
     {
       label: 'Bedroom (.spz / Scene 2)',
-      ok: true,
-      count: assetStatus.roomName ? '1' : '3D',
-      detail: assetStatus.roomName ?? 'Built-in 3D bedroom active (drop .spz optional)',
+      ok: Boolean(assetStatus.roomName),
+      count: assetStatus.roomName ? '1' : '0',
+      detail: assetStatus.roomName ?? 'Missing bedroom .spz (3D bedroom active)',
     },
     {
       label: 'Video / Audio Track',
       ok: Boolean(assetStatus.videoName || assetStatus.audioName),
       count: assetStatus.videoName || assetStatus.audioName ? '1' : '0',
-      detail: assetStatus.videoName ?? assetStatus.audioName ?? 'Missing song audio/video (one unified slot)',
+      detail: assetStatus.videoName ?? assetStatus.audioName ?? 'Missing song video/audio',
     },
     {
       label: 'Vocal Stem (.wav/.mp3)',
       ok: Boolean(assetStatus.vocalStemName),
       count: assetStatus.vocalStemName ? '1' : '0',
-      detail: assetStatus.vocalStemName ?? 'Missing (phrase fallback active)',
+      detail: assetStatus.vocalStemName ?? 'Missing vocal stem .wav/.mp3',
     },
     {
       label: 'Jaw Lip-Sync (.json)',
       ok: Boolean(assetStatus.jawJsonName),
       count: assetStatus.jawJsonName ? '1' : '0',
-      detail: assetStatus.jawJsonName ?? 'Missing',
+      detail: assetStatus.jawJsonName ?? 'Missing jaw lip-sync .json',
     },
     {
       label: 'Monarch B&W (*-bw.jpg)',
@@ -927,16 +971,8 @@ export default function App() {
       count: `${assetStatus.monarchImageCount}`,
       detail: `${assetStatus.monarchImageCount} loaded`,
     },
-    {
-      label: 'Dirt Bikes / Riders / Court',
-      ok: dirtBikeOrCourtCount > 0,
-      count: `${assetStatus.dirtbikeCount}b/${assetStatus.dirtbikeRiderCount}r/${assetStatus.courtCount}c`,
-      detail:
-        dirtBikeOrCourtCount > 0
-          ? `Bikes: ${assetStatus.dirtbikeCount}, Riders: ${assetStatus.dirtbikeRiderCount}, Court: ${assetStatus.courtCount}`
-          : 'Missing prop-dirt-bike-meshy.glb & prop-dirt-bike-rider-meshy.glb (0 loaded, no fake riders)',
-    },
   ];
+  const missingSlots = assetChecklist.filter((item) => !item.ok);
 
   return (
     <div
@@ -958,7 +994,7 @@ export default function App() {
       {draggingFiles && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-2 border-dashed border-zinc-400 bg-black/75">
           <div className="rounded-lg border border-zinc-700 bg-zinc-950 px-6 py-4 text-center text-sm text-zinc-100">
-            Drop .zip packs, prop-dirt-bike-meshy.glb, prop-dirt-bike-rider-meshy.glb, baddie-blonde-phone-meshy.glb, empire-intro-v2.mp4, 3.png, sign-*.png, plaque-*, prop-*.glb, tex-*, .vsplat, .glb clips, video/audio, or *-bw.jpg together to auto-sort and save
+            Drop .zip packs, .vsplat (hero/Lotty first), sign-arg-management-90s.mp4, empire-intro-v2.mp4, prop-dirt-bike-meshy.glb, prop-dirt-bike-rider-meshy.glb, baddie-blonde-phone-meshy.glb, 3.png, sign-*.png, plaque-*, prop-*.glb, tex-*, .glb clips, video/audio, or *-bw.jpg together to auto-sort and save
           </div>
         </div>
       )}
@@ -981,6 +1017,81 @@ export default function App() {
           }}
         >
           <div ref={canvasMountRef} className="h-full w-full" />
+
+          {/* Plain Always-Visible Asset / Hero VSplat Error Banner */}
+          {!cleanMode && (loadError || assetStatus.heroError || assetStatus.failedFiles.length > 0) && (
+            <div className="absolute top-3 left-3 right-3 z-40 flex items-start justify-between gap-3 rounded-md border border-red-500/80 bg-red-950/92 px-3.5 py-2.5 text-xs text-red-100 shadow-xl">
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-semibold text-red-200">
+                  {assetStatus.heroError
+                    ? 'Hero / Lotty (.vsplat) Load Error'
+                    : loadError
+                      ? 'Asset Load Error'
+                      : `Failed ${assetStatus.failedFiles.length} Asset(s)`}
+                </div>
+                <div className="break-words text-red-100">
+                  {loadError ??
+                    assetStatus.heroError ??
+                    assetStatus.failedFiles.map((f) => `${f.name}: ${f.reason}`).join(' | ')}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAssetsOpen(true)}
+                  className="rounded bg-red-800/80 px-2 py-1 text-[11px] font-medium text-white hover:bg-red-700"
+                >
+                  Open Assets
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadError(null);
+                    if (assetsRef.current) {
+                      assetsRef.current.status.heroError = null;
+                      assetsRef.current.status.failedFiles = [];
+                      setAssetStatus({ ...assetsRef.current.status });
+                    }
+                  }}
+                  aria-label="Dismiss error"
+                  className="rounded p-1 text-red-200 hover:bg-red-900/70 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Plain Missing-Slots Notice Strip (Hidden in Clean Mode) */}
+          {!cleanMode && !hideMissingBar && !assetsOpen && missingSlots.length > 0 && (
+            <div className="absolute bottom-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-3 rounded border border-amber-500/45 bg-zinc-950/90 px-3 py-1.5 text-[11px] text-amber-100 shadow-lg backdrop-blur-sm">
+              <div className="min-w-0 truncate">
+                <span className="font-semibold text-amber-300">
+                  Missing Slots ({missingSlots.length}):
+                </span>{' '}
+                <span className="text-zinc-200">
+                  {missingSlots.map((m) => m.label).join(', ')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAssetsOpen(true)}
+                  className="rounded bg-amber-400 px-2 py-0.5 text-[10px] font-semibold text-zinc-950 hover:bg-amber-300"
+                >
+                  View List
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHideMissingBar(true)}
+                  aria-label="Hide missing slots bar"
+                  className="rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Restrained MK Ultra Found Footage Camcorder Overlay — ONLY on Scene 7 */}
           {activeDisplaySceneId === 7 && (
@@ -1268,7 +1379,7 @@ export default function App() {
                   Select or Drop All Files Together
                 </div>
                 <div className="text-[11px] text-zinc-400">
-                  Auto-sorts by filename &amp; persists in IndexedDB without overwriting runtime slots (.zip, .vsplat, .glb, empire-intro-v2.mp4, 3.png, sign-*, plaque-*, prop-*, tex-*, video/audio, json, *-bw)
+                  Flat .zip (no folders) or folder .zip + multi-file drop supported. Hero / Lotty .vsplat loads first and persists in IndexedDB.
                 </div>
                 <input
                   type="file"
@@ -1279,17 +1390,44 @@ export default function App() {
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-1.5 max-h-[54vh] overflow-y-auto pr-1">
+              {missingSlots.length > 0 ? (
+                <div className="mb-2.5 rounded border border-amber-500/45 bg-amber-950/30 px-2.5 py-2 text-[11px]">
+                  <div className="mb-1 flex items-center justify-between font-semibold text-amber-300">
+                    <span>Missing Slots ({missingSlots.length})</span>
+                    <span className="font-normal text-[10px] text-amber-200/80">
+                      Every missing slot listed plainly below
+                    </span>
+                  </div>
+                  <div className="max-h-24 overflow-y-auto space-y-0.5 pr-1 text-amber-100">
+                    {missingSlots.map((m) => (
+                      <div key={`missing-${m.label}`} className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-amber-200">{m.label}</span>
+                        <span className="truncate text-[10px] text-amber-100/80">{m.detail}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="mb-2.5 rounded border border-emerald-700/50 bg-emerald-950/30 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300">
+                  All {assetChecklist.length} slots loaded.
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-1.5 max-h-[42vh] overflow-y-auto pr-1">
                 {assetChecklist.map((item) => (
                   <div
                     key={item.label}
-                    className="flex items-center justify-between gap-2 rounded bg-zinc-900/60 px-2.5 py-1.5 border border-zinc-800/70"
+                    className={`flex items-center justify-between gap-2 rounded px-2.5 py-1.5 border ${
+                      item.ok
+                        ? 'bg-zinc-900/60 border-zinc-800/70'
+                        : 'bg-amber-950/20 border-amber-600/35'
+                    }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       {item.ok ? (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                       ) : (
-                        <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
+                        <Circle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                       )}
                       <span className="truncate font-medium text-zinc-200">{item.label}</span>
                     </div>
@@ -1298,7 +1436,7 @@ export default function App() {
                         className={`rounded px-1.5 py-0.5 text-[10px] font-mono-tabular ${
                           item.ok
                             ? 'bg-emerald-950/70 text-emerald-300'
-                            : 'bg-zinc-950 text-zinc-500'
+                            : 'bg-amber-950/70 text-amber-300'
                         }`}
                       >
                         {item.count}
@@ -1306,7 +1444,7 @@ export default function App() {
                       <span
                         title={item.detail}
                         className={`max-w-[130px] truncate text-[10px] ${
-                          item.ok ? 'text-emerald-300/90' : 'text-zinc-500'
+                          item.ok ? 'text-emerald-300/90' : 'text-amber-300/90'
                         }`}
                       >
                         {item.detail}
@@ -1329,9 +1467,15 @@ export default function App() {
                 </div>
               )}
 
-              {(loadError || assetStatus.roomError || assetStatus.notice) && (
-                <div className="mt-2 rounded bg-zinc-900 px-2.5 py-1.5 text-[11px] text-amber-300">
-                  {loadError ?? assetStatus.roomError ?? assetStatus.notice}
+              {(loadError || assetStatus.heroError || assetStatus.roomError || assetStatus.notice) && (
+                <div
+                  className={`mt-2 rounded px-2.5 py-1.5 text-[11px] ${
+                    loadError || assetStatus.heroError || assetStatus.roomError
+                      ? 'border border-red-700/70 bg-red-950/60 text-red-200'
+                      : 'bg-zinc-900 text-amber-300'
+                  }`}
+                >
+                  {loadError ?? assetStatus.heroError ?? assetStatus.roomError ?? assetStatus.notice}
                 </div>
               )}
             </div>
