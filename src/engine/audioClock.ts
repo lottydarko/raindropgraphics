@@ -249,6 +249,12 @@ export class AudioClock {
         rainLvl = 0.004;
         lpHz = u > 0.985 ? 2200 : 9500;
       }
+    } else if (sceneId === 25) {
+      engineLvl = 0.034;
+      engineHz = 72 + Math.sin(time * 5.2) * 28;
+      crowdLvl = 0.028;
+      windLvl = 0.018;
+      rainLvl = 0.010;
     } else if (sceneId === 9 || sceneId === 13) {
       // Flood / Baptism deep water & dark ambient rain
       lpHz = sceneId === 9 ? 540 : 2800;

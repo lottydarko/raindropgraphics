@@ -915,7 +915,7 @@ export class AssetStore {
             isPack3 ||
             /^sign[-_]/i.test(lower) ||
             /^billboard[-_]/i.test(lower) ||
-            /(empire|hollywood[-_ ]?sunshine|cigarette|pack|lottydarko|arg[-_ ]?management|alexander[-_ ]?clark|raindrops[-_ ]?in[-_ ]?the[-_ ]?night)/.test(
+            /(empire|hollywood[-_ ]?sunshine|blimp|cigarette|pack|lottydarko|arg[-_ ]?(management|repeat)|alexander[-_ ]?clark|raindrops[-_ ]?in[-_ ]?the[-_ ]?night|directed[-_ ]?by|jolaade|adeleye|subway[-_ ]?supertube|underwater[-_ ]?mall|courtside|city[-_ ]?set)|(^|[^a-z])(arcade|mall|arg)([^a-z]|$)/i.test(
               lower,
             )
           ) {
@@ -1210,6 +1210,7 @@ export class AssetStore {
       }
     }
     const box = new THREE.Box3().setFromObject(root);
+    let finalSize = new THREE.Vector3(1, targetHeight, 1);
     if (!box.isEmpty()) {
       const size = new THREE.Vector3();
       const center = new THREE.Vector3();
@@ -1222,12 +1223,14 @@ export class AssetStore {
       const scaledBox = new THREE.Box3().setFromObject(root);
       const scaledCenter = new THREE.Vector3();
       scaledBox.getCenter(scaledCenter);
+      scaledBox.getSize(finalSize);
       root.position.x -= scaledCenter.x;
       root.position.z -= scaledCenter.z;
       root.position.y -= scaledBox.min.y;
     }
     const wrapper = new THREE.Group();
     wrapper.add(root);
+    wrapper.userData.boxSize = finalSize;
     return wrapper;
   }
 

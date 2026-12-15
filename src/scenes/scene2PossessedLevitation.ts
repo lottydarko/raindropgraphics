@@ -698,49 +698,214 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     doorGroup.add(doorPivot);
     this.bedroomGroup.add(doorGroup);
 
-    // ---- Curated Framed Wall Pictures Gallery (back, left, right & front walls)
-    const posterTex1 = makeCanvasTexture(192, 256, (c, w, h) => {
-      c.fillStyle = '#252b38'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#d3c8b8'; c.fillRect(18, 18, w - 36, h - 36);
-      c.fillStyle = '#2e384b'; c.fillRect(28, 28, w - 56, h - 56);
-      c.fillStyle = '#a8b7d0';
-      c.beginPath(); c.arc(w / 2, h * 0.42, 42, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#181e28';
-      c.beginPath(); c.arc(w / 2 + 16, h * 0.42 - 6, 36, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#9aa8be';
-      c.fillRect(46, h * 0.7, w - 92, 8);
-      c.fillRect(58, h * 0.76, w - 116, 4);
-    });
-    const posterTex2 = makeCanvasTexture(256, 192, (c, w, h) => {
-      c.fillStyle = '#2b2832'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#c8bca9'; c.fillRect(14, 14, w - 28, h - 28);
-      c.fillStyle = '#40485c'; c.fillRect(22, 22, w - 44, h - 44);
-      c.fillStyle = '#1b202b';
-      c.beginPath(); c.moveTo(22, h - 22); c.lineTo(96, 62); c.lineTo(154, 112); c.lineTo(202, 74); c.lineTo(w - 22, h - 22); c.fill();
-      c.fillStyle = 'rgba(220, 230, 248, 0.35)';
-      c.beginPath(); c.arc(185, 52, 18, 0, Math.PI * 2); c.fill();
-    });
-    const posterTex3 = makeCanvasTexture(192, 256, (c, w, h) => {
-      c.fillStyle = '#1e242c'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#d4cab9'; c.fillRect(16, 16, w - 32, h - 32);
-      c.fillStyle = '#272f38'; c.fillRect(26, 26, w - 52, h - 52);
-      c.strokeStyle = '#9db2c9'; c.lineWidth = 3;
-      for (let r = 18; r <= 60; r += 14) {
-        c.beginPath(); c.arc(w / 2, h * 0.45, r, 0, Math.PI * 2); c.stroke();
+    // ---- Curated Framed Wall Pictures Gallery: intricate archaic woodcut/engraving plates (NO placeholder moons/targets)
+    const drawVellumBase = (c: CanvasRenderingContext2D, w: number, h: number) => {
+      c.fillStyle = '#181310';
+      c.fillRect(0, 0, w, h);
+      const grad = c.createRadialGradient(w * 0.5, h * 0.48, w * 0.12, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+      grad.addColorStop(0, '#cfc2a9');
+      grad.addColorStop(0.72, '#a79579');
+      grad.addColorStop(1, '#584836');
+      c.fillStyle = grad;
+      c.fillRect(16, 16, w - 32, h - 32);
+      c.strokeStyle = 'rgba(42, 29, 18, 0.85)';
+      c.lineWidth = 3;
+      c.strokeRect(22, 22, w - 44, h - 44);
+      c.lineWidth = 1.2;
+      c.strokeRect(28, 28, w - 56, h - 56);
+      // Fine antique engraving grain & foxing
+      for (let i = 0; i < 420; i++) {
+        const px = 26 + ((i * 73) % (w - 52));
+        const py = 26 + ((i * 137) % (h - 52));
+        c.fillStyle = i % 3 === 0 ? 'rgba(45,30,18,0.08)' : 'rgba(255,244,220,0.06)';
+        c.fillRect(px, py, 2, 1.5);
       }
-      c.strokeStyle = '#d9b578'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(w / 2, 38); c.lineTo(w / 2, h - 46); c.stroke();
-      c.beginPath(); c.moveTo(36, h * 0.45); c.lineTo(w - 36, h * 0.45); c.stroke();
-    });
-    const posterTex4 = makeCanvasTexture(192, 192, (c, w, h) => {
-      c.fillStyle = '#2a2427'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#ccbda8'; c.fillRect(14, 14, w - 28, h - 28);
-      c.fillStyle = '#3b2e33'; c.fillRect(22, 22, w - 44, h - 44);
-      c.fillStyle = '#c88c6b';
-      c.beginPath(); c.ellipse(w / 2, h * 0.48, 34, 52, 0.18, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#1f191b';
-      c.beginPath(); c.ellipse(w / 2, h * 0.48, 22, 34, 0.18, 0, Math.PI * 2); c.fill();
-    });
+    };
+
+    const posterTex1 = makeCanvasTexture(384, 512, (c, w, h) => {
+      drawVellumBase(c, w, h);
+      const cx = w * 0.5;
+      const cy = h * 0.48;
+      c.strokeStyle = 'rgba(32, 22, 14, 0.88)';
+      // Armillary sphere & ecliptic astrolabe plate
+      for (const r of [124, 114, 92, 68, 42]) {
+        c.lineWidth = r === 124 ? 2.6 : 1.3;
+        c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+      }
+      for (let a = 0; a < 36; a++) {
+        const ang = (a / 36) * Math.PI * 2;
+        const inner = a % 3 === 0 ? 104 : 110;
+        c.lineWidth = a % 3 === 0 ? 1.8 : 0.9;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(ang) * inner, cy + Math.sin(ang) * inner);
+        c.lineTo(cx + Math.cos(ang) * 124, cy + Math.sin(ang) * 124);
+        c.stroke();
+      }
+      // 12-pointed radiant compass star & tilted orbital ellipses
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const rOut = i % 2 === 0 ? 112 : 84;
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a - 0.14) * 18, cy + Math.sin(a - 0.14) * 18);
+        c.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+        c.lineTo(cx + Math.cos(a + 0.14) * 18, cy + Math.sin(a + 0.14) * 18);
+        c.stroke();
+      }
+      c.save();
+      c.translate(cx, cy);
+      for (const tilt of [-0.42, 0.42]) {
+        c.save();
+        c.rotate(tilt);
+        c.lineWidth = 1.5;
+        c.beginPath(); c.ellipse(0, 0, 118, 38, 0, 0, Math.PI * 2); c.stroke();
+        c.restore();
+      }
+      c.restore();
+      // Archaic botanical/stellar corner sigils + pediments
+      c.lineWidth = 1.6;
+      for (const sy of [66, h - 66]) {
+        c.beginPath();
+        c.moveTo(64, sy); c.lineTo(cx, sy + (sy < cy ? -18 : 18)); c.lineTo(w - 64, sy);
+        c.stroke();
+        c.beginPath(); c.arc(cx, sy + (sy < cy ? 10 : -10), 12, 0, Math.PI * 2); c.stroke();
+      }
+    }, this.maxAniso);
+
+    const posterTex2 = makeCanvasTexture(512, 384, (c, w, h) => {
+      drawVellumBase(c, w, h);
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      c.strokeStyle = 'rgba(32, 22, 14, 0.88)';
+      // Horizontal hermetic sphere-tree & celestial horizon engraving
+      for (let y = 52; y < h - 52; y += 6) {
+        if (y < cy + 40) {
+          c.lineWidth = 0.7;
+          c.strokeStyle = 'rgba(42, 29, 18, 0.18)';
+          c.beginPath(); c.moveTo(38, y); c.lineTo(w - 38, y); c.stroke();
+        }
+      }
+      c.strokeStyle = 'rgba(30, 20, 12, 0.9)';
+      // Sacred solar wheel & wings in center
+      c.lineWidth = 2.0;
+      c.beginPath(); c.arc(cx, cy - 18, 56, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(cx, cy - 18, 36, 0, Math.PI * 2); c.stroke();
+      for (let r = 0; r < 16; r++) {
+        const a = (r / 16) * Math.PI * 2;
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * 56, cy - 18 + Math.sin(a) * 56);
+        c.lineTo(cx + Math.cos(a) * (r % 2 === 0 ? 86 : 70), cy - 18 + Math.sin(a) * (r % 2 === 0 ? 86 : 70));
+        c.stroke();
+      }
+      // Arching wing quills flanking center emblem
+      for (const s of [-1, 1]) {
+        for (let f = 0; f < 7; f++) {
+          c.lineWidth = 1.5;
+          c.beginPath();
+          c.moveTo(cx + s * 56, cy - 22 + f * 5);
+          c.quadraticCurveTo(cx + s * (120 + f * 8), cy - 72 + f * 12, cx + s * (182 - f * 6), cy - 36 + f * 18);
+          c.stroke();
+        }
+      }
+      // Ten Kabbalistic/Alchemical nodes linked below
+      const nodes: [number, number][] = [
+        [cx, cy - 18], [cx - 72, cy + 42], [cx + 72, cy + 42],
+        [cx, cy + 56], [cx - 56, cy + 98], [cx + 56, cy + 98], [cx, cy + 124],
+      ];
+      c.lineWidth = 1.3;
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          if (Math.hypot(nodes[i][0] - nodes[j][0], nodes[i][1] - nodes[j][1]) < 115) {
+            c.beginPath(); c.moveTo(nodes[i][0], nodes[i][1]); c.lineTo(nodes[j][0], nodes[j][1]); c.stroke();
+          }
+        }
+      }
+      for (const [nx, ny] of nodes) {
+        c.fillStyle = '#cfc2a9';
+        c.beginPath(); c.arc(nx, ny, 9, 0, Math.PI * 2); c.fill();
+        c.stroke();
+      }
+    }, this.maxAniso);
+
+    const posterTex3 = makeCanvasTexture(384, 512, (c, w, h) => {
+      drawVellumBase(c, w, h);
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      c.strokeStyle = 'rgba(30, 20, 12, 0.9)';
+      // Intricate Heptagram & Vesica Piscis geometric grimoire plate
+      for (const r of [136, 126, 98, 62]) {
+        c.lineWidth = r === 136 ? 2.4 : 1.3;
+        c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+      }
+      // Intersecting 7-pointed star (Heptagram)
+      c.lineWidth = 1.7;
+      for (let i = 0; i < 7; i++) {
+        const a0 = (i / 7) * Math.PI * 2 - Math.PI * 0.5;
+        const a1 = (((i + 3) % 7) / 7) * Math.PI * 2 - Math.PI * 0.5;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a0) * 126, cy + Math.sin(a0) * 126);
+        c.lineTo(cx + Math.cos(a1) * 126, cy + Math.sin(a1) * 126);
+        c.stroke();
+      }
+      // Vesica Piscis upright & inverted triangles
+      c.lineWidth = 1.6;
+      for (const dir of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(cx, cy + dir * 134);
+        c.lineTo(cx - 108, cy - dir * 64);
+        c.lineTo(cx + 108, cy - dir * 64);
+        c.closePath();
+        c.stroke();
+      }
+      // Alchemical triple-arch crown above & roots below
+      for (const dy of [-174, 174]) {
+        c.beginPath();
+        c.arc(cx, cy + dy, 22, 0, Math.PI * 2);
+        c.moveTo(cx - 56, cy + dy);
+        c.lineTo(cx + 56, cy + dy);
+        c.stroke();
+      }
+    }, this.maxAniso);
+
+    const posterTex4 = makeCanvasTexture(384, 384, (c, w, h) => {
+      drawVellumBase(c, w, h);
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      c.strokeStyle = 'rgba(30, 20, 12, 0.9)';
+      // Archaic Eye-in-Ouroboros & Compass Engraving
+      c.lineWidth = 2.2;
+      c.beginPath(); c.arc(cx, cy, 122, 0, Math.PI * 2); c.stroke();
+      c.lineWidth = 1.4;
+      c.beginPath(); c.arc(cx, cy, 108, 0, Math.PI * 2); c.stroke();
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        c.lineWidth = i % 2 === 0 ? 1.5 : 0.9;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * 66, cy + Math.sin(a) * 66);
+        c.lineTo(cx + Math.cos(a) * (i % 2 === 0 ? 105 : 88), cy + Math.sin(a) * (i % 2 === 0 ? 105 : 88));
+        c.stroke();
+      }
+      // Engraved almond eye with striated iris
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(cx - 68, cy);
+      c.quadraticCurveTo(cx, cy - 48, cx + 68, cy);
+      c.quadraticCurveTo(cx, cy + 48, cx - 68, cy);
+      c.stroke();
+      c.lineWidth = 1.8;
+      c.beginPath(); c.arc(cx, cy, 24, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = 'rgba(28, 18, 10, 0.92)';
+      c.beginPath(); c.arc(cx, cy, 10, 0, Math.PI * 2); c.fill();
+      for (let k = 0; k < 16; k++) {
+        const a = (k / 16) * Math.PI * 2;
+        c.lineWidth = 0.9;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * 11, cy + Math.sin(a) * 11);
+        c.lineTo(cx + Math.cos(a) * 23, cy + Math.sin(a) * 23);
+        c.stroke();
+      }
+    }, this.maxAniso);
     D.push(posterTex1, posterTex2, posterTex3, posterTex4);
 
     const glassArtMat = new THREE.MeshPhysicalMaterial({
@@ -1140,29 +1305,43 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     buildBookshelf(halfW - 0.18, -1.42, -Math.PI / 2, 1.06, 1.48, 0.3, 3, 4419);
 
     // ---- Animated Books Flipping Open & Turning Pages (archaic drawings/symbols only, zero words)
-    const pageTextTex = makeCanvasTexture(256, 256, (c, w, h) => {
-      c.fillStyle = '#ddd0b8';
+    const pageTextTex = makeCanvasTexture(384, 384, (c, w, h) => {
+      const grad = c.createRadialGradient(w * 0.5, h * 0.5, 24, w * 0.5, h * 0.5, w * 0.65);
+      grad.addColorStop(0, '#e6dac1');
+      grad.addColorStop(1, '#c3b293');
+      c.fillStyle = grad;
       c.fillRect(0, 0, w, h);
-      c.strokeStyle = 'rgba(72, 48, 26, 0.62)';
-      c.lineWidth = 2.4;
-      c.strokeRect(16, 16, w - 32, h - 32);
-      c.beginPath();
-      c.arc(w * 0.5, h * 0.42, 46, 0, Math.PI * 2);
-      c.stroke();
-      c.beginPath();
-      c.arc(w * 0.5, h * 0.42, 32, 0.3, Math.PI * 1.65);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(w * 0.5, h * 0.22);
-      c.lineTo(w * 0.68, h * 0.56);
-      c.lineTo(w * 0.32, h * 0.56);
-      c.closePath();
-      c.stroke();
-      c.beginPath();
-      c.arc(w * 0.5, h * 0.76, 18, 0, Math.PI * 2);
-      c.moveTo(w * 0.28, h * 0.76);
-      c.lineTo(w * 0.72, h * 0.76);
-      c.stroke();
+      c.strokeStyle = 'rgba(54, 34, 18, 0.78)';
+      c.lineWidth = 2.6;
+      c.strokeRect(20, 20, w - 40, h - 40);
+      c.lineWidth = 1.1;
+      c.strokeRect(28, 28, w - 56, h - 56);
+      const cx = w * 0.5;
+      const cy = h * 0.44;
+      for (const r of [76, 64, 44, 22]) {
+        c.lineWidth = r === 76 ? 2.0 : 1.2;
+        c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        c.beginPath();
+        c.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22);
+        c.lineTo(cx + Math.cos(a) * 76, cy + Math.sin(a) * 76);
+        c.stroke();
+      }
+      // Interlaced hexagram & crescent lunar sigils below
+      for (const dir of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(cx, cy + dir * 64);
+        c.lineTo(cx - 55, cy - dir * 32);
+        c.lineTo(cx + 55, cy - dir * 32);
+        c.closePath();
+        c.stroke();
+      }
+      c.beginPath(); c.arc(cx, h * 0.80, 24, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(cx - 56, h * 0.80, 12, 0.4, Math.PI * 1.6); c.stroke();
+      c.beginPath(); c.arc(cx + 56, h * 0.80, 12, -0.4, Math.PI * 0.8, true); c.stroke();
+      c.beginPath(); c.moveTo(64, h * 0.80); c.lineTo(w - 64, h * 0.80); c.stroke();
     }, this.maxAniso);
     const pageMat = new THREE.MeshStandardMaterial({
       color: 0xf4ecd9,

@@ -144,9 +144,14 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'close', timeSec: 78.5, pos: [-0.32, 1.16, -0.22], look: [0, 1.16, 0.32], mm: 56, aperture: 0.58, exposure: 1.26, keyMult: 1.34, fillMult: 0.38, contrast: 1.15, halation: 2.15, liftMult: 0.38 },
   ],
   24: [
-    { role: 'wide', timeSec: introTimeForSplineU(0.175), pos: [4.8, 1.44, -96.0], look: [-3.4, 1.92, -124.0], mm: 19, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.85, liftMult: 0.5 },
+    { role: 'wide', timeSec: introTimeForSplineU(0.175), pos: [4.8, 1.44, -96.0], look: [-3.4, 1.92, -124.0], mm: 19, aperture: 0.42, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.85, liftMult: 0.5 },
     { role: 'hero', timeSec: introTimeForSplineU(0.380), pos: [0.8, 18.6, -256.0], look: [0.0, 20.5, -272.0], mm: 26, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.85, liftMult: 0.5 },
     { role: 'close', timeSec: introTimeForSplineU(0.938), pos: [0.0, 5.4, -661.0], look: [0.0, 11.4, -686.0], mm: 24, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
+  ],
+  25: [
+    { role: 'wide', timeSec: 14.0, pos: [-9.2, 3.2, 8.2], look: [0, 1.2, 0], mm: 22, aperture: 0.36, exposure: 1.2, keyMult: 1.28, fillMult: 0.65, contrast: 1.1, sat: 1.16, halation: 1.95, liftMult: 0.5 },
+    { role: 'hero', timeSec: 6.8, pos: [6.4, 1.55, 6.2], look: [-1.2, 1.0, 0.4], mm: 30, aperture: 0.48, exposure: 1.22, keyMult: 1.32, fillMult: 0.62, contrast: 1.11, sat: 1.16, halation: 2.0, liftMult: 0.48 },
+    { role: 'close', timeSec: 18.8, pos: [-3.4, 1.22, 3.6], look: [0.2, 0.85, 0.2], mm: 42, aperture: 0.56, exposure: 1.22, keyMult: 1.32, fillMult: 0.58, contrast: 1.12, sat: 1.16, halation: 2.05, liftMult: 0.48 },
   ],
 };
 
@@ -170,20 +175,25 @@ export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
   {
     id: '03-hollywood-sunshine-blimp',
     label: 'Hollywood Sunshine',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.772), pos: [-4.6, 37.4, -522.0], look: [0.0, 38.5, -540.0], mm: 28, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.9, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.778), pos: [-4.6, 37.4, -522.0], look: [0.0, 38.5, -540.0], mm: 28, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.9, liftMult: 0.5 },
   },
   {
     id: '04-alexander-clark-exec-prod',
     label: 'Executive Produced by Alexander Clark',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.804), pos: [-0.9, 6.9, -551.5], look: [0.0, 6.8, -568.0], mm: 26, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.9, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.806), pos: [-0.9, 6.9, -551.5], look: [0.0, 6.8, -568.0], mm: 26, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.9, liftMult: 0.5 },
   },
   {
     id: '05-lottydarko',
     label: 'lottydarko',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.850), pos: [0.4, 4.0, -590.5], look: [0.0, 5.0, -604.0], mm: 28, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.848), pos: [0.4, 4.0, -590.5], look: [0.0, 5.0, -604.0], mm: 28, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
   },
   {
-    id: '06-raindrops-in-the-night',
+    id: '06-directed-by-jolaade-adeleye',
+    label: 'Directed by Jolaade Adeleye',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.865), pos: [-0.8, 4.5, -606.8], look: [-2.4, 4.8, -616.5], mm: 27, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
+  },
+  {
+    id: '07-raindrops-in-the-night',
     label: 'Raindrops in the Night',
     spec: { role: 'wide', timeSec: introTimeForSplineU(0.938), pos: [0.0, 5.4, -661.0], look: [0.0, 11.4, -686.0], mm: 24, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
   },
@@ -414,7 +424,7 @@ export async function exportIntroLabelStillsPack(params: {
 
   const totalFrames = INTRO_LABEL_STILL_PRESETS.length;
   const cols = 3;
-  const rows = 2;
+  const rows = Math.ceil(totalFrames / cols);
   const cellW = 640;
   const cellH = 480;
   const gap = 16;

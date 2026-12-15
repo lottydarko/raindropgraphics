@@ -535,6 +535,9 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
   24: [
     { startBar: 0, endBar: 96, focalMm: 24, focalMmB: 32, posA: [0, 15.2, -31.0], posB: [0, 2.8, -246.5], lookA: [0, 16.4, -47.0], lookB: [0, 12.2, -280.0], aperture: 0.08 },
   ],
+  25: [
+    { startBar: 0, endBar: 96, focalMm: 28, focalMmB: 34, posA: [-4.5, 1.85, 7.6], posB: [5.4, 1.95, -7.2], lookA: [0, 1.0, 0], lookB: [0, 1.0, 0], aperture: 0.42 },
+  ],
 };
 
 const _pA = new THREE.Vector3();
@@ -666,7 +669,8 @@ export function evaluateSequenceShot(
     sceneId === 15 ||
     sceneId === 17 ||
     sceneId === 23 ||
-    sceneId === 24;
+    sceneId === 24 ||
+    sceneId === 25;
   if (!whipExcluded && !song.isSilence && !shot.orbitDeg && !shot.partnerCross) {
     const whipWindows: readonly [number, number][] = [
       [37.5, 40.7],

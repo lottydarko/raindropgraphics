@@ -83,6 +83,7 @@ import {
   RaindropsIntroSimulation,
   evalWarpedIntroU,
 } from './scenes/scene24Intro';
+import { DirtBikesSimulation } from './scenes/scene25DirtBikes';
 
 function createSimulation(id: SceneId): RoomSimulation {
   switch (id) {
@@ -134,6 +135,8 @@ function createSimulation(id: SceneId): RoomSimulation {
       return new HotLottyNearYouSimulation();
     case 24:
       return new RaindropsIntroSimulation();
+    case 25:
+      return new DirtBikesSimulation();
     default:
       return new EyeRoomSimulation();
   }
@@ -490,9 +493,9 @@ export default function App() {
       } else if (e.key === '0') {
         setSceneId(10);
       } else if (e.key === '[') {
-        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 24));
+        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 25));
       } else if (e.key === ']') {
-        setSceneId((s) => (s < 24 ? ((s + 1) as SceneId) : 1));
+        setSceneId((s) => (s < 25 ? ((s + 1) as SceneId) : 1));
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();

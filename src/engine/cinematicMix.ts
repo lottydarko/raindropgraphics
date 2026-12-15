@@ -57,10 +57,10 @@ const TOTAL_BARS = 94;
 const CHORUS_ANCHORS: readonly SceneId[] = [17, 2, 16, 3, 22, 23, 1];
 
 // Comedy / narrative demonstration scenes given breathing room in verses
-const VERSE_FAVORITES: readonly SceneId[] = [23, 22, 18, 19, 20, 21, 14, 11, 8, 15];
+const VERSE_FAVORITES: readonly SceneId[] = [25, 23, 22, 18, 19, 20, 21, 14, 11, 8, 15];
 
 // High-intensity / visceral / surreal scenes for build & 1:18 climax
-const PEAK_FAVORITES: readonly SceneId[] = [17, 23, 2, 16, 4, 5, 6, 7, 9, 12, 22];
+const PEAK_FAVORITES: readonly SceneId[] = [25, 17, 23, 2, 16, 4, 5, 6, 7, 9, 12, 22];
 
 // Contemplative / haunting scenes for the 2:06-2:54 valley
 const VALLEY_FAVORITES: readonly SceneId[] = [13, 10, 17, 23, 14, 9, 1, 2, 22];
@@ -146,7 +146,7 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
     const nextLockedScene = slots[slotIdx + 1]?.lockedSceneId ?? null;
     const remainingSlots = slots.length - slotIdx;
 
-    // Guarantee every single scene 1..24 appears cleanly before running out of slots
+    // Guarantee every single scene 1..25 appears cleanly before running out of slots
     if (unplaced.size >= remainingSlots - 1) {
       const candidates = shuffleWithRng(Array.from(unplaced), rng).filter(
         (id) => id !== prevScene && id !== nextLockedScene,
@@ -156,7 +156,7 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
     }
 
     let pool: readonly SceneId[];
-    if (role === 'establish') pool = [24, 1, 2, 17, 3, 22, 23];
+    if (role === 'establish') pool = [24, 25, 1, 2, 17, 3, 22, 23];
     else if (role === 'verse') pool = VERSE_FAVORITES;
     else if (role === 'lift') pool = [anchors[0], 17, 16, 2, 22, 23];
     else if (role === 'climax') pool = [17, 23, 2, 16, 22, 9];

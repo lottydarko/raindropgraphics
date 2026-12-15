@@ -86,6 +86,7 @@ const SCENE_GRADES: Record<SceneId, FilmGrade> = {
   22: { tint: [1.04, 0.95, 1.05], lift: [0.005, 0.003, 0.015], contrast: 1.09, sat: 1.14, vignette: 0.19, grain: 0.017 }, // Pink/Purple/Gold 2:47 AM Studio
   23: { tint: [0.97, 0.96, 1.06], lift: [0.003, 0.002, 0.014], contrast: 1.08, sat: 0.96, vignette: 0.25, grain: 0.02 }, // Late-Night Neon Bedroom Nook
   24: { tint: [1.03, 0.94, 1.08], lift: [0.004, 0.002, 0.016], contrast: 1.09, sat: 1.14, vignette: 0.18, grain: 0.015 }, // Pink/Purple/Violet Chrome Intro
+  25: { tint: [1.04, 0.95, 1.07], lift: [0.005, 0.002, 0.015], contrast: 1.1, sat: 1.16, vignette: 0.2, grain: 0.017 }, // South LA Night Court Dirt Bikes
 };
 
 const POST_VERTEX = `
