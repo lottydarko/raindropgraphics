@@ -31,6 +31,9 @@ export class FuneralSimulation implements RoomSimulation {
   private portraitScene!: THREE.Scene;
   private portraitCam!: THREE.PerspectiveCamera;
   private portraitTarget!: THREE.WebGLRenderTarget;
+  private portraitRenderCount = 0;
+  private readonly portraitHeadPos = new THREE.Vector3();
+  private readonly portraitNeckPos = new THREE.Vector3();
   private fallbackPortraitCanvas!: HTMLCanvasElement;
   private fallbackPortraitCtx!: CanvasRenderingContext2D;
   private fallbackPortraitTex!: THREE.CanvasTexture;
@@ -196,10 +199,10 @@ export class FuneralSimulation implements RoomSimulation {
     );
     // Animated Lotty Memorial Portrait (live 3D splat portrait when .vsplat loaded, animated canvas portrait fallback — NO vinyl discs!)
     this.portraitScene = new THREE.Scene();
-    this.portraitScene.background = new THREE.Color(0x130b24);
-    this.portraitCam = new THREE.PerspectiveCamera(30, 0.8, 0.1, 12);
-    this.portraitCam.position.set(0, 1.46, 1.45);
-    this.portraitCam.lookAt(0, 1.41, 0);
+    this.portraitScene.background = new THREE.Color(0x1b0f33);
+    this.portraitCam = new THREE.PerspectiveCamera(26, 0.8, 0.08, 12);
+    this.portraitCam.position.set(0, 1.66, 1.18);
+    this.portraitCam.lookAt(0, 1.62, 0);
     const pHemi = new THREE.HemisphereLight(0xf6c6ff, 0x1e1238, 1.25);
     const pKey = new THREE.DirectionalLight(0xffe6d0, 1.75);
     pKey.position.set(1.2, 2.4, 2.0);
@@ -210,11 +213,13 @@ export class FuneralSimulation implements RoomSimulation {
     this.portraitActor = new ManActor(assets, this.maxAniso, { lotty: true, modelSlot: 'lotty', cloneMaterials: true });
     this.portraitActor.root.position.set(0, 0, 0);
     this.portraitScene.add(this.portraitActor.root);
+    this.portraitRenderCount = 0;
 
-    this.portraitTarget = new THREE.WebGLRenderTarget(256, 320, {
+    this.portraitTarget = new THREE.WebGLRenderTarget(512, 640, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
     });
+    this.portraitTarget.texture.anisotropy = Math.min(4, this.maxAniso);
     this.fallbackPortraitCanvas = document.createElement('canvas');
     this.fallbackPortraitCanvas.width = 256;
     this.fallbackPortraitCanvas.height = 320;
@@ -723,6 +728,7 @@ export class FuneralSimulation implements RoomSimulation {
   onAssetsChanged(): void {
     this.resurrected.rebuildVisual(this.maxAniso);
     this.portraitActor.rebuildVisual(this.maxAniso);
+    this.portraitRenderCount = 0;
     this.mourners.forEach((m) => m.rebuildVisual(this.maxAniso));
   }
 
@@ -825,8 +831,8 @@ export class FuneralSimulation implements RoomSimulation {
       {
         clipKind: 'standingIdle',
         stripHorizontalRootMotion: true,
-        headPitchDeg: Math.sin(t * 0.7) * 4,
-        headYawDeg: Math.sin(t * 0.45) * 6,
+        headPitchDeg: Math.sin(t * 0.7) * 3,
+        headYawDeg: Math.sin(t * 0.45) * 5,
         jawDeg: assets.evaluateVocalAndJaw(t).jawDeg * 0.55,
         eyeClosed: (t % 4.5) > 4.35 ? 0.92 : 0.05,
         breath: song.isSilence ? 0 : 0.25 + song.beatPulse * 0.22,
@@ -834,14 +840,42 @@ export class FuneralSimulation implements RoomSimulation {
       liveDt,
     );
     if (this.portraitActor.isSplat) {
+      this.portraitScene.updateMatrixWorld(true);
+      const headPos =
+        this.portraitActor.getBoneWorldPosition('head', this.portraitHeadPos) ??
+        this.portraitActor.getBoneWorldPosition('Head', this.portraitHeadPos);
+      const neckPos =
+        this.portraitActor.getBoneWorldPosition('neck_01', this.portraitNeckPos) ??
+        this.portraitActor.getBoneWorldPosition('Neck', this.portraitNeckPos);
+
+      // Anchor portrait camera dynamically to the actual head/face bone so the face is always centered inside the frame
+      const headX = headPos && Number.isFinite(headPos.x) ? headPos.x : 0;
+      const headY = headPos && Number.isFinite(headPos.y) && headPos.y > 0.4 ? headPos.y : 1.60;
+      const headZ = headPos && Number.isFinite(headPos.z) ? headPos.z : 0;
+      const faceLift =
+        headPos && neckPos && Number.isFinite(neckPos.y)
+          ? THREE.MathUtils.clamp(headPos.distanceTo(neckPos) * 0.45, 0.04, 0.085)
+          : 0.055;
+      const faceY = headY + faceLift;
+      this.portraitCam.position.set(headX, faceY + 0.015, headZ + 1.18);
+      this.portraitCam.lookAt(headX, faceY - 0.025, headZ);
+
       if (this.portraitMat.map !== this.portraitTarget.texture) {
         this.portraitMat.map = this.portraitTarget.texture;
         this.portraitMat.needsUpdate = true;
       }
       const prevRt = this.rendererRef.getRenderTarget();
       this.rendererRef.setRenderTarget(this.portraitTarget);
-      this.rendererRef.clear();
-      this.rendererRef.render(this.portraitScene, this.portraitCam);
+      // Warm up on first render after init/asset load because SplatMesh attaches its WebGL impl on first onBeforeRender
+      const passes = this.portraitRenderCount < 2 ? 2 : 1;
+      for (let p = 0; p < passes; p++) {
+        this.portraitActor.root.traverse((obj) => {
+          obj.frustumCulled = false;
+        });
+        this.rendererRef.clear();
+        this.rendererRef.render(this.portraitScene, this.portraitCam);
+      }
+      this.portraitRenderCount++;
       this.rendererRef.setRenderTarget(prevRt);
     } else {
       if (this.portraitMat.map !== this.fallbackPortraitTex) {
