@@ -149,7 +149,13 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   crowdGlbNames: [],
   baddieGlbCount: 0,
   baddieGlbNames: [],
+  empireVideoName: null,
   brandTextureNames: { empire: null, hollywoodPack: null, lottydarko: null },
+  signAssetCount: 0,
+  signAssetNames: [],
+  geminiGraphicsCount: 0,
+  geminiGraphicsNames: [],
+  animatedMarqueeCount: 5,
   clipsLoaded: [],
   roomName: null,
   roomType: 'fallback-gothic',
@@ -158,6 +164,7 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   roomSplatCount: 0,
   roomError: null,
   videoName: null,
+  audioName: null,
   isVideoStream: false,
   vocalStemName: null,
   jawJsonName: null,
@@ -165,6 +172,19 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   monarchImageNames: [],
   albumCoverCount: 0,
   albumCoverNames: [],
+  propGlbCount: 0,
+  propGlbNames: [],
+  customTextureCount: 0,
+  customTextureNames: [],
+  sketchRefCount: 7,
+  sketchRefNames: [],
+  dirtbikeCount: 0,
+  dirtbikeNames: [],
+  dirtbikeRiderCount: 0,
+  dirtbikeRiderNames: [],
+  courtCount: 0,
+  courtNames: [],
+  failedFiles: [],
   notice: null,
   restoringFromDb: false,
   hasSavedCache: false,
@@ -283,7 +303,7 @@ export default function App() {
 
     const unsubAssets = assets.subscribe(() => {
       setAssetStatus({ ...assets.status });
-      const activeMedia = assets.videoElement ?? assets.audioElement;
+      const activeMedia = assets.audioElement ?? assets.videoElement;
       if (activeMedia) {
         audio.attachMediaElement(activeMedia);
         audio.syncMedia(timeRef.current, playingRef.current);
@@ -343,12 +363,24 @@ export default function App() {
         let t = timeRef.current;
         const isPlaying = playingRef.current;
 
-        const loadedMedia = assets.videoElement ?? assets.audioElement;
+        const loadedMedia = assets.audioElement ?? assets.videoElement;
         if (isPlaying) {
           if (loadedMedia && !loadedMedia.paused && !Number.isNaN(loadedMedia.currentTime)) {
             t = Math.min(TOTAL_DURATION, loadedMedia.currentTime);
           } else {
             t = Math.min(TOTAL_DURATION, t + rawDt);
+          }
+          if (assets.audioElement && assets.videoElement) {
+            if (assets.videoElement.paused) {
+              assets.videoElement.play().catch(() => {});
+            }
+            if (Math.abs(assets.videoElement.currentTime - t) > 0.25) {
+              try {
+                assets.videoElement.currentTime = t % Math.max(0.5, assets.videoElement.duration || TOTAL_DURATION);
+              } catch {
+                // ignore seek error before metadata
+              }
+            }
           }
           timeRef.current = t;
           if (t >= TOTAL_DURATION) {
@@ -748,81 +780,158 @@ export default function App() {
 
   const hasStandingIdle = assetStatus.clipsLoaded.includes('standingIdle');
   const sciLoadedCount = assetStatus.scientistNames.filter(Boolean).length;
+  const hasVipMeshyBaddie = assetStatus.baddieGlbNames.some((n) =>
+    n.toLowerCase().includes('baddie-blonde-phone-meshy'),
+  );
+  const dirtBikeOrCourtCount =
+    assetStatus.dirtbikeCount + assetStatus.dirtbikeRiderCount + assetStatus.courtCount;
+  const signAndGeminiCount = assetStatus.signAssetCount + assetStatus.geminiGraphicsCount;
 
-  const assetChecklist: { label: string; ok: boolean; detail: string }[] = [
+  const assetChecklist: { label: string; ok: boolean; count: string; detail: string }[] = [
     {
       label: 'Hero (.vsplat)',
       ok: Boolean(assetStatus.heroModelName),
-      detail: assetStatus.heroModelName ?? 'Load .vsplat (no fake mannequins)',
+      count: assetStatus.heroModelName ? '1' : '0',
+      detail: assetStatus.heroModelName ?? 'Missing .vsplat (no fake mannequins)',
     },
     {
-      label: 'Crowd Tier (.vsplat)',
+      label: 'Crowd (.vsplat)',
       ok: Boolean(assetStatus.perfModelName),
-      detail: assetStatus.perfModelName ?? 'Optional',
+      count: assetStatus.perfModelName ? '1' : '0',
+      detail: assetStatus.perfModelName ?? 'Missing (optional crowd tier)',
     },
     {
       label: 'Scientists 01–03 (.vsplat)',
       ok: sciLoadedCount === 3,
-      detail: `${sciLoadedCount}/3 loaded`,
+      count: `${sciLoadedCount}/3`,
+      detail: sciLoadedCount > 0 ? `${sciLoadedCount}/3 loaded` : 'Missing .vsplat trio',
     },
     {
       label: 'Lotty (.vsplat)',
       ok: Boolean(assetStatus.lottyModelName),
-      detail: assetStatus.lottyModelName ?? 'Load .vsplat (falls back to Hero .vsplat)',
+      count: assetStatus.lottyModelName ? '1' : '0',
+      detail: assetStatus.lottyModelName ?? 'Missing .vsplat',
     },
     {
-      label: 'People Pack (crowd-*.glb / .zip)',
+      label: 'People Pack (crowd-*.glb)',
       ok: assetStatus.crowdGlbCount > 0,
+      count: `${assetStatus.crowdGlbCount}`,
       detail:
         assetStatus.crowdGlbCount > 0
-          ? `${assetStatus.crowdGlbCount} GLB model(s) loaded`
-          : 'Missing (real crowd only — zero fake mannequins)',
+          ? `${assetStatus.crowdGlbCount} GLB model(s)`
+          : 'Missing (no fake crowd)',
     },
     {
-      label: 'VIP Baddie (baddie-*.glb)',
+      label: 'VIP Baddie Meshy',
       ok: assetStatus.baddieGlbCount > 0,
+      count: `${assetStatus.baddieGlbCount}`,
+      detail: hasVipMeshyBaddie
+        ? assetStatus.baddieGlbNames[0]
+        : assetStatus.baddieGlbCount > 0
+          ? `${assetStatus.baddieGlbNames[0]} (needs baddie-blonde-phone-meshy.glb)`
+          : 'Missing baddie-blonde-phone-meshy.glb (blue-dress excluded)',
+    },
+    {
+      label: 'EMPIRE Animation (.mp4)',
+      ok: Boolean(assetStatus.empireVideoName),
+      count: assetStatus.empireVideoName ? '1' : '0',
+      detail: assetStatus.empireVideoName ?? 'Missing empire-intro-v2.mp4 (wrong static logo removed)',
+    },
+    {
+      label: 'Hollywood Sunshine Pack',
+      ok: Boolean(assetStatus.brandTextureNames.hollywoodPack),
+      count: assetStatus.brandTextureNames.hollywoodPack ? '1' : '0',
+      detail: assetStatus.brandTextureNames.hollywoodPack ?? 'Missing 3.png pack art',
+    },
+    {
+      label: 'Billboard / Signs & Gemini',
+      ok: signAndGeminiCount > 0,
+      count: `${assetStatus.signAssetCount}+${assetStatus.geminiGraphicsCount}g+${assetStatus.animatedMarqueeCount}m`,
+      detail: `sign-*.png: ${assetStatus.signAssetCount}, Gemini: ${assetStatus.geminiGraphicsCount}, Red LED marquees: ${assetStatus.animatedMarqueeCount}`,
+    },
+    {
+      label: 'Album Plaques (plaque-*)',
+      ok: assetStatus.albumCoverCount > 0,
+      count: `${assetStatus.albumCoverCount}`,
       detail:
-        assetStatus.baddieGlbCount > 0
-          ? assetStatus.baddieGlbNames[0]
-          : 'Waiting on Meshy .glb (not faked)',
+        assetStatus.albumCoverCount > 0
+          ? `${assetStatus.albumCoverCount} cover(s) (never Monarch)`
+          : 'Missing plaque-* covers (never Monarch)',
+    },
+    {
+      label: 'Import Props (prop-*.glb)',
+      ok: assetStatus.propGlbCount > 0,
+      count: `${assetStatus.propGlbCount}`,
+      detail:
+        assetStatus.propGlbCount > 0
+          ? `${assetStatus.propGlbCount} prop GLB(s)`
+          : 'Missing prop-*.glb',
+    },
+    {
+      label: 'Textures (tex-*)',
+      ok: assetStatus.customTextureCount > 0,
+      count: `${assetStatus.customTextureCount}`,
+      detail:
+        assetStatus.customTextureCount > 0
+          ? `${assetStatus.customTextureCount} texture(s)`
+          : 'Missing tex-* real textures',
+    },
+    {
+      label: 'Sketches (Reference Only)',
+      ok: assetStatus.sketchRefCount > 0,
+      count: `${assetStatus.sketchRefCount}`,
+      detail: `${assetStatus.sketchRefCount} cataloged (never runtime)`,
     },
     {
       label: 'Standing Idle (.glb)',
       ok: hasStandingIdle,
-      detail: hasStandingIdle ? 'Loaded' : 'Required for .vsplat',
+      count: hasStandingIdle ? '1' : '0',
+      detail: hasStandingIdle ? 'Loaded' : 'Missing standing-idle.glb',
     },
     {
       label: 'Motion / Rap Clips (.glb)',
       ok: assetStatus.clipsLoaded.length > 1,
+      count: `${assetStatus.clipsLoaded.length}`,
       detail: `${assetStatus.clipsLoaded.length} clip(s)`,
     },
     {
-      label: 'Bedroom Geometry (Scene 2)',
+      label: 'Bedroom (.spz / Scene 2)',
       ok: true,
-      detail: 'Real 3D bedroom & bed active',
+      count: assetStatus.roomName ? '1' : '3D',
+      detail: assetStatus.roomName ?? 'Built-in 3D bedroom active (drop .spz optional)',
     },
     {
       label: 'Video / Audio Track',
-      ok: Boolean(assetStatus.videoName),
-      detail: assetStatus.videoName ?? 'Missing (procedural clock active)',
+      ok: Boolean(assetStatus.videoName || assetStatus.audioName),
+      count: assetStatus.videoName || assetStatus.audioName ? '1' : '0',
+      detail: assetStatus.videoName ?? assetStatus.audioName ?? 'Missing song audio/video (one unified slot)',
     },
     {
-      label: 'Vocal Stem (.wav / .mp3)',
+      label: 'Vocal Stem (.wav/.mp3)',
       ok: Boolean(assetStatus.vocalStemName),
-      detail: assetStatus.vocalStemName ?? 'Optional phrase fallback active',
+      count: assetStatus.vocalStemName ? '1' : '0',
+      detail: assetStatus.vocalStemName ?? 'Missing (phrase fallback active)',
     },
     {
       label: 'Jaw Lip-Sync (.json)',
       ok: Boolean(assetStatus.jawJsonName),
-      detail: assetStatus.jawJsonName ?? 'Optional',
+      count: assetStatus.jawJsonName ? '1' : '0',
+      detail: assetStatus.jawJsonName ?? 'Missing',
     },
     {
-      label: 'Monarch B&W Stills (*-bw.jpg)',
+      label: 'Monarch B&W (*-bw.jpg)',
       ok: assetStatus.monarchImageCount > 0,
+      count: `${assetStatus.monarchImageCount}`,
+      detail: `${assetStatus.monarchImageCount} loaded`,
+    },
+    {
+      label: 'Dirt Bikes / Riders / Court',
+      ok: dirtBikeOrCourtCount > 0,
+      count: `${assetStatus.dirtbikeCount}b/${assetStatus.dirtbikeRiderCount}r/${assetStatus.courtCount}c`,
       detail:
-        assetStatus.monarchImageCount > 0
-          ? `${assetStatus.monarchImageCount} loaded`
-          : 'Optional (Scene 17 CRT)',
+        dirtBikeOrCourtCount > 0
+          ? `Bikes: ${assetStatus.dirtbikeCount}, Riders: ${assetStatus.dirtbikeRiderCount}, Court: ${assetStatus.courtCount}`
+          : 'Missing prop-dirt-bike-meshy.glb & prop-dirt-bike-rider-meshy.glb (0 loaded, no fake riders)',
     },
   ];
 
@@ -846,7 +955,7 @@ export default function App() {
       {draggingFiles && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-2 border-dashed border-zinc-400 bg-black/75">
           <div className="rounded-lg border border-zinc-700 bg-zinc-950 px-6 py-4 text-center text-sm text-zinc-100">
-            Drop .zip people pack, .vsplat, .glb, .spz, .mp4/.wav, .json, or *-bw.jpg stills anywhere to auto-sort and save
+            Drop .zip packs, prop-dirt-bike-meshy.glb, prop-dirt-bike-rider-meshy.glb, baddie-blonde-phone-meshy.glb, empire-intro-v2.mp4, 3.png, sign-*.png, plaque-*, prop-*.glb, tex-*, .vsplat, .glb clips, video/audio, or *-bw.jpg together to auto-sort and save
           </div>
         </div>
       )}
@@ -1117,11 +1226,17 @@ export default function App() {
 
           {/* Unified Multi-File Assets Loader + IndexedDB Cache Drawer */}
           {assetsOpen && (
-            <div className="absolute bottom-[92px] right-4 z-30 w-[440px] rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-300 shadow-2xl">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="font-medium text-zinc-100">
-                  Runtime Assets {assetStatus.restoringFromDb ? '(Restoring...)' : ''}
-                </span>
+            <div className="absolute bottom-[92px] right-4 z-30 w-[680px] max-w-[calc(100vw-2rem)] rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-300 shadow-2xl">
+              <div className="mb-2.5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <span className="font-medium text-zinc-100">
+                    Assets Loader — Every Slot ({assetChecklist.filter((i) => i.ok).length}/{assetChecklist.length} active)
+                    {assetStatus.restoringFromDb ? ' · Restoring...' : ''}
+                  </span>
+                  <span className="rounded bg-zinc-900 px-2 py-0.5 text-[11px] font-mono-tabular text-zinc-400">
+                    Failures: {assetStatus.failedFiles.length}
+                  </span>
+                </div>
                 <div className="flex items-center gap-1.5">
                   {assetStatus.hasSavedCache && (
                     <button
@@ -1144,13 +1259,13 @@ export default function App() {
                 </div>
               </div>
 
-              <label className="mb-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded border border-dashed border-zinc-700 bg-zinc-900/60 px-3 py-3 text-center hover:border-zinc-500">
+              <label className="mb-3 flex cursor-pointer flex-col items-center justify-center gap-1 rounded border border-dashed border-zinc-700 bg-zinc-900/60 px-3 py-2.5 text-center hover:border-zinc-500">
                 <Upload className="h-4 w-4 text-zinc-300" />
                 <div className="font-medium text-zinc-200">
                   Select or Drop All Files Together
                 </div>
                 <div className="text-[11px] text-zinc-400">
-                  Auto-sorts .zip people packs (crowd-*.glb, baddie-*.glb), .vsplat, .glb clips, .spz room, .mp4/.wav, jaw JSON, &amp; stills (saved in IndexedDB)
+                  Auto-sorts by filename &amp; persists in IndexedDB without overwriting runtime slots (.zip, .vsplat, .glb, empire-intro-v2.mp4, 3.png, sign-*, plaque-*, prop-*, tex-*, video/audio, json, *-bw)
                 </div>
                 <input
                   type="file"
@@ -1161,33 +1276,58 @@ export default function App() {
                 />
               </label>
 
-              <div className="max-h-[250px] space-y-1.5 overflow-y-auto pr-1">
+              <div className="grid grid-cols-2 gap-1.5 max-h-[54vh] overflow-y-auto pr-1">
                 {assetChecklist.map((item) => (
                   <div
                     key={item.label}
-                    className="flex items-center justify-between rounded bg-zinc-900/50 px-2.5 py-1.5"
+                    className="flex items-center justify-between gap-2 rounded bg-zinc-900/60 px-2.5 py-1.5 border border-zinc-800/70"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       {item.ok ? (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                       ) : (
                         <Circle className="h-3.5 w-3.5 shrink-0 text-zinc-600" />
                       )}
-                      <span className="truncate text-zinc-200">{item.label}</span>
+                      <span className="truncate font-medium text-zinc-200">{item.label}</span>
                     </div>
-                    <span
-                      className={`ml-2 truncate text-[11px] ${
-                        item.ok ? 'text-emerald-300' : 'text-zinc-500'
-                      }`}
-                    >
-                      {item.detail}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-mono-tabular ${
+                          item.ok
+                            ? 'bg-emerald-950/70 text-emerald-300'
+                            : 'bg-zinc-950 text-zinc-500'
+                        }`}
+                      >
+                        {item.count}
+                      </span>
+                      <span
+                        title={item.detail}
+                        className={`max-w-[130px] truncate text-[10px] ${
+                          item.ok ? 'text-emerald-300/90' : 'text-zinc-500'
+                        }`}
+                      >
+                        {item.detail}
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
 
+              {assetStatus.failedFiles.length > 0 && (
+                <div className="mt-2 rounded border border-red-900/60 bg-red-950/30 px-2.5 py-1.5 text-[11px] text-red-300">
+                  <div className="font-medium">Failures ({assetStatus.failedFiles.length}):</div>
+                  <div className="max-h-14 overflow-y-auto">
+                    {assetStatus.failedFiles.map((f, idx) => (
+                      <div key={`${f.name}-${idx}`} className="truncate">
+                        {f.name}: {f.reason}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {(loadError || assetStatus.roomError || assetStatus.notice) && (
-                <div className="mt-2.5 rounded bg-zinc-900 px-2.5 py-1.5 text-[11px] text-amber-300">
+                <div className="mt-2 rounded bg-zinc-900 px-2.5 py-1.5 text-[11px] text-amber-300">
                   {loadError ?? assetStatus.roomError ?? assetStatus.notice}
                 </div>
               )}

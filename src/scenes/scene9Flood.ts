@@ -32,20 +32,28 @@ const WATER_VERT = `
   varying vec3 vWorldPos;
   varying vec3 vNormal;
 
+  float bodyWaveHeight(vec2 p, float t) {
+    // Primary concentric rings radiating from Lotty's torso + twin leg columns
+    float dC = max(0.0, length(p) - 0.14);
+    float dL = max(0.0, length(p - vec2(-0.085, 0.015)) - 0.07);
+    float dR = max(0.0, length(p - vec2( 0.085, -0.015)) - 0.07);
+    float wC = sin(dC * 22.0 - t * 4.8) * exp(-dC * 0.48);
+    float wL = sin(dL * 28.0 - t * 5.6 + 0.8) * exp(-dL * 0.85) * 0.55;
+    float wR = sin(dR * 28.0 - t * 5.6 + 2.4) * exp(-dR * 0.85) * 0.55;
+    float cross = sin(p.x * 5.8 + t * 1.9) * cos(p.y * 5.2 - t * 1.6) * 0.25;
+    return wC + wL + wR + cross;
+  }
+
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    float d = length(wp.xz);
-    float wave1 = sin(d * 18.0 - uTime * 4.2) * exp(-d * 0.42);
-    float wave2 = sin(wp.x * 5.2 + uTime * 1.9) * cos(wp.z * 4.8 - uTime * 1.5);
-    float disp = (wave1 * 0.022 + wave2 * 0.008) * uRippleAmp;
-    wp.y += disp;
+    float amp = (0.018 + 0.020 * uRippleAmp);
+    float h = bodyWaveHeight(wp.xz, uTime) * amp;
+    wp.y += h;
 
-    float dWave = cos(d * 18.0 - uTime * 4.2) * 18.0 * exp(-d * 0.42) * 0.022 * uRippleAmp;
-    vec2 dir = d > 0.001 ? wp.xz / d : vec2(0.0);
-    vec3 n = normalize(vec3(-dir.x * dWave - cos(wp.x * 5.2 + uTime * 1.9) * 0.032 * uRippleAmp,
-                            1.0,
-                            -dir.y * dWave + sin(wp.z * 4.8 - uTime * 1.5) * 0.032 * uRippleAmp));
-    vNormal = n;
+    float eps = 0.025;
+    float hx = bodyWaveHeight(wp.xz + vec2(eps, 0.0), uTime) * amp * 2.2;
+    float hz = bodyWaveHeight(wp.xz + vec2(0.0, eps), uTime) * amp * 2.2;
+    vNormal = normalize(vec3((h * 2.2 - hx) / eps, 1.0, (h * 2.2 - hz) / eps));
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
@@ -65,20 +73,31 @@ const WATER_FRAG = `
   }
 
   void main() {
-    vec3 n = normalize(vNormal);
+    vec2 p = vWorldPos.xz;
+    float dC = max(0.0, length(p) - 0.14);
+    float dL = max(0.0, length(p - vec2(-0.085, 0.015)) - 0.07);
+    float dR = max(0.0, length(p - vec2( 0.085, -0.015)) - 0.07);
+
+    // High-frequency normal perturbation so concentric ripple crests glint cleanly even at steep angles
+    vec2 dirC = length(p) > 0.001 ? normalize(p) : vec2(0.0);
+    float slopeC = cos(dC * 26.0 - uTime * 5.1) * exp(-dC * 0.42) * (0.20 + 0.22 * uRippleAmp);
+    float slopeL = cos(dL * 32.0 - uTime * 5.8 + 0.8) * exp(-dL * 0.78) * 0.12;
+    float slopeR = cos(dR * 32.0 - uTime * 5.8 + 2.4) * exp(-dR * 0.78) * 0.12;
+    vec3 n = normalize(vNormal + vec3(-dirC.x * (slopeC + slopeL + slopeR), 0.0, -dirC.y * (slopeC + slopeL + slopeR)));
+
     vec3 v = normalize(uCamPos - vWorldPos);
-    float fresnel = pow(1.0 - max(0.0, dot(n, v)), 2.6);
+    float fresnel = pow(1.0 - max(0.0, dot(n, v)), 2.4);
 
     vec3 refl = reflect(-v, n);
     float sky = smoothstep(-0.08, 0.82, refl.y);
-    float d = length(vWorldPos.xz);
-    float bodyShadow = 1.0 - smoothstep(0.12, 0.72, d);
+    float d = length(p);
+    float bodyShadow = 1.0 - smoothstep(0.14, 0.54, d);
 
     // Deep indigo/violet water reflecting retrofuturist LED grid
-    vec3 deepCol = vec3(0.024, 0.022, 0.075);
-    vec3 skyCol = vec3(0.24, 0.16, 0.44) * (0.45 + 0.55 * sky);
-    vec3 col = mix(deepCol, skyCol, clamp(0.12 + 0.68 * fresnel, 0.0, 0.85));
-    col *= mix(1.0, 0.48, bodyShadow * (1.0 - fresnel));
+    vec3 deepCol = vec3(0.018, 0.018, 0.068);
+    vec3 skyCol = vec3(0.26, 0.17, 0.46) * (0.45 + 0.55 * sky);
+    vec3 col = mix(deepCol, skyCol, clamp(0.14 + 0.72 * fresnel, 0.0, 0.88));
+    col *= mix(1.0, 0.66, bodyShadow * (1.0 - fresnel));
 
     // Glowing retrofuturist LED grid reflections on back wall, side walls & skylight
     vec3 ledRefl = vec3(0.0);
@@ -127,17 +146,30 @@ const WATER_FRAG = `
       }
     }
 
-    col += ledRefl * (0.48 + 0.9 * fresnel);
+    col += ledRefl * (0.54 + 0.92 * fresnel);
 
-    // Crisp animated concentric ripples & meniscus collar around his submerged torso/legs
-    float ringWave = pow(max(0.0, sin(d * 18.0 - uTime * 4.2) * 0.5 + 0.5), 4.0) * exp(-d * 0.55);
-    col += vec3(0.95, 0.55, 0.92) * ringWave * (0.28 + 0.24 * uRippleAmp);
-    float meniscus = exp(-pow((d - 0.22) * 14.0, 2.0)) * 0.58;
-    col += vec3(1.0, 0.72, 0.94) * meniscus;
+    // Keylight specular sheen catching concentric wave crests
+    vec3 keyDir = normalize(vec3(0.24, 0.88, 0.62));
+    vec3 halfVec = normalize(keyDir + v);
+    float crestSpec = pow(max(0.0, dot(n, halfVec)), 54.0);
+    col += vec3(1.0, 0.86, 0.98) * crestSpec * 0.95;
 
-    // Keep alpha semi-translucent around center so his real underwater reflection reads clearly!
-    float centerWindow = smoothstep(0.18, 1.45, length(vWorldPos.xz));
-    float alpha = clamp(mix(0.46, 0.74, centerWindow) + fresnel * 0.22, 0.42, 0.92);
+    // Distinct bright concentric ripple rings expanding outward from Lotty's body
+    float ring1 = pow(max(0.0, sin(dC * 26.0 - uTime * 5.1) * 0.5 + 0.5), 6.0) * exp(-dC * 0.48);
+    float ring2 = pow(max(0.0, sin(dC * 15.0 - uTime * 3.4 + 1.2) * 0.5 + 0.5), 5.0) * exp(-dC * 0.36);
+    float twinRing = (
+      pow(max(0.0, sin(dL * 32.0 - uTime * 5.8 + 0.8) * 0.5 + 0.5), 7.0) * exp(-dL * 0.95) +
+      pow(max(0.0, sin(dR * 32.0 - uTime * 5.8 + 2.4) * 0.5 + 0.5), 7.0) * exp(-dR * 0.95)
+    );
+    col += vec3(0.86, 0.74, 1.0) * (ring1 * 0.58 + ring2 * 0.32 + twinRing * 0.42) * (0.55 + 0.45 * uRippleAmp);
+
+    // Crisp luminous waterline collar hugging his torso / legs
+    float meniscus = exp(-pow((d - 0.19) * 14.5, 2.0)) * 0.78 + exp(-pow((d - 0.12) * 18.0, 2.0)) * 0.45;
+    col += vec3(0.95, 0.78, 1.0) * meniscus;
+
+    // Keep alpha translucent right around Lotty so his mirrored underwater reflection reads sharply!
+    float centerWindow = smoothstep(0.16, 1.35, length(vWorldPos.xz));
+    float alpha = clamp(mix(0.36, 0.72, centerWindow) + fresnel * 0.22 + crestSpec * 0.16, 0.34, 0.92);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -153,6 +185,7 @@ export class FloodSimulation implements RoomSimulation {
   private waterMesh!: THREE.Mesh;
   private waterMat!: THREE.ShaderMaterial;
   private waterShadow!: THREE.Mesh;
+  private rippleRings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; phase: number }[] = [];
   private lightSpot!: THREE.DirectionalLight;
   private dustMesh!: THREE.Points;
   private specksMesh!: THREE.InstancedMesh;
@@ -174,17 +207,23 @@ export class FloodSimulation implements RoomSimulation {
       },
       glsl: `
         void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splatIndex, inout vec4 color) {
-          float d = length(center.xz);
-          float ripple = sin(d * 18.0 - uTime * 4.2) * exp(-d * 0.42) * 0.018;
+          float d = max(0.0, length(center.xz) - 0.12);
+          float ripple = sin(d * 24.0 - uTime * 5.0) * exp(-d * 0.5) * 0.022;
           float wy = uWaterY + ripple;
           float diff = center.y - wy;
           if (diff < 0.0) {
-            // Wet below waterline: darker, saturated indigo/violet tint
-            color.rgb *= vec3(0.42, 0.44, 0.56);
+            // Wet below waterline: clearly darker, glossy saturated cool indigo wetness
+            float depthWet = smoothstep(-0.35, 0.0, diff);
+            color.rgb *= mix(vec3(0.24, 0.27, 0.42), vec3(0.32, 0.36, 0.54), depthWet);
+            color.rgb += vec3(0.05, 0.06, 0.14) * depthWet;
+          } else {
+            // Narrow dark capillary soak zone climbing ~3cm above waterline
+            float capillary = exp(-pow(diff * 34.0, 2.0));
+            color.rgb *= mix(1.0, 0.62, capillary);
           }
-          // Sharp luminous waterline meniscus right where water cuts the body
-          float lineGlow = exp(-pow(diff * 48.0, 2.0));
-          color.rgb += vec3(0.28, 0.16, 0.34) * lineGlow;
+          // Sharp gleaming waterline meniscus right where water hugs his body
+          float lineGlow = exp(-pow(diff * 54.0, 2.0));
+          color.rgb += vec3(0.55, 0.48, 0.78) * lineGlow;
         }
       `,
     });
@@ -196,12 +235,13 @@ export class FloodSimulation implements RoomSimulation {
       },
       glsl: `
         void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splatIndex, inout vec4 color) {
-          if (center.y > uWaterY - 0.01) {
+          if (center.y > uWaterY - 0.006) {
             color.a = 0.0;
           } else {
-            float depthFade = smoothstep(uWaterY - 1.35, uWaterY - 0.04, center.y);
-            color.rgb = mix(color.rgb * vec3(0.68, 0.62, 0.92), vec3(0.32, 0.2, 0.52), 0.25);
-            color.a *= 0.42 * (0.28 + 0.72 * depthFade);
+            float depthFade = smoothstep(uWaterY - 1.45, uWaterY - 0.03, center.y);
+            float wave = 0.85 + 0.15 * sin((uWaterY - center.y) * 32.0 - uTime * 5.2);
+            color.rgb = mix(color.rgb * vec3(0.76, 0.72, 1.02), vec3(0.34, 0.22, 0.58), 0.16) * wave;
+            color.a *= 0.68 * (0.28 + 0.72 * depthFade);
           }
         }
       `,
@@ -442,11 +482,13 @@ export class FloodSimulation implements RoomSimulation {
     this.man = new ManActor(assets, this.maxAniso);
     this.man.root.position.set(0, 0, 0);
     this.man.root.rotation.y = 0;
+    this.man.root.renderOrder = 4;
     scene.add(this.man.root);
 
     this.reflectionMan = new ManActor(assets, this.maxAniso, { usePerfTier: true, cloneMaterials: true });
     this.reflectionMan.root.position.set(0, 0.84, 0);
     this.reflectionMan.root.scale.set(1, -1, 1);
+    this.reflectionMan.root.renderOrder = 1;
     scene.add(this.reflectionMan.root);
     this.applyWaterModifiers();
 
@@ -463,7 +505,7 @@ export class FloodSimulation implements RoomSimulation {
     scene.add(this.waterShadow);
 
     // Custom reflective animated flood water plane
-    const waterGeo = new THREE.PlaneGeometry(7.8, 8.6, 80, 80);
+    const waterGeo = new THREE.PlaneGeometry(7.8, 8.6, 112, 112);
     waterGeo.rotateX(-Math.PI / 2);
     this.waterMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -478,8 +520,28 @@ export class FloodSimulation implements RoomSimulation {
     });
     this.waterMesh = new THREE.Mesh(waterGeo, this.waterMat);
     this.waterMesh.position.set(0, 0.42, 0.8);
-    this.waterMesh.renderOrder = 3;
+    this.waterMesh.renderOrder = 2;
     scene.add(this.waterMesh);
+
+    // 4 physical expanding concentric specular ripple rings hugging Lotty's body
+    const rippleRingGeo = new THREE.RingGeometry(0.92, 1.0, 48);
+    rippleRingGeo.rotateX(-Math.PI / 2);
+    this.disposables.push(rippleRingGeo);
+    for (let r = 0; r < 4; r++) {
+      const rMat = new THREE.MeshBasicMaterial({
+        color: r % 2 === 0 ? 0xf6caff : 0x9cd8ff,
+        transparent: true,
+        opacity: 0.38,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const rMesh = new THREE.Mesh(rippleRingGeo, rMat);
+      rMesh.position.set(0, 0.425, 0);
+      rMesh.renderOrder = 3;
+      scene.add(rMesh);
+      this.rippleRings.push({ mesh: rMesh, mat: rMat, phase: r * 0.25 });
+      this.disposables.push(rMat);
+    }
 
     const spGeo = new THREE.CircleGeometry(0.012, 8);
     spGeo.rotateX(-Math.PI / 2);
@@ -585,6 +647,16 @@ export class FloodSimulation implements RoomSimulation {
     this.waterMat.uniforms.uRippleAmp.value = rippleAmp;
     this.waterMat.uniforms.uCamPos.value.copy(this.camera.position);
 
+    const ringSpeed = song.isSilence ? 0.18 : 0.42 + rippleAmp * 0.25;
+    for (let r = 0; r < this.rippleRings.length; r++) {
+      const rr = this.rippleRings[r];
+      const cyc = (t * ringSpeed + rr.phase) % 1.0;
+      const rad = 0.20 + cyc * 1.15;
+      rr.mesh.position.set(0, waterY + 0.005, 0);
+      rr.mesh.scale.set(rad, 1, rad);
+      rr.mat.opacity = (1.0 - cyc) * (0.18 + 0.22 * rippleAmp);
+    }
+
     const orbitRate = song.isSilence ? 0 : 0.14 * (1 - song.valleyFactor * 0.85);
     for (let i = 0; i < this.speckAngles.length; i++) {
       const ang = this.speckAngles[i] + t * orbitRate;
@@ -646,6 +718,7 @@ export class FloodSimulation implements RoomSimulation {
   dispose(): void {
     this.disposables.forEach((d) => d.dispose());
     this.disposables = [];
+    this.rippleRings = [];
   }
 }
 

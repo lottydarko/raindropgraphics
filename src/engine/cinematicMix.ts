@@ -69,6 +69,8 @@ interface BarSlot {
   startBar: number;
   endBar: number;
   role: MixCut['role'];
+  lockedSceneId?: SceneId;
+  lockedMode?: CameraMode;
 }
 
 function buildSectionBarSlots(rng: () => number): BarSlot[] {
@@ -94,8 +96,10 @@ function buildSectionBarSlots(rng: () => number): BarSlot[] {
 
   // Intro (0..5 = 0..12.1s): wide establish
   pushSpan(0, 5, [2, 3], 'establish');
-  // Verse 1 (5..18 = 12.1..43.6s): roomy 2-3 bar cuts
-  pushSpan(5, 18, [2, 3], 'verse');
+  // Verse 1 (5..18 = 12.1..43.6s): bars 9..12 (21.82..29.09s) locked to Scene 2 for synced lyrics
+  pushSpan(5, 9, [2], 'verse');
+  slots.push({ startBar: 9, endBar: 12, role: 'verse', lockedSceneId: 2, lockedMode: 'sequence' });
+  pushSpan(12, 18, [2, 3], 'verse');
   // First lift (18..21 = 43.6..50.9s)
   pushSpan(18, 21, [3], 'lift');
   // Build (21..30 = 50.9..72.7s): tighter 2-bar rhythmic cuts
@@ -134,15 +138,18 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
   const lastMode = new Map<SceneId, CameraMode>();
   const cuts: MixCut[] = [];
 
-  const pickSceneForSlot = (slotIdx: number, role: MixCut['role']): SceneId => {
+  const pickSceneForSlot = (slotIdx: number, slot: BarSlot): SceneId => {
+    if (slot.lockedSceneId !== undefined) return slot.lockedSceneId;
+    const role = slot.role;
     const prevScene = cuts.length > 0 ? cuts[cuts.length - 1].sceneId : null;
     const prevPrevScene = cuts.length > 1 ? cuts[cuts.length - 2].sceneId : null;
+    const nextLockedScene = slots[slotIdx + 1]?.lockedSceneId ?? null;
     const remainingSlots = slots.length - slotIdx;
 
-    // Guarantee every single scene 1..23 appears cleanly before running out of slots
+    // Guarantee every single scene 1..24 appears cleanly before running out of slots
     if (unplaced.size >= remainingSlots - 1) {
       const candidates = shuffleWithRng(Array.from(unplaced), rng).filter(
-        (id) => id !== prevScene,
+        (id) => id !== prevScene && id !== nextLockedScene,
       );
       if (candidates.length > 0) return candidates[0];
       return Array.from(unplaced)[0];
@@ -161,7 +168,7 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
 
     // Prefer unplaced scenes matching role affinity first, then chorus return, then balanced least-visited
     const unplacedInPool = shuffleWithRng(
-      pool.filter((id) => unplaced.has(id) && id !== prevScene),
+      pool.filter((id) => unplaced.has(id) && id !== prevScene && id !== nextLockedScene),
       rng,
     );
     if (unplacedInPool.length > 0) {
@@ -170,13 +177,13 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
 
     if (unplaced.size > 0 && (role === 'verse' || role === 'build' || role === 'chorus')) {
       const anyUnplaced = shuffleWithRng(Array.from(unplaced), rng).filter(
-        (id) => id !== prevScene,
+        (id) => id !== prevScene && id !== nextLockedScene,
       );
       if (anyUnplaced.length > 0) return anyUnplaced[0];
     }
 
     const eligible = shuffleWithRng(
-      pool.filter((id) => id !== prevScene && id !== prevPrevScene),
+      pool.filter((id) => id !== prevScene && id !== prevPrevScene && id !== nextLockedScene),
       rng,
     );
     if (eligible.length > 0) {
@@ -184,7 +191,7 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
       return eligible[0];
     }
     const fallback = shuffleWithRng(
-      allScenes.filter((id) => id !== prevScene),
+      allScenes.filter((id) => id !== prevScene && id !== nextLockedScene),
       rng,
     );
     return fallback[0] ?? 17;
@@ -192,20 +199,24 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
 
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i];
-    const sceneId = pickSceneForSlot(i, slot.role);
+    const sceneId = pickSceneForSlot(i, slot);
     unplaced.delete(sceneId);
     const visits = visitCount.get(sceneId) ?? 0;
     visitCount.set(sceneId, visits + 1);
 
     // Never repeat identical framing approach twice on chorus return
     let cameraMode: CameraMode;
-    const prevSceneMode = lastMode.get(sceneId);
-    if (prevSceneMode) {
-      cameraMode = prevSceneMode === 'sequence' ? 'one-take' : 'sequence';
-    } else if (slot.role === 'establish' || slot.role === 'valley' || slot.role === 'outro') {
-      cameraMode = rng() > 0.45 ? 'one-take' : 'sequence';
+    if (slot.lockedMode) {
+      cameraMode = slot.lockedMode;
     } else {
-      cameraMode = 'sequence';
+      const prevSceneMode = lastMode.get(sceneId);
+      if (prevSceneMode) {
+        cameraMode = prevSceneMode === 'sequence' ? 'one-take' : 'sequence';
+      } else if (slot.role === 'establish' || slot.role === 'valley' || slot.role === 'outro') {
+        cameraMode = rng() > 0.45 ? 'one-take' : 'sequence';
+      } else {
+        cameraMode = 'sequence';
+      }
     }
     lastMode.set(sceneId, cameraMode);
 

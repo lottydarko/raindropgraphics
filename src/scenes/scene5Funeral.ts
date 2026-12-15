@@ -16,7 +16,6 @@ import {
   addChromeJewelryCables,
   addHologramButterflies,
   addLedStrip,
-  addRealAlbumPlaques,
   createRetroMaterials,
   HologramButterflySystem,
   RetroMaterialKit,
@@ -26,7 +25,16 @@ export class FuneralSimulation implements RoomSimulation {
   public readonly id = 5;
 
   private camera!: THREE.PerspectiveCamera;
+  private rendererRef!: THREE.WebGLRenderer;
   private resurrected!: ManActor;
+  private portraitActor!: ManActor;
+  private portraitScene!: THREE.Scene;
+  private portraitCam!: THREE.PerspectiveCamera;
+  private portraitTarget!: THREE.WebGLRenderTarget;
+  private fallbackPortraitCanvas!: HTMLCanvasElement;
+  private fallbackPortraitCtx!: CanvasRenderingContext2D;
+  private fallbackPortraitTex!: THREE.CanvasTexture;
+  private portraitMat!: THREE.MeshBasicMaterial;
   private supineOuter = new THREE.Group();
   private supineWrapper = new THREE.Group();
   private mourners: ManActor[] = [];
@@ -48,6 +56,7 @@ export class FuneralSimulation implements RoomSimulation {
     assets: AssetStore,
   ): void {
     this.camera = camera;
+    this.rendererRef = renderer;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
     // Japanese retrofuturist memorial sanctuary: royal navy base, frosted pink lancets, purple velvet, brushed gold, iridescent floor
@@ -185,15 +194,93 @@ export class FuneralSimulation implements RoomSimulation {
       this.retroKit.chromeMat,
       this.retroKit.brushedGoldMat,
     );
-    addRealAlbumPlaques(
-      scene,
-      [
-        { x: -0.82, y: 2.38, z: -3.52, ry: 0, size: 0.72 },
-        { x: 0.82, y: 2.38, z: -3.52, ry: 0, size: 0.72 },
-      ],
-      assets,
-      this.retroKit,
+    // Animated Lotty Memorial Portrait (live 3D splat portrait when .vsplat loaded, animated canvas portrait fallback — NO vinyl discs!)
+    this.portraitScene = new THREE.Scene();
+    this.portraitScene.background = new THREE.Color(0x130b24);
+    this.portraitCam = new THREE.PerspectiveCamera(30, 0.8, 0.1, 12);
+    this.portraitCam.position.set(0, 1.46, 1.45);
+    this.portraitCam.lookAt(0, 1.41, 0);
+    const pHemi = new THREE.HemisphereLight(0xf6c6ff, 0x1e1238, 1.25);
+    const pKey = new THREE.DirectionalLight(0xffe6d0, 1.75);
+    pKey.position.set(1.2, 2.4, 2.0);
+    const pRim = new THREE.DirectionalLight(0xff4ac8, 0.95);
+    pRim.position.set(-1.5, 2.0, -1.2);
+    this.portraitScene.add(pHemi, pKey, pRim);
+
+    this.portraitActor = new ManActor(assets, this.maxAniso, { lotty: true, modelSlot: 'lotty', cloneMaterials: true });
+    this.portraitActor.root.position.set(0, 0, 0);
+    this.portraitScene.add(this.portraitActor.root);
+
+    this.portraitTarget = new THREE.WebGLRenderTarget(256, 320, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+    });
+    this.fallbackPortraitCanvas = document.createElement('canvas');
+    this.fallbackPortraitCanvas.width = 256;
+    this.fallbackPortraitCanvas.height = 320;
+    this.fallbackPortraitCtx = this.fallbackPortraitCanvas.getContext('2d')!;
+    this.fallbackPortraitTex = new THREE.CanvasTexture(this.fallbackPortraitCanvas);
+    this.fallbackPortraitTex.colorSpace = THREE.SRGBColorSpace;
+
+    this.portraitMat = new THREE.MeshBasicMaterial({
+      map: this.portraitActor.isSplat ? this.portraitTarget.texture : this.fallbackPortraitTex,
+    });
+    this.disposables.push(this.portraitTarget, this.fallbackPortraitTex, this.portraitMat);
+
+    // 1) Centered Altar Gilded Memorial Portrait Frame on Sanctuary Back Wall
+    const altarFrameGroup = new THREE.Group();
+    altarFrameGroup.position.set(0, 2.46, -3.50);
+    const altarOuterGeo = new THREE.BoxGeometry(1.36, 1.66, 0.06);
+    const altarMatGeo = new THREE.BoxGeometry(1.18, 1.48, 0.065);
+    const altarArtGeo = new THREE.PlaneGeometry(1.02, 1.32);
+    const altarOuter = new THREE.Mesh(altarOuterGeo, this.retroKit.brushedGoldMat);
+    const altarVelvet = new THREE.Mesh(altarMatGeo, velvetMat);
+    altarVelvet.position.z = 0.008;
+    const altarArt = new THREE.Mesh(altarArtGeo, this.portraitMat);
+    altarArt.position.z = 0.045;
+    altarFrameGroup.add(altarOuter, altarVelvet, altarArt);
+    scene.add(altarFrameGroup);
+
+    // 2) Brushed-Gold Memorial Easel with Animated Lotty Portrait beside the Casket
+    const easelGroup = new THREE.Group();
+    easelGroup.position.set(-1.54, 0, 0.68);
+    easelGroup.rotation.y = 0.36;
+    const legGeo = new THREE.CylinderGeometry(0.016, 0.018, 1.72, 8);
+    const legL = new THREE.Mesh(legGeo, darkWalnutMat);
+    legL.position.set(-0.24, 0.84, 0.06);
+    legL.rotation.set(-0.14, 0, -0.14);
+    const legR = new THREE.Mesh(legGeo, darkWalnutMat);
+    legR.position.set(0.24, 0.84, 0.06);
+    legR.rotation.set(-0.14, 0, 0.14);
+    const legBack = new THREE.Mesh(legGeo, darkWalnutMat);
+    legBack.position.set(0, 0.84, -0.24);
+    legBack.rotation.x = 0.24;
+    const shelfGeo = new THREE.BoxGeometry(0.68, 0.04, 0.09);
+    const shelf = new THREE.Mesh(shelfGeo, this.retroKit.brushedGoldMat);
+    shelf.position.set(0, 0.82, 0.09);
+    shelf.rotation.x = -0.14;
+    const easelFrameGroup = new THREE.Group();
+    easelFrameGroup.position.set(0, 1.24, 0.03);
+    easelFrameGroup.rotation.x = -0.14;
+    const eOuterGeo = new THREE.BoxGeometry(0.64, 0.78, 0.04);
+    const eArtGeo = new THREE.PlaneGeometry(0.52, 0.66);
+    const eOuter = new THREE.Mesh(eOuterGeo, this.retroKit.brushedGoldMat);
+    const eArt = new THREE.Mesh(eArtGeo, this.portraitMat);
+    eArt.position.z = 0.024;
+    easelFrameGroup.add(eOuter, eArt);
+    easelGroup.add(legL, legR, legBack, shelf, easelFrameGroup);
+    scene.add(easelGroup);
+
+    this.disposables.push(
+      altarOuterGeo,
+      altarMatGeo,
+      altarArtGeo,
+      legGeo,
+      shelfGeo,
+      eOuterGeo,
+      eArtGeo,
     );
+
     this.butterflies = addHologramButterflies(scene, 14, [0, 2.15, 0.1], [2.4, 0.9, 1.8], 505);
     const baseTrimGeo = new THREE.BoxGeometry(16, 0.18, 0.11);
     const baseTrim = new THREE.Mesh(baseTrimGeo, darkWalnutMat);
@@ -240,20 +327,18 @@ export class FuneralSimulation implements RoomSimulation {
     }
     this.disposables.push(winFrameGeo, winPaneGeo, winMullionGeo, winShaftGeo);
 
-    // Traditional architectural wall paneling frames on rear chapel wall (zero screens/racks)
-    const moldingHGeo = new THREE.BoxGeometry(1.18, 0.045, 0.04);
-    const moldingVGeo = new THREE.BoxGeometry(0.045, 0.92, 0.04);
-    for (const mx of [-0.82, 0.82]) {
-      for (const my of [1.94, 2.82]) {
-        const mh = new THREE.Mesh(moldingHGeo, darkWalnutMat);
-        mh.position.set(mx, my, -3.55);
-        scene.add(mh);
-      }
-      for (const ox of [-0.57, 0.57]) {
-        const mv = new THREE.Mesh(moldingVGeo, darkWalnutMat);
-        mv.position.set(mx + ox, 2.38, -3.55);
-        scene.add(mv);
-      }
+    // Traditional architectural wall paneling frames on rear chapel wall (zero vinyls/screens/racks)
+    const moldingHGeo = new THREE.BoxGeometry(1.42, 0.045, 0.04);
+    const moldingVGeo = new THREE.BoxGeometry(0.045, 1.72, 0.04);
+    for (const my of [1.62, 3.30]) {
+      const mh = new THREE.Mesh(moldingHGeo, darkWalnutMat);
+      mh.position.set(0, my, -3.55);
+      scene.add(mh);
+    }
+    for (const ox of [-0.71, 0.71]) {
+      const mv = new THREE.Mesh(moldingVGeo, darkWalnutMat);
+      mv.position.set(ox, 2.46, -3.55);
+      scene.add(mv);
     }
     this.disposables.push(moldingHGeo, moldingVGeo);
 
@@ -637,16 +722,134 @@ export class FuneralSimulation implements RoomSimulation {
 
   onAssetsChanged(): void {
     this.resurrected.rebuildVisual(this.maxAniso);
+    this.portraitActor.rebuildVisual(this.maxAniso);
     this.mourners.forEach((m) => m.rebuildVisual(this.maxAniso));
+  }
+
+  private drawFallbackAnimatedPortrait(song: SongState): void {
+    const ctx = this.fallbackPortraitCtx;
+    const t = song.time;
+    const w = 256;
+    const h = 320;
+    const bg = ctx.createRadialGradient(w * 0.5, h * 0.36, 16, w * 0.5, h * 0.48, 220);
+    bg.addColorStop(0, '#3e1e68');
+    bg.addColorStop(0.65, '#190c30');
+    bg.addColorStop(1, '#0b0516');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Halo shimmer
+    ctx.strokeStyle = `rgba(255, 198, 118, ${0.42 + song.beatPulse * 0.28})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, 108, 66 + Math.sin(t * 1.8) * 3, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const breathY = song.isSilence ? 0 : Math.sin(t * 2.1) * 3.5;
+    const headTilt = song.isSilence ? 0 : Math.sin(t * 0.9) * 0.04;
+    ctx.save();
+    ctx.translate(w * 0.5, 132 + breathY);
+    ctx.rotate(headTilt);
+
+    // Shoulders / silhouette
+    ctx.fillStyle = '#0e0a1a';
+    ctx.beginPath();
+    ctx.ellipse(0, 128, 86, 68, 0, Math.PI, Math.PI * 2);
+    ctx.lineTo(86, 198);
+    ctx.lineTo(-86, 198);
+    ctx.closePath();
+    ctx.fill();
+
+    // Hood / hair locs contour + headphones
+    ctx.fillStyle = '#181028';
+    ctx.beginPath();
+    ctx.arc(0, -18, 44, Math.PI * 0.85, Math.PI * 2.15);
+    ctx.lineTo(44, 46);
+    ctx.lineTo(-44, 46);
+    ctx.closePath();
+    ctx.fill();
+
+    // Face
+    ctx.fillStyle = '#8b5e4b';
+    ctx.beginPath();
+    ctx.ellipse(0, -10, 29, 36, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated eyes (blink & soft glow)
+    const blink = (t % 4.3) > 4.14 ? 0.15 : 1.0;
+    ctx.fillStyle = '#140c18';
+    for (const ex of [-11, 11]) {
+      ctx.beginPath();
+      ctx.ellipse(ex, -14, 4.5, 3.2 * blink, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#583028';
+    ctx.beginPath();
+    ctx.ellipse(0, 6, 8, 2.2 + song.beatPulse * 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brushed gold headphones
+    ctx.strokeStyle = '#e7be6a';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(0, -16, 38, Math.PI * 1.06, Math.PI * 1.94);
+    ctx.stroke();
+    ctx.fillStyle = '#24143c';
+    for (const sx of [-38, 38]) {
+      ctx.beginPath();
+      ctx.ellipse(sx, -10, 8, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e7be6a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = '#caa258';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    this.fallbackPortraitTex.needsUpdate = true;
   }
 
   update(
     song: SongState,
     dt: number,
-    _assets: AssetStore,
+    assets: AssetStore,
     cameraMode: CameraMode = 'sequence',
   ): LensSettings {
     const t = song.time;
+
+    // Update animated memorial portrait (live 3D animated Lotty splat when loaded, animated canvas portrait otherwise)
+    const liveDt = song.isSilence ? 0 : dt;
+    this.portraitActor.setPose(
+      {
+        clipKind: 'standingIdle',
+        stripHorizontalRootMotion: true,
+        headPitchDeg: Math.sin(t * 0.7) * 4,
+        headYawDeg: Math.sin(t * 0.45) * 6,
+        jawDeg: assets.evaluateVocalAndJaw(t).jawDeg * 0.55,
+        eyeClosed: (t % 4.5) > 4.35 ? 0.92 : 0.05,
+        breath: song.isSilence ? 0 : 0.25 + song.beatPulse * 0.22,
+      },
+      liveDt,
+    );
+    if (this.portraitActor.isSplat) {
+      if (this.portraitMat.map !== this.portraitTarget.texture) {
+        this.portraitMat.map = this.portraitTarget.texture;
+        this.portraitMat.needsUpdate = true;
+      }
+      const prevRt = this.rendererRef.getRenderTarget();
+      this.rendererRef.setRenderTarget(this.portraitTarget);
+      this.rendererRef.clear();
+      this.rendererRef.render(this.portraitScene, this.portraitCam);
+      this.rendererRef.setRenderTarget(prevRt);
+    } else {
+      if (this.portraitMat.map !== this.fallbackPortraitTex) {
+        this.portraitMat.map = this.fallbackPortraitTex;
+        this.portraitMat.needsUpdate = true;
+      }
+      this.drawFallbackAnimatedPortrait(song);
+    }
 
     // 1. First lift: lid cracks slightly; >50s: lid opens smoothly open-hinged back; stays open
     const lidFirstCrack = song.firstLiftFactor * 0.14;

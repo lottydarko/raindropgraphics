@@ -199,48 +199,55 @@ export class AudioClock {
 
     if (sceneId === 24) {
       const u = clamp01(introU);
-      const inChase = u >= 0.12 && u < 0.29;
-      const inSubway = u >= 0.29 && u < 0.37;
-      const inUnderwater = u >= 0.37 && u < 0.45;
-      const inButterfly = u >= 0.45 && u < 0.52;
-      const inSpace = u >= 0.52 && u < 0.59;
-      const inBlimp = u >= 0.59 && u < 0.65;
-      const inArena = u >= 0.65 && u < 0.76;
-      const inDiner = u >= 0.76 && u < 0.82;
-      const inCourt = u >= 0.82 && u < 0.90;
-      const inTvStatic = u >= 0.93;
+      const inCarPov = u >= 0.082 && u < 0.320;
+      const inRooftop = u >= 0.320 && u < 0.415;
+      const inSubway = u >= 0.415 && u < 0.510;
+      const inUnderwater = u >= 0.510 && u < 0.605;
+      const inButterfly = u >= 0.605 && u < 0.665;
+      const inSpace = u >= 0.665 && u < 0.735;
+      const inBlimp = u >= 0.735 && u < 0.785;
+      const inArena = u >= 0.785 && u < 0.860;
+      const inDiner = u >= 0.860 && u < 0.900;
+      const inCourt = u >= 0.900 && u < 0.955;
+      const inTvStatic = u >= 0.955;
 
-      if (inChase) {
-        rainLvl = 0.028;
-        engineLvl = 0.024;
-        engineHz = 58 + Math.sin(time * 5.2) * 18;
+      if (inCarPov) {
+        rainLvl = 0.032;
+        engineLvl = 0.030;
+        engineHz = 64 + Math.sin(time * 6.4) * 22;
+        windLvl = 0.014;
+      } else if (inRooftop) {
+        rainLvl = 0.024;
+        windLvl = 0.028;
+        engineLvl = 0.012;
+        engineHz = 52;
       } else if (inSubway) {
         rainLvl = 0.004;
-        subwayLvl = 0.052;
+        subwayLvl = 0.056;
         lpHz = 4200;
       } else if (inUnderwater) {
         // Deep muffled underwater mall lowpass + gentle current
-        lpHz = 340;
-        rainLvl = 0.006;
-        subwayLvl = 0.036;
-        windLvl = 0.016;
+        lpHz = 310;
+        rainLvl = 0.005;
+        subwayLvl = 0.040;
+        windLvl = 0.018;
       } else if (inButterfly || inBlimp) {
-        windLvl = 0.034;
+        windLvl = 0.036;
         rainLvl = 0.012;
       } else if (inSpace) {
         windLvl = 0.004;
         rainLvl = 0.0;
         lpHz = 1800;
       } else if (inArena || inCourt) {
-        crowdLvl = 0.032;
+        crowdLvl = 0.034;
         rainLvl = inArena ? 0.01 : 0.018;
       } else if (inDiner) {
         rainLvl = 0.012;
         lpHz = 5200;
       } else if (inTvStatic) {
-        staticLvl = u > 0.955 ? 0.032 : 0.012;
+        staticLvl = u > 0.955 ? 0.034 : 0.012;
         rainLvl = 0.004;
-        lpHz = u > 0.985 ? 2400 : 9500;
+        lpHz = u > 0.985 ? 2200 : 9500;
       }
     } else if (sceneId === 9 || sceneId === 13) {
       // Flood / Baptism deep water & dark ambient rain

@@ -35,17 +35,20 @@ const POOL_VERT = `
 
   void main() {
     vec4 wp = modelMatrix * vec4(position, 1.0);
-    float d = length(wp.xz);
-    float speed = mix(3.8, 2.7, uBlood);
-    float amp = mix(0.015, 0.013, uBlood) * uRipple;
-    float w1 = sin(d * 18.0 - uTime * speed) * exp(-d * 0.65);
-    float w2 = sin(wp.x * 6.4 + uTime * 2.1) * cos(wp.z * 5.8 - uTime * 1.7) * 0.45;
+    // Elliptical distance hugging supine Lotty lying along X axis
+    float dBody = max(0.0, length(vec2(wp.x * 0.68, wp.z * 1.45)) - 0.26);
+    float speed = mix(3.8, 2.2, uBlood);
+    float amp = mix(0.015, 0.0085, uBlood) * (0.42 + 0.58 * uRipple);
+    float w1 = sin(dBody * 11.5 - uTime * speed) * exp(-dBody * 0.72);
+    float w2 = sin(wp.x * 3.8 + uTime * 1.6) * cos(wp.z * 3.4 - uTime * 1.3) * 0.34;
     wp.y += (w1 + w2) * amp;
 
-    float dw1 = cos(d * 18.0 - uTime * speed) * 18.0 * exp(-d * 0.65) * amp;
-    vec2 dir = d > 0.001 ? wp.xz / d : vec2(0.0);
-    float nx = -dir.x * dw1 - cos(wp.x * 6.4 + uTime * 2.1) * cos(wp.z * 5.8 - uTime * 1.7) * 6.4 * 0.45 * amp;
-    float nz = -dir.y * dw1 + sin(wp.x * 6.4 + uTime * 2.1) * sin(wp.z * 5.8 - uTime * 1.7) * 5.8 * 0.45 * amp;
+    float dw1 = cos(dBody * 11.5 - uTime * speed) * 11.5 * exp(-dBody * 0.72) * amp * 0.58;
+    vec2 eGrad = length(vec2(wp.x * 0.68, wp.z * 1.45)) > 0.001
+      ? normalize(vec2(wp.x * 0.68 * 0.68, wp.z * 1.45 * 1.45))
+      : vec2(0.0);
+    float nx = -eGrad.x * dw1 - cos(wp.x * 3.8 + uTime * 1.6) * cos(wp.z * 3.4 - uTime * 1.3) * 3.8 * 0.24 * amp;
+    float nz = -eGrad.y * dw1 + sin(wp.x * 3.8 + uTime * 1.6) * sin(wp.z * 3.4 - uTime * 1.3) * 3.4 * 0.24 * amp;
     vNormal = normalize(vec3(nx, 1.0, nz));
     vWorldPos = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
@@ -81,14 +84,15 @@ const POOL_FRAG = `
     vec3 n = normalize(vNormal);
     vec3 v = normalize(uCamPos - vWorldPos);
     float ndv = max(0.0, dot(n, v));
-    float fres = pow(1.0 - ndv, 3.0);
+    float fres = pow(1.0 - ndv, 3.2);
 
     float d = length(vWorldPos.xz);
-    float ring = sin(d * 20.0 - uTime * 4.0) * 0.5 + 0.5;
-    float waveCaustic = exp(-d * 0.72) * pow(ring, 3.0) * (0.25 + 0.55 * uRipple);
+    float dBody = max(0.0, length(vec2(vWorldPos.x * 0.68, vWorldPos.z * 1.45)) - 0.26);
+    float ring = sin(dBody * 12.0 - uTime * 3.1) * 0.5 + 0.5;
+    float waveCaustic = exp(-dBody * 0.85) * pow(ring, 5.0) * (0.36 + 0.54 * uRipple);
 
-    float swirl = vnoise(vWorldPos.xz * 3.8 + vec2(sin(uTime * 0.7) * 0.35, cos(uTime * 0.6) * 0.35));
-    float swirl2 = vnoise(vWorldPos.xz * 8.5 - vec2(uTime * 0.25, -uTime * 0.2));
+    float swirl = vnoise(vWorldPos.xz * 3.4 + vec2(sin(uTime * 0.65) * 0.35, cos(uTime * 0.55) * 0.35));
+    float swirl2 = vnoise(vWorldPos.xz * 7.8 - vec2(uTime * 0.22, -uTime * 0.18));
     float rNorm = clamp(d / 1.72, 0.0, 1.0);
     float frontPos = uBlood * 1.24;
     float localBlood = uBlood <= 0.001
@@ -100,9 +104,9 @@ const POOL_FRAG = `
     vec3 refl = reflect(-v, n);
     vec3 lightDir = normalize(vec3(0.0, 1.0, 0.08));
     vec3 halfVec = normalize(lightDir + v);
-    float specPower = mix(92.0, 56.0, localBlood);
+    float specPower = mix(96.0, 180.0, localBlood);
     float spotSpec = pow(max(0.0, dot(n, halfVec)), specPower);
-    float skylightBand = smoothstep(0.35, 0.95, refl.y) * exp(-length(refl.xz) * 2.2);
+    float skylightBand = smoothstep(0.45, 0.96, refl.y) * exp(-length(refl.xz) * 2.6);
 
     vec3 candleSpec = vec3(0.0);
     vec2 candles[4];
@@ -115,38 +119,39 @@ const POOL_FRAG = `
       vec3 cDir = normalize(cPos - vWorldPos);
       vec3 ch = normalize(cDir + v);
       float distC = length(cPos - vWorldPos);
-      candleSpec += vec3(1.0, 0.56, 0.24) * pow(max(0.0, dot(n, ch)), 38.0) / (0.65 + distC * distC * 0.45);
+      candleSpec += vec3(1.0, 0.58, 0.28) * pow(max(0.0, dot(n, ch)), 96.0) / (0.85 + distC * distC * 0.6);
     }
 
-    // 1) CLEAR SANCTUARY WATER
-    vec3 waterDeep = vec3(0.03, 0.09, 0.16);
-    vec3 waterRefl = vec3(0.56, 0.42, 0.78);
-    vec3 waterCol = mix(waterDeep, waterRefl, clamp(fres * 0.78 + skylightBand * 0.35, 0.0, 0.88));
-    waterCol += vec3(0.45, 0.68, 0.92) * waveCaustic * 0.36;
-    waterCol += vec3(0.92, 0.92, 1.0) * spotSpec * 0.68;
-    waterCol += candleSpec * 0.55;
-    float meniscusWater = exp(-pow((d - 0.28) * 14.0, 2.0)) * 0.18;
-    waterCol += vec3(0.62, 0.78, 0.96) * meniscusWater;
-    float waterAlpha = clamp(0.46 + fres * 0.42 + waveCaustic * 0.12, 0.44, 0.90);
+    // 1) CLEAR SANCTUARY WATER (elliptical ripples + bright body meniscus + clear underwater shimmer)
+    vec3 waterDeep = vec3(0.03, 0.09, 0.18);
+    vec3 waterRefl = vec3(0.58, 0.45, 0.84);
+    vec3 waterCol = mix(waterDeep, waterRefl, clamp(fres * 0.72 + skylightBand * 0.34, 0.0, 0.88));
+    waterCol += vec3(0.58, 0.78, 1.0) * waveCaustic * 0.48;
+    waterCol += vec3(0.92, 0.94, 1.0) * spotSpec * 0.72;
+    waterCol += candleSpec * 0.48;
+    float meniscusWater = exp(-pow(dBody * 14.0, 2.0)) * 0.42;
+    waterCol += vec3(0.75, 0.88, 1.0) * meniscusWater;
+    float waterAlpha = clamp(0.42 + fres * 0.42 + waveCaustic * 0.16, 0.38, 0.88);
 
-    // 2) THICK GLOSSY CRIMSON BLOOD
-    float bodyShade = 1.0 - smoothstep(0.18, 0.75, d);
-    float spotPool = exp(-dot(vWorldPos.xz, vWorldPos.xz) * 0.42);
-    float clotVar = mix(0.72, 1.24, swirl * 0.65 + swirl2 * 0.35);
-    vec3 bloodDark = vec3(0.06, 0.003, 0.006);
-    vec3 bloodLit = vec3(0.48, 0.015, 0.022) * clotVar;
-    vec3 bloodCol = mix(bloodDark, bloodLit, clamp(0.24 + spotPool * 0.76, 0.0, 1.0));
-    bloodCol *= mix(1.0, 0.58, bodyShade);
-    bloodCol = mix(bloodCol, vec3(0.36, 0.06, 0.12), fres * 0.52 + skylightBand * 0.25);
-    bloodCol += vec3(1.0, 0.36, 0.32) * spotSpec * 0.95;
-    bloodCol += candleSpec * vec3(1.0, 0.38, 0.24) * 0.78;
-    bloodCol += vec3(0.52, 0.02, 0.025) * waveCaustic * 0.34;
-    float meniscusBlood = exp(-pow((d - 0.28) * 14.0, 2.0)) * 0.32;
-    bloodCol += vec3(0.66, 0.04, 0.04) * meniscusBlood;
-    float bloodAlpha = clamp(0.95 + fres * 0.045, 0.94, 0.992);
+    // 2) THICK DARK GLOSSY VISCOUS BLOOD (deep oxblood pool, crisp wet specular glints, ZERO red stripes)
+    float bodyShade = 1.0 - smoothstep(0.18, 0.85, d);
+    float spotPool = exp(-dot(vWorldPos.xz, vWorldPos.xz) * 0.44);
+    float clotVar = mix(0.68, 1.24, swirl * 0.60 + swirl2 * 0.40);
+    vec3 bloodDark = vec3(0.010, 0.0004, 0.0012);
+    vec3 bloodLit = vec3(0.095, 0.0025, 0.0042) * clotVar;
+    vec3 bloodCol = mix(bloodDark, bloodLit, clamp(0.12 + spotPool * 0.65, 0.0, 1.0));
+    bloodCol *= mix(1.0, 0.38, bodyShade);
+    float grazing = pow(1.0 - ndv, 4.2);
+    bloodCol = mix(bloodCol, vec3(0.065, 0.005, 0.014), grazing * 0.32 + skylightBand * 0.18);
+    bloodCol += vec3(0.92, 0.72, 0.68) * spotSpec * 0.46;
+    bloodCol += candleSpec * vec3(0.92, 0.28, 0.14) * 0.24;
+    bloodCol += vec3(0.09, 0.002, 0.003) * waveCaustic * 0.08;
+    float meniscusBlood = exp(-pow(dBody * 18.0, 2.0)) * 0.10;
+    bloodCol += vec3(0.12, 0.004, 0.006) * meniscusBlood;
+    float bloodAlpha = clamp(0.97 + grazing * 0.025, 0.965, 0.996);
 
     float frontEdge = exp(-pow((rNorm + (swirl - 0.5) * 0.14 - frontPos + 0.08) * 14.0, 2.0)) * step(0.002, uBlood) * step(uBlood, 0.998);
-    vec3 finalCol = mix(waterCol, bloodCol, localBlood) + vec3(0.72, 0.04, 0.04) * frontEdge * 0.85;
+    vec3 finalCol = mix(waterCol, bloodCol, localBlood) + vec3(0.16, 0.005, 0.007) * frontEdge * 0.18;
     float finalAlpha = mix(waterAlpha, bloodAlpha, localBlood);
     gl_FragColor = vec4(finalCol, finalAlpha);
   }
@@ -191,12 +196,15 @@ export class BaptismSimulation implements RoomSimulation {
       },
       glsl: `
         void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splatIndex, inout vec4 color) {
-          if (uBloodMix > 0.02) {
-            float below = 1.0 - smoothstep(uBloodY - 0.03, uBloodY + 0.07, center.y);
-            float stain = below * uBloodMix;
-            vec3 crimson = color.rgb * vec3(0.55, 0.08, 0.10) + vec3(0.24, 0.01, 0.015);
-            color.rgb = mix(color.rgb, crimson, clamp(stain * 0.88, 0.0, 0.92));
-          }
+          float diff = center.y - uBloodY;
+          float below = 1.0 - smoothstep(-0.025, 0.04, diff);
+          // Wet darkening & glossy waterline meniscus (subtle dark crimson, zero neon red stripe)
+          vec3 wetWater = color.rgb * vec3(0.32, 0.38, 0.54);
+          vec3 crimson = color.rgb * vec3(0.32, 0.03, 0.04) + vec3(0.075, 0.002, 0.004);
+          vec3 submergedCol = mix(wetWater, crimson, clamp(uBloodMix, 0.0, 1.0));
+          color.rgb = mix(color.rgb, submergedCol, clamp(below * 0.86, 0.0, 0.90));
+          float lineGlow = exp(-pow(diff * 54.0, 2.0));
+          color.rgb += mix(vec3(0.28, 0.44, 0.68), vec3(0.14, 0.008, 0.012), uBloodMix) * lineGlow * 0.65;
         }
       `,
     });
@@ -618,9 +626,9 @@ export class BaptismSimulation implements RoomSimulation {
     }
 
     if (dipBlend > 0.001) {
-      // Slowly skim down to the crimson meniscus with Lotty clearly framed above the surface
-      this._dipPos.set(Math.sin(t * 0.22) * 0.42, 0.24, 0.92);
-      this._dipLook.set(-0.18, 0.28, 0.0);
+      // Slowly skim down toward the crimson meniscus with Lotty clearly framed above the dark viscous pool
+      this._dipPos.set(Math.sin(t * 0.22) * 0.42, 0.34, 0.98);
+      this._dipLook.set(-0.14, 0.26, 0.0);
       this._camPos.lerp(this._dipPos, dipBlend);
       this._camLook.lerp(this._dipLook, dipBlend);
       mm = THREE.MathUtils.lerp(mm, 31, dipBlend);

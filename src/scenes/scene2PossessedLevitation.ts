@@ -51,11 +51,14 @@ const LEV_KEYS: LevKeyframe[] = [
   // Opening 3/4 wide bedroom reveal showing walls, pictures, bookshelf, blinds & ajar door
   { t: 0.0,   pos: [2.25, 1.78, 1.95],  look: [0.0, 0.88, -0.35],  mm: 21, rollDeg: 0,    follow: 0.35 },
   { t: 10.0,  pos: [2.52, 1.56, 0.25],  look: [0.0, 0.94, -0.35],  mm: 22, rollDeg: 0,    follow: 0.42 },
-  // First smooth Inception horizon-shift arc around foot of bed (rolls 0 -> 90 -> 180)
-  { t: 19.0,  pos: [1.55, 1.62, 2.35],  look: [0.0, 1.02, -0.35],  mm: 23, rollDeg: 58,   follow: 0.48 },
-  { t: 28.0,  pos: [-1.45, 1.72, 2.32], look: [0.0, 1.06, -0.35],  mm: 23, rollDeg: 180,  follow: 0.52 },
-  // Rising inverted -> upright sweep straight to Direct Over-The-Top ceiling view
-  { t: 37.5,  pos: [-1.85, 2.58, 0.55], look: [0.0, 0.88, -0.35],  mm: 21, rollDeg: 95,   follow: 0.38 },
+  // Calm upright slow-mo focus across 22.8-29.2s framing Levitating Lotty + Hero Magical Book
+  { t: 16.5,  pos: [1.15, 1.62, 1.88],  look: [0.04, 1.08, -0.25], mm: 23, rollDeg: 18,   follow: 0.42 },
+  { t: 22.8,  pos: [-0.28, 1.54, 1.56], look: [0.16, 1.24, -0.06], mm: 25, rollDeg: 0,    follow: 0.28 },
+  { t: 26.2,  pos: [-0.22, 1.53, 1.50], look: [0.18, 1.25, -0.04], mm: 25, rollDeg: 2,    follow: 0.28 },
+  { t: 29.2,  pos: [-0.30, 1.56, 1.58], look: [0.16, 1.24, -0.06], mm: 25, rollDeg: 4,    follow: 0.28 },
+  // Smooth Inception horizon roll -> 180° -> Direct Over-The-Top ceiling view
+  { t: 34.5,  pos: [-1.45, 1.72, 2.32], look: [0.0, 1.06, -0.35],  mm: 23, rollDeg: 148,  follow: 0.50 },
+  { t: 39.5,  pos: [-1.85, 2.58, 0.55], look: [0.0, 0.88, -0.35],  mm: 21, rollDeg: 95,   follow: 0.38 },
   { t: 45.0,  pos: [0.06, 2.94, -0.32], look: [0.0, 0.62, -0.36],  mm: 20, rollDeg: 0,    follow: 0.15 },
   // Hold/drift directly overhead looking straight down onto arched body, bed, rug & flipping books
   { t: 52.5,  pos: [-0.08, 2.92, -0.4], look: [0.0, 0.62, -0.35],  mm: 21, rollDeg: -65,  follow: 0.15 },
@@ -90,8 +93,10 @@ const LEV_KEYS: LevKeyframe[] = [
 
 const LEV_ONE_TAKE_KEYS: LevKeyframe[] = [
   { t: 0.0,   pos: [2.25, 1.78, 1.95],  look: [0.0, 0.88, -0.35],  mm: 21, rollDeg: 0,    follow: 0.35 },
-  { t: 14.0,  pos: [2.48, 1.52, -0.35], look: [0.0, 0.96, -0.35],  mm: 22, rollDeg: 24,   follow: 0.45 },
-  { t: 28.0,  pos: [0.25, 2.86, -0.35], look: [0.0, 0.65, -0.35],  mm: 20, rollDeg: 120,  follow: 0.18 },
+  { t: 13.5,  pos: [2.15, 1.58, 0.55],  look: [0.0, 0.98, -0.35],  mm: 22, rollDeg: 14,   follow: 0.40 },
+  { t: 22.8,  pos: [-0.28, 1.54, 1.56], look: [0.16, 1.24, -0.06], mm: 25, rollDeg: 0,    follow: 0.28 },
+  { t: 29.2,  pos: [-0.24, 1.55, 1.52], look: [0.18, 1.24, -0.05], mm: 25, rollDeg: 4,    follow: 0.28 },
+  { t: 36.0,  pos: [0.25, 2.86, -0.35], look: [0.0, 0.65, -0.35],  mm: 20, rollDeg: 120,  follow: 0.18 },
   { t: 42.0,  pos: [-2.18, 1.74, 0.85], look: [0.0, 1.04, -0.35],  mm: 22, rollDeg: 180,  follow: 0.48 },
   { t: 56.0,  pos: [-0.04, 0.67, -0.18], look: [0.0, 1.88, -0.38], mm: 20, rollDeg: 64,   follow: 0.85 },
   { t: 68.0,  pos: [0.05, 0.68, -0.52], look: [0.0, 1.98, -0.25],  mm: 20, rollDeg: 0,    follow: 0.85 },
@@ -153,6 +158,21 @@ export class PossessedLevitationSimulation implements RoomSimulation {
   private fillLight!: THREE.DirectionalLight;
   private hemiLight!: THREE.HemisphereLight;
   private lampShadeMat!: THREE.MeshStandardMaterial;
+  private heroBookRoot!: THREE.Group;
+  private heroBookLeftCov!: THREE.Group;
+  private heroBookRightCov!: THREE.Group;
+  private heroBookLeftMat!: THREE.MeshStandardMaterial;
+  private heroBookRightMat!: THREE.MeshStandardMaterial;
+  private heroBookLeafPivot!: THREE.Group;
+  private heroBookLeafFrontMat!: THREE.MeshStandardMaterial;
+  private heroBookLeafBackMat!: THREE.MeshStandardMaterial;
+  private heroBookLight!: THREE.PointLight;
+  private heroSpreadTexIdleL!: THREE.CanvasTexture;
+  private heroSpreadTexIdleR!: THREE.CanvasTexture;
+  private heroSpreadTex1L!: THREE.CanvasTexture;
+  private heroSpreadTex1R!: THREE.CanvasTexture;
+  private heroSpreadTex2L!: THREE.CanvasTexture;
+  private heroSpreadTex2R!: THREE.CanvasTexture;
   private maxAniso = 1;
   private disposables: { dispose(): void }[] = [];
 
@@ -1119,18 +1139,30 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     buildBookshelf(halfW - 0.18, 1.62, -Math.PI / 2, 1.36, 2.32, 0.3, 5, 2907);
     buildBookshelf(halfW - 0.18, -1.42, -Math.PI / 2, 1.06, 1.48, 0.3, 3, 4419);
 
-    // ---- Animated Books Flipping Open & Turning Pages
+    // ---- Animated Books Flipping Open & Turning Pages (archaic drawings/symbols only, zero words)
     const pageTextTex = makeCanvasTexture(256, 256, (c, w, h) => {
-      c.fillStyle = '#ece3d0';
+      c.fillStyle = '#ddd0b8';
       c.fillRect(0, 0, w, h);
-      c.fillStyle = 'rgba(42, 34, 28, 0.55)';
-      for (let y = 26; y < h - 22; y += 11) {
-        const lineW = w - 48 - ((y * 17) % 36);
-        c.fillRect(24, y, lineW, 3);
-      }
-      c.strokeStyle = 'rgba(130, 108, 86, 0.25)';
-      c.lineWidth = 2;
-      c.strokeRect(14, 14, w - 28, h - 28);
+      c.strokeStyle = 'rgba(72, 48, 26, 0.62)';
+      c.lineWidth = 2.4;
+      c.strokeRect(16, 16, w - 32, h - 32);
+      c.beginPath();
+      c.arc(w * 0.5, h * 0.42, 46, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.arc(w * 0.5, h * 0.42, 32, 0.3, Math.PI * 1.65);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(w * 0.5, h * 0.22);
+      c.lineTo(w * 0.68, h * 0.56);
+      c.lineTo(w * 0.32, h * 0.56);
+      c.closePath();
+      c.stroke();
+      c.beginPath();
+      c.arc(w * 0.5, h * 0.76, 18, 0, Math.PI * 2);
+      c.moveTo(w * 0.28, h * 0.76);
+      c.lineTo(w * 0.72, h * 0.76);
+      c.stroke();
     }, this.maxAniso);
     const pageMat = new THREE.MeshStandardMaterial({
       color: 0xf4ecd9,
@@ -1218,6 +1250,439 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     createAnimatedBook(1.08, 1.32, -0.45, [0.22, -0.42, -0.14], 0x263b52, 0.56, 1.4);
     createAnimatedBook(-0.98, 1.46, 0.42, [-0.18, 0.58, 0.16], 0x3b4d38, 0.62, 2.7);
     createAnimatedBook(1.88, 1.48, -1.42, [0.16, -0.65, 0.1], 0x5c3c28, 0.48, 4.1);
+
+    // ---- Hero Magical Open Book synced to 0:24.06-0:28.86 (ARCHAIC DRAWINGS & SYMBOLS ONLY — ZERO WORDS!)
+    type SpreadDrawingKind = 'idleL' | 'idleR' | 'scales1L' | 'eclipse1R' | 'wheel2L' | 'pinnacle2R';
+    const makeParchmentSpreadTex = (
+      side: 'L' | 'R',
+      kind: SpreadDrawingKind,
+    ): THREE.CanvasTexture =>
+      makeCanvasTexture(
+        512,
+        640,
+        (c, w, h) => {
+          const grad = c.createRadialGradient(w * 0.5, h * 0.46, 36, w * 0.5, h * 0.5, h * 0.75);
+          grad.addColorStop(0, '#c8b48e');
+          grad.addColorStop(0.7, '#ab946b');
+          grad.addColorStop(1, '#846b45');
+          c.fillStyle = grad;
+          c.fillRect(0, 0, w, h);
+
+          // Aged foxing & parchment blotches
+          for (let i = 0; i < 24; i++) {
+            const px = ((i * 97) % (w - 80)) + 40;
+            const py = ((i * 151) % (h - 80)) + 40;
+            c.fillStyle = i % 2 === 0 ? 'rgba(64, 40, 18, 0.09)' : 'rgba(220, 200, 165, 0.08)';
+            c.beginPath();
+            c.arc(px, py, 8 + (i % 5) * 6, 0, Math.PI * 2);
+            c.fill();
+          }
+
+          // Spine inner shadow
+          const spGrad = c.createLinearGradient(side === 'R' ? 0 : w - 58, 0, side === 'R' ? 58 : w, 0);
+          if (side === 'R') {
+            spGrad.addColorStop(0, 'rgba(32, 20, 10, 0.46)');
+            spGrad.addColorStop(1, 'rgba(32, 20, 10, 0)');
+          } else {
+            spGrad.addColorStop(0, 'rgba(32, 20, 10, 0)');
+            spGrad.addColorStop(1, 'rgba(32, 20, 10, 0.46)');
+          }
+          c.fillStyle = spGrad;
+          c.fillRect(side === 'R' ? 0 : w - 58, 0, 58, h);
+
+          // Hand-inked archaic double border & corner rosette diamonds
+          c.strokeStyle = '#3b2410';
+          c.lineWidth = 4.5;
+          c.strokeRect(24, 24, w - 48, h - 48);
+          c.strokeStyle = '#9a6b24';
+          c.lineWidth = 2;
+          c.strokeRect(34, 34, w - 68, h - 68);
+
+          c.fillStyle = '#8b5c1a';
+          for (const [cx, cy] of [
+            [34, 34],
+            [w - 34, 34],
+            [34, h - 34],
+            [w - 34, h - 34],
+          ]) {
+            c.beginPath();
+            c.moveTo(cx, cy - 11);
+            c.lineTo(cx + 11, cy);
+            c.lineTo(cx, cy + 11);
+            c.lineTo(cx - 11, cy);
+            c.closePath();
+            c.fill();
+          }
+
+          const ink = '#1a0e06';
+          const crimsonInk = '#5c0b08';
+          const goldInk = '#966318';
+
+          // Helper for 8-point archaic star sigil
+          const drawStarSigil = (sx: number, sy: number, r: number, col: string) => {
+            c.strokeStyle = col;
+            c.lineWidth = 2.5;
+            for (let k = 0; k < 4; k++) {
+              const a = (k * Math.PI) / 4;
+              c.beginPath();
+              c.moveTo(sx - Math.cos(a) * r, sy - Math.sin(a) * r);
+              c.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+              c.stroke();
+            }
+            c.beginPath();
+            c.arc(sx, sy, r * 0.28, 0, Math.PI * 2);
+            c.fillStyle = col;
+            c.fill();
+          };
+
+          const cx = w * 0.5;
+          const cy = h * 0.48;
+
+          if (kind === 'idleL' || kind === 'idleR') {
+            // Arcane astrolabe & triple crescent moon sigil
+            c.strokeStyle = ink;
+            c.lineWidth = 3.5;
+            c.beginPath();
+            c.arc(cx, cy - 20, 124, 0, Math.PI * 2);
+            c.stroke();
+            c.beginPath();
+            c.arc(cx, cy - 20, 96, 0, Math.PI * 2);
+            c.stroke();
+            c.strokeStyle = goldInk;
+            c.lineWidth = 2.5;
+            c.beginPath();
+            c.arc(cx + (side === 'L' ? -18 : 18), cy - 20, 64, 0.35, Math.PI * 1.65);
+            c.stroke();
+            // Hexagram woodcut
+            c.strokeStyle = ink;
+            c.lineWidth = 2.8;
+            for (const dir of [-1, 1]) {
+              c.beginPath();
+              for (let i = 0; i < 3; i++) {
+                const a = (i * Math.PI * 2) / 3 + (dir > 0 ? -Math.PI / 2 : Math.PI / 2);
+                const vx = cx + Math.cos(a) * 86;
+                const vy = cy - 20 + Math.sin(a) * 86;
+                if (i === 0) c.moveTo(vx, vy);
+                else c.lineTo(vx, vy);
+              }
+              c.closePath();
+              c.stroke();
+            }
+            drawStarSigil(cx, cy + 162, 26, crimsonInk);
+            drawStarSigil(cx - 95, cy + 162, 14, ink);
+            drawStarSigil(cx + 95, cy + 162, 14, ink);
+          } else if (kind === 'scales1L') {
+            // 0:24.06 Left Page: Archaic alchemical balance scales & waning hourglass/coin symbols (expenses)
+            c.strokeStyle = ink;
+            c.lineWidth = 4;
+            c.beginPath();
+            c.moveTo(cx, cy - 150);
+            c.lineTo(cx, cy + 135);
+            c.moveTo(cx - 64, cy + 135);
+            c.lineTo(cx + 64, cy + 135);
+            c.stroke();
+            // Tilted crossbeam
+            c.save();
+            c.translate(cx, cy - 108);
+            c.rotate(-0.14);
+            c.lineWidth = 5;
+            c.beginPath();
+            c.moveTo(-132, 0);
+            c.lineTo(132, 0);
+            c.stroke();
+            for (const sx of [-122, 122]) {
+              c.lineWidth = 2.2;
+              c.beginPath();
+              c.moveTo(sx, 0);
+              c.lineTo(sx - 38, 122);
+              c.moveTo(sx, 0);
+              c.lineTo(sx + 38, 122);
+              c.stroke();
+              c.fillStyle = sx < 0 ? crimsonInk : goldInk;
+              c.beginPath();
+              c.arc(sx, 122, 40, 0, Math.PI, false);
+              c.fill();
+              c.strokeStyle = ink;
+              c.stroke();
+              // Mystical sphere weights in each pan
+              c.beginPath();
+              c.arc(sx, 108, sx < 0 ? 18 : 13, 0, Math.PI * 2);
+              c.stroke();
+            }
+            c.restore();
+            // Hourglass motif below scales
+            c.strokeStyle = ink;
+            c.lineWidth = 3;
+            c.beginPath();
+            c.moveTo(cx - 32, cy + 150);
+            c.lineTo(cx + 32, cy + 150);
+            c.lineTo(cx - 32, cy + 206);
+            c.lineTo(cx + 32, cy + 206);
+            c.closePath();
+            c.stroke();
+            drawStarSigil(cx, cy - 185, 22, goldInk);
+          } else if (kind === 'eclipse1R') {
+            // 0:24.06 Right Page: Darkening eclipse crescent overshadowing crowned solar disc & chalice sigil
+            c.strokeStyle = goldInk;
+            c.lineWidth = 3;
+            for (let r = 0; r < 16; r++) {
+              const a = (r * Math.PI * 2) / 16;
+              c.beginPath();
+              c.moveTo(cx + Math.cos(a) * 102, cy - 44 + Math.sin(a) * 102);
+              c.lineTo(cx + Math.cos(a) * (r % 2 === 0 ? 156 : 132), cy - 44 + Math.sin(a) * (r % 2 === 0 ? 156 : 132));
+              c.stroke();
+            }
+            // Radiant solar disc
+            c.fillStyle = '#a87220';
+            c.beginPath();
+            c.arc(cx, cy - 44, 92, 0, Math.PI * 2);
+            c.fill();
+            c.strokeStyle = ink;
+            c.lineWidth = 4;
+            c.stroke();
+            // Dark shadow sphere eclipsing it ("overshadow")
+            c.fillStyle = '#180c08';
+            c.beginPath();
+            c.arc(cx - 28, cy - 44, 82, 0, Math.PI * 2);
+            c.fill();
+            c.strokeStyle = crimsonInk;
+            c.lineWidth = 3.5;
+            c.stroke();
+            // Etched shadow hatch lines
+            c.strokeStyle = 'rgba(200,165,110,0.28)';
+            c.lineWidth = 1.6;
+            for (let hy = -60; hy <= 60; hy += 12) {
+              c.beginPath();
+              c.moveTo(cx - 88, cy - 44 + hy);
+              c.lineTo(cx + 32, cy - 44 + hy);
+              c.stroke();
+            }
+            // Crowned chalice / sigil beneath
+            c.strokeStyle = ink;
+            c.lineWidth = 3.5;
+            c.beginPath();
+            c.moveTo(cx - 48, cy + 92);
+            c.lineTo(cx + 48, cy + 92);
+            c.lineTo(cx + 22, cy + 148);
+            c.lineTo(cx - 22, cy + 148);
+            c.closePath();
+            c.stroke();
+            c.beginPath();
+            c.moveTo(cx, cy + 148);
+            c.lineTo(cx, cy + 188);
+            c.moveTo(cx - 34, cy + 188);
+            c.lineTo(cx + 34, cy + 188);
+            c.stroke();
+            drawStarSigil(cx - 108, cy + 148, 16, crimsonInk);
+            drawStarSigil(cx + 108, cy + 148, 16, crimsonInk);
+          } else if (kind === 'wheel2L') {
+            // 0:26.46 Left Page: Archaic turning Wheel of Fortune / Ouroboros spiral ("on a roll")
+            c.strokeStyle = ink;
+            c.lineWidth = 4.5;
+            c.beginPath();
+            c.arc(cx, cy - 18, 134, 0, Math.PI * 2);
+            c.stroke();
+            c.lineWidth = 3;
+            c.beginPath();
+            c.arc(cx, cy - 18, 98, 0, Math.PI * 2);
+            c.stroke();
+            // 8 spokes + orbital phase glyphs
+            for (let s = 0; s < 8; s++) {
+              const a = (s * Math.PI) / 4;
+              c.strokeStyle = s % 2 === 0 ? crimsonInk : ink;
+              c.lineWidth = 3;
+              c.beginPath();
+              c.moveTo(cx + Math.cos(a) * 26, cy - 18 + Math.sin(a) * 26);
+              c.lineTo(cx + Math.cos(a) * 134, cy - 18 + Math.sin(a) * 134);
+              c.stroke();
+              c.fillStyle = s % 2 === 0 ? goldInk : ink;
+              c.beginPath();
+              c.arc(cx + Math.cos(a) * 116, cy - 18 + Math.sin(a) * 116, 10, 0, Math.PI * 2);
+              c.fill();
+            }
+            // Inner Archimedes spiral
+            c.strokeStyle = crimsonInk;
+            c.lineWidth = 3.2;
+            c.beginPath();
+            for (let t = 0; t < Math.PI * 6; t += 0.12) {
+              const rr = t * 4.4;
+              const px = cx + Math.cos(t) * rr;
+              const py = cy - 18 + Math.sin(t) * rr;
+              if (t === 0) c.moveTo(px, py);
+              else c.lineTo(px, py);
+            }
+            c.stroke();
+            drawStarSigil(cx, cy + 168, 22, ink);
+          } else {
+            // 0:26.46 Right Page: Soaring Winged Alchemical Pinnacle Spire + Haloed Celestial Eye ("pinnacle")
+            // Wings behind pyramid
+            c.strokeStyle = ink;
+            c.lineWidth = 3.2;
+            for (const dir of [-1, 1]) {
+              for (let f = 0; f < 4; f++) {
+                c.beginPath();
+                c.moveTo(cx + dir * 24, cy + 28 - f * 16);
+                c.quadraticCurveTo(cx + dir * 132, cy - 42 - f * 22, cx + dir * (166 - f * 12), cy - 86 - f * 10);
+                c.stroke();
+              }
+            }
+            // Stepped archaic pinnacle pyramid
+            c.fillStyle = 'rgba(130, 82, 22, 0.28)';
+            c.beginPath();
+            c.moveTo(cx, cy - 148);
+            c.lineTo(cx + 122, cy + 124);
+            c.lineTo(cx - 122, cy + 124);
+            c.closePath();
+            c.fill();
+            c.strokeStyle = ink;
+            c.lineWidth = 4.5;
+            c.stroke();
+            // Internal horizontal woodcut tiers
+            c.lineWidth = 2.4;
+            for (let tier = 1; tier <= 4; tier++) {
+              const ty = cy - 148 + (tier * 272) / 5;
+              const hw = (tier * 122) / 5;
+              c.beginPath();
+              c.moveTo(cx - hw, ty);
+              c.lineTo(cx + hw, ty);
+              c.stroke();
+            }
+            // Haloed all-seeing eye inside capstone
+            c.strokeStyle = crimsonInk;
+            c.lineWidth = 3.5;
+            c.beginPath();
+            c.moveTo(cx - 34, cy - 38);
+            c.quadraticCurveTo(cx, cy - 68, cx + 34, cy - 38);
+            c.quadraticCurveTo(cx, cy - 8, cx - 34, cy - 38);
+            c.stroke();
+            c.fillStyle = ink;
+            c.beginPath();
+            c.arc(cx, cy - 38, 12, 0, Math.PI * 2);
+            c.fill();
+            // Radiant crown halo above apex
+            drawStarSigil(cx, cy - 178, 28, goldInk);
+            drawStarSigil(cx - 98, cy + 168, 16, crimsonInk);
+            drawStarSigil(cx + 98, cy + 168, 16, crimsonInk);
+          }
+        },
+        this.maxAniso,
+      );
+
+    this.heroSpreadTexIdleL = makeParchmentSpreadTex('L', 'idleL');
+    this.heroSpreadTexIdleR = makeParchmentSpreadTex('R', 'idleR');
+    this.heroSpreadTex1L = makeParchmentSpreadTex('L', 'scales1L');
+    this.heroSpreadTex1R = makeParchmentSpreadTex('R', 'eclipse1R');
+    this.heroSpreadTex2L = makeParchmentSpreadTex('L', 'wheel2L');
+    this.heroSpreadTex2R = makeParchmentSpreadTex('R', 'pinnacle2R');
+
+    this.heroBookRoot = new THREE.Group();
+    this.heroBookRoot.position.set(0.50, 1.24, 0.44);
+    const hbPageW = 0.255;
+    const hbPageH = 0.34;
+    const hbCovMat = new THREE.MeshStandardMaterial({ color: 0x3b1815, roughness: 0.56, metalness: 0.14 });
+    const hbBrassMat = new THREE.MeshStandardMaterial({ color: 0xc29848, roughness: 0.35, metalness: 0.8 });
+    const hbSpineGeo = new THREE.BoxGeometry(0.036, 0.018, hbPageH + 0.02);
+    const hbCovGeo = new THREE.BoxGeometry(hbPageW + 0.018, 0.014, hbPageH + 0.02);
+    const hbBlkGeo = new THREE.BoxGeometry(hbPageW, 0.018, hbPageH);
+    const hbSheetGeo = new THREE.PlaneGeometry(hbPageW, hbPageH);
+    const hbTurnLeafGeo = new THREE.PlaneGeometry(hbPageW, hbPageH, 8, 2);
+    hbTurnLeafGeo.translate(hbPageW * 0.5, 0, 0);
+
+    const hbSpine = new THREE.Mesh(hbSpineGeo, hbCovMat);
+    const hbBoss = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.02, 0.07), hbBrassMat);
+    this.heroBookRoot.add(hbSpine, hbBoss);
+
+    this.heroBookLeftMat = new THREE.MeshStandardMaterial({
+      map: this.heroSpreadTexIdleL,
+      color: 0xc4b190,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    this.heroBookRightMat = new THREE.MeshStandardMaterial({
+      map: this.heroSpreadTexIdleR,
+      color: 0xc4b190,
+      roughness: 0.94,
+      metalness: 0.0,
+    });
+    this.heroBookLeafFrontMat = new THREE.MeshStandardMaterial({
+      map: this.heroSpreadTexIdleR,
+      color: 0xc4b190,
+      roughness: 0.94,
+      metalness: 0.0,
+      side: THREE.FrontSide,
+    });
+    this.heroBookLeafBackMat = new THREE.MeshStandardMaterial({
+      map: this.heroSpreadTex1L,
+      color: 0xc4b190,
+      roughness: 0.94,
+      metalness: 0.0,
+      side: THREE.FrontSide,
+    });
+
+    this.heroBookLeftCov = new THREE.Group();
+    this.heroBookLeftCov.position.set(-0.014, 0, 0);
+    const hbLCov = new THREE.Mesh(hbCovGeo, hbCovMat);
+    hbLCov.position.set(-hbPageW * 0.5 - 0.008, 0, 0);
+    const hbLBlk = new THREE.Mesh(hbBlkGeo, pageBlockMat);
+    hbLBlk.position.set(-hbPageW * 0.5 - 0.004, 0.016, 0);
+    const hbLSheet = new THREE.Mesh(hbSheetGeo, this.heroBookLeftMat);
+    hbLSheet.rotation.x = -Math.PI / 2;
+    hbLSheet.position.set(-hbPageW * 0.5 - 0.004, 0.0265, 0);
+    this.heroBookLeftCov.add(hbLCov, hbLBlk, hbLSheet);
+    this.heroBookRoot.add(this.heroBookLeftCov);
+
+    this.heroBookRightCov = new THREE.Group();
+    this.heroBookRightCov.position.set(0.014, 0, 0);
+    const hbRCov = new THREE.Mesh(hbCovGeo, hbCovMat);
+    hbRCov.position.set(hbPageW * 0.5 + 0.008, 0, 0);
+    const hbRBlk = new THREE.Mesh(hbBlkGeo, pageBlockMat);
+    hbRBlk.position.set(hbPageW * 0.5 + 0.004, 0.016, 0);
+    const hbRSheet = new THREE.Mesh(hbSheetGeo, this.heroBookRightMat);
+    hbRSheet.rotation.x = -Math.PI / 2;
+    hbRSheet.position.set(hbPageW * 0.5 + 0.004, 0.0265, 0);
+    this.heroBookRightCov.add(hbRCov, hbRBlk, hbRSheet);
+    this.heroBookRoot.add(this.heroBookRightCov);
+
+    // Turning leaf with separate front/back faces so ink is never mirrored
+    this.heroBookLeafPivot = new THREE.Group();
+    this.heroBookLeafPivot.position.set(0, 0.029, 0);
+    const hbLeafFront = new THREE.Mesh(hbTurnLeafGeo, this.heroBookLeafFrontMat);
+    hbLeafFront.rotation.x = -Math.PI / 2;
+    hbLeafFront.position.y = 0.0005;
+    const hbLeafBack = new THREE.Mesh(hbTurnLeafGeo, this.heroBookLeafBackMat);
+    hbLeafBack.rotation.set(Math.PI / 2, 0, 0);
+    hbLeafBack.position.y = -0.0005;
+    // Mirror back UV horizontally so after +PI flip the left page reads cleanly L-to-R
+    hbLeafBack.scale.x = -1;
+    hbLeafBack.position.x = hbPageW;
+    this.heroBookLeafPivot.add(hbLeafFront, hbLeafBack);
+    this.heroBookRoot.add(this.heroBookLeafPivot);
+
+    this.heroBookLight = new THREE.PointLight(0xffdca0, 0.85, 1.75, 1.85);
+    this.heroBookLight.position.set(0.32, 1.56, 0.78);
+    this.bedroomGroup.add(this.heroBookLight);
+    this.bedroomGroup.add(this.heroBookRoot);
+
+    D.push(
+      this.heroSpreadTexIdleL,
+      this.heroSpreadTexIdleR,
+      this.heroSpreadTex1L,
+      this.heroSpreadTex1R,
+      this.heroSpreadTex2L,
+      this.heroSpreadTex2R,
+      hbCovMat,
+      hbBrassMat,
+      hbSpineGeo,
+      hbBoss.geometry,
+      hbCovGeo,
+      hbBlkGeo,
+      hbSheetGeo,
+      hbTurnLeafGeo,
+      this.heroBookLeftMat,
+      this.heroBookRightMat,
+      this.heroBookLeafFrontMat,
+      this.heroBookLeafBackMat,
+    );
 
     // Floating mug beside nightstand
     const mugGeo = new THREE.CylinderGeometry(0.044, 0.038, 0.1, 14);
@@ -1360,38 +1825,147 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       op.mesh.rotation.set(orb * 0.4, t * orb * 0.6, orb * 0.3);
     }
 
-    // Animate books smoothly flipping open and turning pages continuously
+    // Physical magical books: floaty drifting arcs & accidental supernatural multi-page gusts
     const bookOpenAmt = song.isSilence
       ? 0.92
-      : clamp01(smoothstep(1.5, 9.5, t) * 0.88 + song.firstLiftFactor * 0.12) * settleMask;
+      : clamp01(smoothstep(1.0, 7.5, t) * 0.90 + song.firstLiftFactor * 0.10) * settleMask;
     for (let bi = 0; bi < this.animatedBooks.length; bi++) {
       const bk = this.animatedBooks[bi];
       const hover = song.isSilence
-        ? 0.18 * bk.floatGain
-        : (smoothstep(4.0, 26.0, t) * 0.35 + liftHeight * 0.42) * bk.floatGain * settleMask;
-      const swayX = song.isSilence ? 0 : Math.sin(t * 0.48 + bk.phase) * 0.045 * (0.4 + furnLift);
-      const swayZ = song.isSilence ? 0 : Math.cos(t * 0.37 + bk.phase) * 0.045 * (0.4 + furnLift);
+        ? 0.30 * bk.floatGain
+        : (smoothstep(2.5, 22.0, t) * 0.56 + liftHeight * 0.68 + Math.sin(t * 0.68 + bk.phase) * 0.14) * bk.floatGain * settleMask;
+      const swayX = song.isSilence ? 0 : (Math.sin(t * 0.52 + bk.phase) * 0.11 + Math.cos(t * 0.29 + bi) * 0.06) * (0.65 + furnLift);
+      const swayZ = song.isSilence ? 0 : (Math.cos(t * 0.44 + bk.phase) * 0.11 + Math.sin(t * 0.24 + bi) * 0.05) * (0.65 + furnLift);
       bk.root.position.set(bk.basePos.x + swayX, bk.basePos.y + hover, bk.basePos.z + swayZ);
       bk.root.rotation.set(
-        bk.baseRot[0] + (song.isSilence ? 0 : Math.sin(t * 0.42 + bk.phase) * 0.08 * hover),
-        bk.baseRot[1] + (song.isSilence ? 0 : Math.sin(t * 0.25 + bk.phase) * 0.18 * (bi > 0 ? 1 : 0.2)),
-        bk.baseRot[2] + (song.isSilence ? 0 : Math.cos(t * 0.36 + bk.phase) * 0.08 * hover),
+        bk.baseRot[0] + (song.isSilence ? 0 : Math.sin(t * 0.62 + bk.phase) * 0.18 * (0.5 + hover)),
+        bk.baseRot[1] + (song.isSilence ? 0 : Math.sin(t * 0.34 + bk.phase) * 0.28 + Math.cos(t * 0.17 + bi) * 0.14),
+        bk.baseRot[2] + (song.isSilence ? 0 : Math.cos(t * 0.51 + bk.phase) * 0.18 * (0.5 + hover)),
       );
 
-      // Left & right covers hinge flat/wide open (-1.42 rad / +1.42 rad) from closed (+1.48 / -1.48 folded up)
-      const hingeAngle = THREE.MathUtils.lerp(1.48, -0.08, bookOpenAmt);
+      // Covers breathe open & shut in phantom wind
+      const wingBreath = song.isSilence ? 0 : Math.sin(t * 1.15 + bk.phase) * 0.11;
+      const hingeAngle = THREE.MathUtils.lerp(1.48, -0.10, bookOpenAmt) + wingBreath;
       bk.leftPivot.rotation.z = -hingeAngle;
       bk.rightPivot.rotation.z = hingeAngle;
 
-      // Pages turn in smooth staggered waves from right side (0) across to left side (PI)
+      // Way more accidental & magical gusts: sudden fluttering cascades + half-turn hesitations
+      const gustEnv = song.isSilence ? 0 : Math.pow(Math.max(0, Math.sin(t * 0.55 + bk.phase * 1.7)), 3.0);
       for (let pi = 0; pi < bk.pages.length; pi++) {
         const pg = bk.pages[pi];
-        const cycle = song.isSilence ? (pi * 0.22) % 1 : (t * pg.speed + pg.phase) % 1;
-        const turnU = cycle < 0.72 ? clamp01(cycle / 0.72) : 1.0;
-        const smoothU = turnU * turnU * (3 - 2 * turnU);
-        const angle = THREE.MathUtils.lerp(0.08, Math.PI - 0.08, smoothU) * bookOpenAmt;
+        const baseSpeed = 0.26 + gustEnv * 0.48 + (pi % 2 === 0 ? 0.09 : 0.0);
+        const phaseJitter = Math.sin(t * 0.85 + pg.phase * 3.1) * 0.12;
+        const cycle = song.isSilence
+          ? (pi < 2 ? 1.0 : 0.0)
+          : (((t * baseSpeed + pg.phase * 1.37 + phaseJitter) % 1) + 1) % 1;
+        const turnU = cycle < 0.42 ? clamp01(cycle / 0.42) : 1.0 - Math.max(0, Math.sin((cycle - 0.42) * 5.2)) * 0.14;
+        const smoothU = clamp01(turnU * turnU * (3 - 2 * turnU));
+        const flutter = song.isSilence ? 0 : Math.sin(t * 7.8 + pi * 1.4 + bk.phase) * (0.08 + gustEnv * 0.18);
+        const angle = THREE.MathUtils.clamp((THREE.MathUtils.lerp(0.08, Math.PI - 0.08, smoothU) + flutter) * bookOpenAmt, 0.04, Math.PI - 0.04);
         pg.pivot.rotation.z = angle;
       }
+    }
+
+    // ---- Hero Magical Open Book synced precisely to 0:24.06 and 0:26.46 (symbols only, floaty & magical)
+    const heroActive = smoothstep(20.6, 22.6, t) * (1 - smoothstep(30.4, 32.2, t));
+    const heroFloatWaveY = Math.sin(t * 0.95) * 0.042 + Math.cos(t * 1.55) * 0.018;
+    const heroFloatWaveX = Math.sin(t * 0.62) * 0.048;
+    const heroFloatWaveZ = Math.cos(t * 0.54) * 0.036;
+    const heroHoverY = THREE.MathUtils.lerp(0.84, 1.28, heroActive) + heroFloatWaveY * heroActive;
+    const heroPosX = THREE.MathUtils.lerp(0.92, 0.49, heroActive) + heroFloatWaveX * heroActive;
+    const heroPosZ = THREE.MathUtils.lerp(0.28, 0.46, heroActive) + heroFloatWaveZ * heroActive;
+    this.heroBookRoot.position.set(heroPosX, heroHoverY, heroPosZ);
+    // Airy buoyant tilt oriented cleanly toward camera [-0.28, 1.54, 1.56]
+    this.heroBookRoot.rotation.set(
+      THREE.MathUtils.lerp(0.18, 0.72, heroActive) + Math.sin(t * 0.88) * 0.065 * heroActive,
+      THREE.MathUtils.lerp(-0.22, -0.46, heroActive) + Math.cos(t * 0.64) * 0.075 * heroActive,
+      THREE.MathUtils.lerp(0.04, 0.14, heroActive) + Math.sin(t * 0.74) * 0.055 * heroActive,
+    );
+    const hbHinge = THREE.MathUtils.lerp(0.18, -0.06, heroActive) + Math.sin(t * 1.9) * 0.03 * heroActive;
+    this.heroBookLeftCov.rotation.z = -hbHinge;
+    this.heroBookRightCov.rotation.z = hbHinge;
+
+    // Subtle sigil luminescence pulse synced to 0:24.06-0:26.06 & 0:26.46-0:28.50
+    const overshadowGlow = Math.exp(-Math.pow((t - 25.40) / 0.45, 2));
+    const revenueGlow = Math.exp(-Math.pow((t - 26.06) / 0.40, 2));
+    const pinnacleGlow = Math.exp(-Math.pow((t - 28.48) / 0.55, 2));
+    const wordPulse = Math.max(overshadowGlow, revenueGlow, pinnacleGlow);
+    this.heroBookLight.position.set(heroPosX - 0.18, heroHoverY + 0.34, heroPosZ + 0.36);
+    this.heroBookLight.intensity = heroActive * (0.85 + wordPulse * 0.55);
+
+    const setHeroSpread = (
+      baseL: THREE.CanvasTexture,
+      baseR: THREE.CanvasTexture,
+      leafFront: THREE.CanvasTexture,
+      leafBack: THREE.CanvasTexture,
+      turnFrac: number,
+      showLeaf: boolean,
+    ) => {
+      if (this.heroBookLeftMat.map !== baseL) {
+        this.heroBookLeftMat.map = baseL;
+        this.heroBookLeftMat.needsUpdate = true;
+      }
+      if (this.heroBookRightMat.map !== baseR) {
+        this.heroBookRightMat.map = baseR;
+        this.heroBookRightMat.needsUpdate = true;
+      }
+      if (this.heroBookLeafFrontMat.map !== leafFront) {
+        this.heroBookLeafFrontMat.map = leafFront;
+        this.heroBookLeafFrontMat.needsUpdate = true;
+      }
+      if (this.heroBookLeafBackMat.map !== leafBack) {
+        this.heroBookLeafBackMat.map = leafBack;
+        this.heroBookLeafBackMat.needsUpdate = true;
+      }
+      this.heroBookRightMat.emissiveIntensity = 0.28 + wordPulse * 0.22;
+      this.heroBookLeafPivot.visible = showLeaf;
+      const su = turnFrac * turnFrac * (3 - 2 * turnFrac);
+      this.heroBookLeafPivot.rotation.z = THREE.MathUtils.lerp(0.03, Math.PI - 0.03, su);
+    };
+
+    // Accidental magical micro-gust flutter mid-hold (~24.9s and ~28.1s) so pages feel haunted & alive!
+    const accidentalGust1 = Math.exp(-Math.pow((t - 24.92) / 0.22, 2)) * 0.18;
+    const accidentalGust2 = Math.exp(-Math.pow((t - 28.12) / 0.22, 2)) * 0.16;
+
+    if (t < 22.8) {
+      const preLift = smoothstep(21.4, 22.8, t) * 0.08 + Math.max(0, Math.sin(t * 3.1)) * 0.04 * heroActive;
+      setHeroSpread(this.heroSpreadTexIdleL, this.heroSpreadTexIdleR, this.heroSpreadTexIdleR, this.heroSpreadTex1L, preLift, preLift > 0.01);
+    } else if (t < 23.6) {
+      setHeroSpread(
+        this.heroSpreadTexIdleL,
+        this.heroSpreadTex1R,
+        this.heroSpreadTexIdleR,
+        this.heroSpreadTex1L,
+        clamp01((t - 22.8) / 0.8),
+        true,
+      );
+    } else if (t < 26.38) {
+      // Hold archaic Scales/Eclipse spread across 0:24.06-0:26.38 with subtle phantom wind lift
+      setHeroSpread(this.heroSpreadTex1L, this.heroSpreadTex1R, this.heroSpreadTex1R, this.heroSpreadTex2L, accidentalGust1, accidentalGust1 > 0.015);
+    } else if (t < 27.10) {
+      // Flip cleanly right at 0:26.46 transition
+      setHeroSpread(
+        this.heroSpreadTex1L,
+        this.heroSpreadTex2R,
+        this.heroSpreadTex1R,
+        this.heroSpreadTex2L,
+        clamp01((t - 26.38) / 0.72),
+        true,
+      );
+    } else if (t < 29.4) {
+      // Hold archaic Wheel/Pinnacle spread across 0:27.10-0:29.40 with subtle phantom wind lift
+      setHeroSpread(this.heroSpreadTex2L, this.heroSpreadTex2R, this.heroSpreadTex2R, this.heroSpreadTexIdleL, accidentalGust2, accidentalGust2 > 0.015);
+    } else if (t < 30.2) {
+      setHeroSpread(
+        this.heroSpreadTex2L,
+        this.heroSpreadTexIdleR,
+        this.heroSpreadTex2R,
+        this.heroSpreadTexIdleL,
+        clamp01((t - 29.4) / 0.8),
+        true,
+      );
+    } else {
+      setHeroSpread(this.heroSpreadTexIdleL, this.heroSpreadTexIdleR, this.heroSpreadTexIdleR, this.heroSpreadTexIdleL, 0, false);
     }
 
     // Spooky horror-dark yet ALWAYS readable: bedside lamp flicker + cold moonlight through blinds + warm ajar door

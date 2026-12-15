@@ -204,19 +204,19 @@ const POST_FRAGMENT = `
     bloomCol *= mix(vec3(1.0), mysticTint, clamp(uBloomStrength, 0.0, 1.0) * 0.65);
     col += bloomCol;
 
-    // Bright yellow starburst diffraction ONLY when the song hits
+    // Bright yellow starburst diffraction ONLY on transient song hits, NEVER covering center subject (Lotty)
     if (uStarburst > 0.02) {
       vec2 sp = (vUv - 0.5) * vec2(1.333, 1.0);
       float sr = length(sp);
       float ang = atan(sp.y, sp.x);
-      float rays = pow(abs(cos(ang * 4.0 + uTime * 1.2)), 14.0) * 0.85
-                 + pow(abs(cos(ang * 6.0 - uTime * 0.9)), 20.0) * 0.6;
-      float core = exp(-sr * 5.2);
-      float streak = exp(-sr * 2.1) * rays;
-      // Amplify from bright pixels too so lights & LEDs burst gold
-      float hi = max(0.0, dot(halo + wideBloom, vec3(0.35)) - 0.08);
+      float clearSubject = smoothstep(0.20, 0.48, sr);
+      float rays = pow(abs(cos(ang * 4.0 + uTime * 1.2)), 16.0) * 0.85
+                 + pow(abs(cos(ang * 6.0 - uTime * 0.9)), 22.0) * 0.55;
+      float streak = exp(-sr * 1.8) * rays * clearSubject;
+      // Anchor glints strictly to off-center bright highlights (never a center chest glow)
+      float hi = max(0.0, dot(halo + wideBloom, vec3(0.35)) - 0.14) * clearSubject;
       vec3 yellowStar = vec3(1.0, 0.88, 0.16);
-      col += yellowStar * uStarburst * (core * 0.22 + streak * 0.34 + hi * 0.45);
+      col += yellowStar * uStarburst * (streak * 0.28 + hi * 0.42);
     }
 
     // Film-still color grade (tailored per scene, preserving pure blacks where authored)
@@ -226,43 +226,37 @@ const POST_FRAGMENT = `
     col = max(vec3(0.0), (col - 0.005) * uGradeContrast) + uGradeLift * smoothstep(0.01, 0.14, luma);
     col = pow(col, vec3(1.01));
 
-    // Baptism camera blood-dip: only a few sparse dark drips sliding off the lens (never obscures subject)
+    // Baptism camera blood-dip: a few sparse dark viscous drips sliding down the lens (zero red stripes, subject always clear)
     if (uBloodDrip > 0.01) {
       float dripMask = 0.0;
       float rimMask = 0.0;
       float yFromTop = 1.0 - vUv.y;
 
-      // 5 sparse viscous drips anchored near the upper lens edge
-      float xPos[5];
-      xPos[0] = 0.12; xPos[1] = 0.27; xPos[2] = 0.54; xPos[3] = 0.76; xPos[4] = 0.90;
-      float reachScale[5];
-      reachScale[0] = 0.72; reachScale[1] = 0.46; reachScale[2] = 0.58; reachScale[3] = 0.82; reachScale[4] = 0.50;
-      float widthScale[5];
-      widthScale[0] = 0.013; widthScale[1] = 0.010; widthScale[2] = 0.012; widthScale[3] = 0.014; widthScale[4] = 0.011;
+      float xPos[4];
+      xPos[0] = 0.11; xPos[1] = 0.24; xPos[2] = 0.78; xPos[3] = 0.91;
+      float reachScale[4];
+      reachScale[0] = 0.68; reachScale[1] = 0.36; reachScale[2] = 0.74; reachScale[3] = 0.44;
+      float widthScale[4];
+      widthScale[0] = 0.011; widthScale[1] = 0.0085; widthScale[2] = 0.012; widthScale[3] = 0.009;
 
-      for (int i = 0; i < 5; i++) {
+      for (int i = 0; i < 4; i++) {
         float fi = float(i);
-        float sway = sin(yFromTop * 9.0 + fi * 2.1 + uTime * 0.65) * 0.004;
+        float sway = sin(yFromTop * 8.0 + fi * 2.4 + uTime * 0.55) * 0.0035;
         float dx = abs(vUv.x - (xPos[i] + sway));
-        float tip = clamp(uBloodDrip * reachScale[i], 0.0, 0.92);
-        // Rounded droplet head at tip + tapering thin trail back to top edge
-        float atHead = exp(-pow((yFromTop - tip) / 0.028, 2.0));
-        float w = mix(widthScale[i] * 0.45, widthScale[i] * 1.45, atHead);
-        float inLen = step(yFromTop, tip + 0.025) * smoothstep(tip + 0.025, tip - 0.015, yFromTop);
-        float body = smoothstep(w, w * 0.35, dx) * inLen;
-        float rim = smoothstep(w * 1.35, w * 0.75, dx) * (1.0 - smoothstep(w * 0.75, w * 0.35, dx)) * inLen;
+        float tip = clamp(uBloodDrip * reachScale[i], 0.0, 0.88);
+        float atHead = exp(-pow((yFromTop - tip) / 0.024, 2.0));
+        float w = mix(widthScale[i] * 0.36, widthScale[i] * 1.55, atHead);
+        float inLen = step(yFromTop, tip + 0.022) * smoothstep(tip + 0.022, tip - 0.014, yFromTop);
+        float body = smoothstep(w, w * 0.32, dx) * inLen;
+        float rim = smoothstep(w * 1.38, w * 0.78, dx) * (1.0 - smoothstep(w * 0.78, w * 0.32, dx)) * inLen;
         dripMask = max(dripMask, body);
         rimMask = max(rimMask, rim);
       }
 
-      // Very subtle outer lens meniscus edge during peak dip, center remains completely clear
-      vec2 edgeD = (vUv - 0.5) * vec2(1.0, 0.82);
-      float outerDip = smoothstep(0.42, 0.74, length(edgeD)) * uBloodDrip * 0.28;
-      vec3 darkCrimson = vec3(0.055, 0.003, 0.006);
-      vec3 darkSheen = vec3(0.20, 0.012, 0.02);
-      vec3 dripCol = mix(darkCrimson, darkSheen, rimMask * 0.85);
-      col = mix(col, col * vec3(0.78, 0.36, 0.38), outerDip);
-      col = mix(col, dripCol, clamp(dripMask * 0.88 + rimMask * 0.35, 0.0, 0.92));
+      vec3 darkCrimson = vec3(0.028, 0.001, 0.003);
+      vec3 darkSheen = vec3(0.14, 0.007, 0.011);
+      vec3 dripCol = mix(darkCrimson, darkSheen, rimMask * 0.82);
+      col = mix(col, dripCol, clamp(dripMask * 0.92 + rimMask * 0.32, 0.0, 0.95));
     }
 
     // Scene-matched vignette
@@ -725,25 +719,26 @@ export class RoomStage {
     const foundFootage = simLens.foundFootage ?? 0;
     const activeSceneId = this.activeSim.id;
 
-    // Bright yellow starburst ONLY when the song hits (never in Church or silence)
+    // Bright yellow starburst ONLY when the song hits a transient peak (never continuous, never covering Lotty)
     const isHitMoment =
       !song.isSilence &&
       activeSceneId !== 10 &&
-      (song.beatPulse > 0.78 || song.climaxFactor > 0.55 || song.surgeFactor > 0.5);
+      song.beatPulse > 0.74 &&
+      (song.rawBeatPulse > 0.72 || song.downbeatPulse > 0.76);
     const starburstAmt =
       activeSceneId === 10 || song.isSilence
         ? 0
-        : Math.max(
-            simLens.starburstBoost ?? 0,
-            isHitMoment
-              ? Math.min(
-                  1.0,
-                  Math.max(0, song.beatPulse - 0.68) * 2.2 +
-                    song.climaxFactor * 0.45 +
-                    song.surgeFactor * 0.35,
-                )
-              : 0,
-          );
+        : isHitMoment
+          ? Math.max(
+              simLens.starburstBoost ?? 0,
+              Math.min(
+                0.85,
+                Math.max(0, song.beatPulse - 0.7) * 2.2 +
+                  song.climaxFactor * 0.25 +
+                  song.surgeFactor * 0.2,
+              ),
+            )
+          : 0;
 
     // Sphere hologram is ONLY for Computer Room (scene 17)
     const sphereReveal =

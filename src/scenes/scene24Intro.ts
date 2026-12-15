@@ -10,23 +10,24 @@ import { createEyelidSkinTextures } from '../engine/proceduralTextures';
 /**
  * Scene 24 — RAINDROPS IN THE NIGHT (PS2-POLY FUTURISTIC-GHETTO 3D INTRO).
  *
- * Continuous C² Catmull-Rom Need-for-Speed / TV-intro flight in 20.5s (< 24s):
+ * Continuous C² Catmull-Rom Need-for-Speed / TV-intro flight in 30.0s:
  * 1. Futuristic Glass Lobby & Sky-Stairs
  * 2. Express Glass Elevator Drop past Malls, Arcades & GIF Crowds
- * 3. Filled Multi-Block Neon City + Drifting Rally Cars & Dirtbikes (with eased 360 roll)
- *    past Animated Red LED Marquees, EMPIRE & ARG MANAGEMENT
- * 4. Subway Supertube (tiled station, LED route lights, racing trains, glass sky tube)
- * 5. Underwater Mall (storefronts, escalators, rising bubbles, cyan-pink caustic muffle)
- * 6. Giant Iridescent Butterfly Ride over the filled city
- * 7. Space Travel (deep starfield, rotating night-lit Earth, eased barrel roll & dive back)
- * 8. Airplane Window/Wing + Continuously Moving HOLLYWOOD SUNSHINE Blimp
- * 9. Live Arena Show + EXECUTIVE PRODUCED BY ALEXANDER CLARK + Crowd Surf + lottydarko
- * 10. VIP Dinner Booth + IG Live Phone (mounts real baddie-*.glb when loaded; zero fake mannequin)
- * 11. Courtside Hoops + RAINDROPS IN THE NIGHT Skyline Finale
- * 12. TV in the Dark -> TV Static morphing into the Pitch-Dark Eye Room
+ * 3. Car POV Drifting + Wet-Street Rally Cars & Wheelie Dirtbikes
+ * 4. Futuristic-Ghetto Rooftop Chase across water-tower/AC parapets & gaps (eased 360 roll)
+ * 5. Huge EMPIRE Video Billboard + Animated Red LED Marquees + ARG MANAGEMENT
+ * 6. Subway Supertube (tiled station, LED route lights, racing trains, glass sky tube)
+ * 7. Deep Underwater Mall (multi-bay storefronts, escalators, rising bubbles, caustic muffle)
+ * 8. Scary-Cool Giant Butterfly/Dragonfly Ride over the filled city
+ * 9. Space Travel (deep starfield, rotating night-lit Earth, eased barrel roll & dive back)
+ * 10. Airplane Window/Wing + Continuously Moving HOLLYWOOD SUNSHINE Blimp
+ * 11. Live Arena Show + EXECUTIVE PRODUCED BY ALEXANDER CLARK + Crowd Surf + lottydarko
+ * 12. VIP Dinner Booth + IG Live Phone (mounts real baddie-*.glb when loaded; zero fake mannequin)
+ * 13. Courtside Hoops + RAINDROPS IN THE NIGHT Skyline Finale
+ * 14. TV in the Dark -> TV Static morphing into the Pitch-Dark Eye Room
  */
 
-export const INTRO_CYCLE_SEC = 20.5;
+export const INTRO_CYCLE_SEC = 42.0;
 
 interface SplineWaypoint {
   u: number;
@@ -38,75 +39,89 @@ interface SplineWaypoint {
 
 const WAYPOINTS: readonly SplineWaypoint[] = [
   // 1. Futuristic glass lobby & stairs
-  { u: 0.000, pos: [0.0, 39.5, 11.5],     look: [0.0, 43.2, 0.5],      mm: 20, rollDeg: 0 },
-  { u: 0.032, pos: [-0.8, 46.0, 1.5],     look: [0.2, 51.5, -7.5],     mm: 19, rollDeg: -5 },
-  { u: 0.058, pos: [0.2, 55.2, -6.4],     look: [0.0, 42.5, -10.2],    mm: 18, rollDeg: 4 },
+  { u: 0.000, pos: [0.0, 39.5, 11.5],     look: [0.0, 43.2, 0.5],       mm: 20, rollDeg: 0 },
+  { u: 0.024, pos: [-0.8, 46.0, 1.5],     look: [0.2, 51.5, -7.5],      mm: 19, rollDeg: -4 },
+  { u: 0.048, pos: [0.2, 55.2, -6.4],     look: [0.0, 42.5, -10.2],     mm: 18, rollDeg: 3 },
 
-  // 2. Fast Express Glass Elevator drop past malls & arcades
-  { u: 0.092, pos: [0.0, 29.0, -9.2],     look: [0.0, 17.5, -18.0],    mm: 16, rollDeg: 2 },
-  { u: 0.125, pos: [0.0, 7.6, -10.5],     look: [0.0, 5.4, -29.0],     mm: 18, rollDeg: -3 },
+  // 2. Express glass elevator plunge past malls & arcades
+  { u: 0.070, pos: [0.0, 26.0, -9.2],     look: [0.0, 14.5, -18.0],     mm: 16, rollDeg: 0 },
 
-  // 3. Wet-Street Rally + Dirtbike Chase + Eased 360 Roll -> EMPIRE -> ARG
-  { u: 0.160, pos: [-0.8, 3.2, -32.0],    look: [0.6, 2.7, -54.0],     mm: 20, rollDeg: 140 },
-  { u: 0.195, pos: [1.0, 2.7, -48.5],     look: [-0.4, 2.8, -68.0],    mm: 21, rollDeg: 360 },
-  { u: 0.240, pos: [0.8, 5.6, -57.0],     look: [0.0, 11.2, -74.0],    mm: 26, rollDeg: 360 }, // EMPIRE
-  { u: 0.285, pos: [6.4, 11.8, -84.0],    look: [9.4, 12.6, -102.0],   mm: 27, rollDeg: 356 }, // ARG Management
+  // 3. LONG 3RD-PERSON MOVIE DRIFTING RACE (close dynamic tracking on multiple racer cars & trick dirtbikes)
+  { u: 0.088, pos: [-2.4, 2.05, -24.0],   look: [0.0, 1.05, -39.0],     mm: 24, rollDeg: -3 },
+  { u: 0.125, pos: [2.6, 1.72, -56.0],    look: [-1.4, 1.02, -72.0],    mm: 25, rollDeg: 5 },
+  { u: 0.165, pos: [-2.9, 1.58, -92.0],   look: [1.5, 1.12, -109.0],    mm: 26, rollDeg: -6 },
+  { u: 0.208, pos: [2.7, 1.84, -130.0],   look: [-1.1, 1.15, -147.0],   mm: 26, rollDeg: 6 },
+  { u: 0.252, pos: [-2.4, 1.62, -168.0],  look: [1.3, 1.08, -186.0],    mm: 25, rollDeg: -5 },
+  { u: 0.296, pos: [0.2, 2.95, -203.0],   look: [0.0, 11.8, -224.0],    mm: 21, rollDeg: 14 },
 
-  // 4. Dive down into Subway Supertube (tiled station, LED maps, racing trains)
-  { u: 0.315, pos: [0.6, 1.4, -116.5],    look: [0.0, -5.8, -134.0],   mm: 19, rollDeg: 348 },
-  { u: 0.345, pos: [-1.2, -5.8, -133.5],  look: [0.2, -5.4, -155.0],   mm: 20, rollDeg: 365 },
+  // 4. Rooftop Chase across futuristic-ghetto roofs & neon abyss gaps (gradual eased 360 roll)
+  { u: 0.335, pos: [-2.8, 23.8, -226.0],  look: [1.0, 22.8, -248.0],    mm: 21, rollDeg: 145 },
+  { u: 0.358, pos: [1.9, 25.0, -246.0],   look: [0.0, 21.8, -272.0],    mm: 21, rollDeg: 315 },
 
-  // 5. Burst into Underwater Mall (glass atrium, escalators, bubbles, signs)
-  { u: 0.382, pos: [0.4, -5.4, -171.0],   look: [-0.4, -6.2, -190.0],  mm: 20, rollDeg: 356 },
-  { u: 0.418, pos: [1.8, -7.2, -187.5],   look: [-0.6, -5.0, -206.0],  mm: 22, rollDeg: 364 },
+  // 5. Huge EMPIRE Video Billboard & Full ARG Management Red LED Marquee
+  { u: 0.380, pos: [0.8, 18.6, -256.0],   look: [0.0, 20.5, -272.0],    mm: 26, rollDeg: 360 }, // EMPIRE
+  { u: 0.408, pos: [4.8, 13.8, -278.0],   look: [8.8, 14.8, -294.0],    mm: 27, rollDeg: 358 }, // ARG Management
 
-  // 6. Burst out onto Giant Butterfly Ride over the filled city
-  { u: 0.452, pos: [-3.5, 29.0, -214.0],  look: [0.0, 25.0, -238.0],   mm: 21, rollDeg: 346 },
-  { u: 0.488, pos: [-2.2, 34.4, -225.5],  look: [0.0, 26.8, -245.0],   mm: 23, rollDeg: 372 },
+  // 6. Dive into Deep Subway Station -> Translucent Glass & Chrome Supertube (city visible through tube)
+  { u: 0.438, pos: [0.4, 0.8, -304.0],    look: [0.0, -5.0, -328.0],    mm: 19, rollDeg: 354 },
+  { u: 0.468, pos: [-1.2, -5.4, -324.0],  look: [0.3, -4.6, -348.0],    mm: 19, rollDeg: 361 },
+  { u: 0.498, pos: [1.0, -5.2, -346.0],   look: [-0.2, -6.4, -370.0],   mm: 20, rollDeg: 358 },
 
-  // 7. Rocket into Space Travel around Earth's lit horizon & barrel roll back
-  { u: 0.528, pos: [-18.0, 78.0, -246.0], look: [20.0, 96.0, -278.0],  mm: 22, rollDeg: 430 },
-  { u: 0.562, pos: [-14.0, 102.0, -296.0],look: [24.0, 95.0, -278.0],  mm: 24, rollDeg: 720 },
+  // 7. Deep Multi-Bay Underwater Mall (glass plazas, escalators, coral arches, bubbles)
+  { u: 0.532, pos: [0.2, -6.8, -382.0],   look: [-0.8, -6.2, -404.0],   mm: 20, rollDeg: 356 },
+  { u: 0.566, pos: [-2.0, -7.8, -402.0],  look: [1.0, -5.8, -424.0],    mm: 21, rollDeg: 363 },
+  { u: 0.596, pos: [1.8, -5.8, -422.0],   look: [0.0, 9.5, -448.0],     mm: 21, rollDeg: 359 },
 
-  // 8. Dive past Airplane Window/Wing -> Continuously Moving HOLLYWOOD SUNSHINE Blimp
-  { u: 0.598, pos: [-9.2, 36.8, -298.0],  look: [-1.2, 38.2, -320.0],  mm: 23, rollDeg: 716 },
-  { u: 0.635, pos: [-4.6, 37.4, -304.0],  look: [0.0, 38.5, -322.0],   mm: 28, rollDeg: 720 }, // Blimp
+  // 8. Scary-Cool Giant Butterfly / Dragonfly Ride over the filled city
+  { u: 0.625, pos: [-3.2, 30.2, -438.0],  look: [0.0, 28.0, -454.0],    mm: 21, rollDeg: 354 },
+  { u: 0.652, pos: [-1.8, 35.0, -444.0],  look: [0.0, 28.5, -458.0],    mm: 23, rollDeg: 374 },
 
-  // 9. Arena Show (Alexander Clark + Lotty Stage) -> Crowd Surf -> lottydarko
-  { u: 0.685, pos: [-0.9, 6.9, -333.5],   look: [0.0, 6.8, -350.0],    mm: 26, rollDeg: 720 }, // Alex Clark + Stage
-  { u: 0.720, pos: [0.9, 3.6, -356.5],    look: [0.0, 2.5, -366.5],    mm: 24, rollDeg: 718 }, // Crowd Surf
-  { u: 0.755, pos: [0.4, 4.0, -372.5],    look: [0.0, 5.0, -386.0],    mm: 28, rollDeg: 720 }, // lottydarko
+  // 9. Rocket into Space Travel around Earth's lit horizon & smooth eased barrel roll back
+  { u: 0.688, pos: [-16.0, 74.0, -468.0], look: [18.0, 93.0, -494.0],   mm: 22, rollDeg: 495 },
+  { u: 0.715, pos: [-14.0, 98.0, -510.0], look: [22.0, 94.0, -494.0],   mm: 24, rollDeg: 640 },
 
-  // 10. VIP Dinner Booth + Glowing IG Live Phone
-  { u: 0.798, pos: [3.9, 2.15, -408.8],   look: [5.55, 1.85, -414.4],  mm: 29, rollDeg: 720 }, // Dinner IG
+  // 10. Dive past Airplane Window/Wing -> Continuously Moving HOLLYWOOD SUNSHINE Blimp
+  { u: 0.746, pos: [-9.2, 36.8, -516.0],  look: [-1.2, 38.2, -538.0],   mm: 23, rollDeg: 716 },
+  { u: 0.772, pos: [-4.2, 37.8, -521.0],  look: [0.0, 38.5, -540.0],    mm: 29, rollDeg: 720 }, // Blimp
 
-  // 11. Courtside Hoops -> RAINDROPS IN THE NIGHT Finale
-  { u: 0.848, pos: [-4.8, 2.9, -427.0],   look: [0.2, 2.6, -442.0],    mm: 24, rollDeg: 718 }, // Courtside
-  { u: 0.895, pos: [0.0, 5.4, -443.0],    look: [0.0, 11.4, -468.0],   mm: 24, rollDeg: 720 }, // Raindrops Finale
+  // 11. Arena Show (Alexander Clark + Grounded Lotty Stage) -> Crowd Surf -> lottydarko
+  { u: 0.804, pos: [-0.8, 5.2, -555.0],   look: [0.0, 4.4, -568.5],     mm: 28, rollDeg: 720 }, // Alex Clark + Grounded Stage
+  { u: 0.828, pos: [1.1, 3.4, -575.5],    look: [0.0, 2.2, -584.5],     mm: 25, rollDeg: 718 }, // Crowd Surf
+  { u: 0.850, pos: [0.4, 4.0, -590.5],    look: [0.0, 5.0, -604.0],     mm: 28, rollDeg: 720 }, // lottydarko
 
-  // 12. TV in the Dark -> TV Static -> Eye Room emergence
-  { u: 0.945, pos: [0.0, 3.2, -490.2],    look: [0.0, 2.9, -498.0],    mm: 27, rollDeg: 720 }, // CRT TV in Dark
-  { u: 0.975, pos: [0.0, 2.85, -496.8],   look: [0.0, 2.75, -514.0],   mm: 24, rollDeg: 720 }, // TV Static Morph
-  { u: 1.000, pos: [0.0, 1.75, -509.2],   look: [0.0, 1.9, -518.5],    mm: 28, rollDeg: 720 }, // Dark Eye Room
+  // 12. VIP Dinner Booth — Intimate close-up slow-mo on VIP Baddie (one phone in her hand + rhythmic flash)
+  { u: 0.880, pos: [4.62, 1.82, -629.9],  look: [5.68, 1.66, -633.1],   mm: 36, rollDeg: 720 }, // Dinner VIP Baddie
+
+  // 13. Courtside Hoops -> RAINDROPS IN THE NIGHT Finale
+  { u: 0.908, pos: [-4.8, 2.9, -645.0],   look: [0.2, 2.6, -660.0],     mm: 24, rollDeg: 718 }, // Courtside
+  { u: 0.938, pos: [0.0, 5.4, -661.0],    look: [0.0, 11.4, -686.0],    mm: 24, rollDeg: 720 }, // Raindrops Finale
+
+  // 14. TV in the Dark -> TV Static -> Eye Room emergence
+  { u: 0.964, pos: [0.0, 3.2, -708.2],    look: [0.0, 2.9, -716.0],     mm: 27, rollDeg: 720 }, // CRT TV in Dark
+  { u: 0.982, pos: [0.0, 2.85, -714.8],   look: [0.0, 2.75, -732.0],    mm: 24, rollDeg: 720 }, // TV Static Morph
+  { u: 1.000, pos: [0.0, 1.75, -727.2],   look: [0.0, 1.9, -736.5],     mm: 28, rollDeg: 720 }, // Dark Eye Room
 ];
 
-// Slow-mo around faces, titles, and peak highlights; Need-for-Speed velocity everywhere else!
+// Slow-mo around faces, titles, dirt bike tricks, and peak highlights!
 const LABEL_SLOW_ANCHORS: readonly { u: number; width: number; dip: number }[] = [
-  { u: 0.240, width: 0.020, dip: 0.84 }, // EMPIRE billboard
-  { u: 0.285, width: 0.020, dip: 0.84 }, // ARG Management
-  { u: 0.345, width: 0.018, dip: 0.62 }, // Subway Supertube reveal
-  { u: 0.418, width: 0.020, dip: 0.70 }, // Underwater Mall
-  { u: 0.488, width: 0.020, dip: 0.68 }, // Giant Butterfly Ride
-  { u: 0.562, width: 0.020, dip: 0.66 }, // Space Earth horizon
-  { u: 0.635, width: 0.022, dip: 0.84 }, // Hollywood Sunshine blimp
-  { u: 0.685, width: 0.024, dip: 0.86 }, // Stage Performer + Alexander Clark
-  { u: 0.720, width: 0.020, dip: 0.78 }, // Crowd Surf highlight / face
-  { u: 0.755, width: 0.022, dip: 0.85 }, // lottydarko
-  { u: 0.798, width: 0.022, dip: 0.82 }, // VIP Dinner Booth + IG Phone
-  { u: 0.848, width: 0.020, dip: 0.72 }, // Courtside
-  { u: 0.895, width: 0.024, dip: 0.86 }, // Raindrops in the Night finale
-  { u: 0.945, width: 0.020, dip: 0.76 }, // TV in the dark
-  { u: 0.985, width: 0.024, dip: 0.84 }, // TV static into Eye Room
+  { u: 0.145, width: 0.015, dip: 0.56 }, // Slow-mo drift & dirtbike wheelie/whip close pass
+  { u: 0.210, width: 0.016, dip: 0.62 }, // Slow-mo aerial dirtbike trick + 3rd-person racer overtake
+  { u: 0.335, width: 0.016, dip: 0.45 }, // Rooftop leap roll beat
+  { u: 0.380, width: 0.018, dip: 0.78 }, // EMPIRE billboard
+  { u: 0.408, width: 0.018, dip: 0.78 }, // ARG Management
+  { u: 0.468, width: 0.020, dip: 0.64 }, // Subway Supertube reveal
+  { u: 0.566, width: 0.022, dip: 0.68 }, // Deep Underwater Mall
+  { u: 0.652, width: 0.018, dip: 0.64 }, // Scary-Cool Giant Butterfly Ride
+  { u: 0.715, width: 0.018, dip: 0.62 }, // Space Earth horizon
+  { u: 0.772, width: 0.022, dip: 0.82 }, // Hollywood Sunshine blimp
+  { u: 0.804, width: 0.024, dip: 0.84 }, // Stage Performer + Alexander Clark
+  { u: 0.828, width: 0.018, dip: 0.76 }, // Crowd Surf highlight / face
+  { u: 0.850, width: 0.020, dip: 0.82 }, // lottydarko
+  { u: 0.880, width: 0.024, dip: 0.88 }, // VIP Dinner Booth (intimate slow-mo baddie close-up + flash)
+  { u: 0.908, width: 0.016, dip: 0.64 }, // Courtside
+  { u: 0.938, width: 0.022, dip: 0.84 }, // Raindrops in the Night finale
+  { u: 0.964, width: 0.016, dip: 0.74 }, // TV in the dark
+  { u: 0.986, width: 0.020, dip: 0.82 }, // TV static into Eye Room
 ];
 
 const WARP_SAMPLES = 1280;
@@ -191,16 +206,16 @@ const MARQUEE_FRAG = `
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
-    // Animated red LED matrix shimmer + scanning light wave + perimeter marquee chaser bulbs
-    float scanBand = exp(-pow((fract(vUv.x * 1.2 - uTime * 0.65) - 0.5) * 4.5, 2.0));
+    // Subtle moving LED scanline & beat luminescence ONLY — words & sign pixels stay 100% unchanged!
+    float scanBand = exp(-pow((fract(vUv.x * 1.15 - uTime * 0.55) - 0.5) * 4.2, 2.0));
     float borderX = min(vUv.x, 1.0 - vUv.x);
     float borderY = min(vUv.y, 1.0 - vUv.y);
-    float isRim = step(min(borderX, borderY), 0.055);
-    float bulbPhase = fract((vUv.x * 26.0 + vUv.y * 12.0) - uTime * 4.5);
-    float bulb = smoothstep(0.65, 0.96, sin(bulbPhase * 6.28318) * 0.5 + 0.5);
-    vec3 rimGlow = vec3(1.0, 0.14, 0.22) * (0.45 + 1.35 * bulb) + vec3(1.0, 0.72, 0.24) * bulb * 0.55;
-    float pixelGrid = 0.88 + 0.12 * sin(vUv.x * 210.0) * sin(vUv.y * 96.0);
-    vec3 col = tex.rgb * pixelGrid * (1.0 + 0.28 * scanBand + 0.18 * uBeat);
+    float isRim = step(min(borderX, borderY), 0.024);
+    float bulbPhase = fract((vUv.x * 28.0 + vUv.y * 12.0) - uTime * 4.5);
+    float bulb = smoothstep(0.62, 0.96, sin(bulbPhase * 6.28318) * 0.5 + 0.5);
+    vec3 rimGlow = vec3(1.0, 0.16, 0.26) * (0.45 + 1.35 * bulb) + vec3(1.0, 0.76, 0.28) * bulb * 0.55;
+    float pixelGrid = 0.94 + 0.06 * sin(vUv.x * 260.0) * sin(vUv.y * 120.0);
+    vec3 col = tex.rgb * pixelGrid * (1.0 + 0.16 * scanBand + 0.10 * uBeat);
     col = mix(col, max(col, rimGlow), isRim);
     gl_FragColor = vec4(col, tex.a);
   }
@@ -252,10 +267,14 @@ interface RallyCarRig {
   baseZ: number;
   speed: number;
   phase: number;
+  dir: 1 | -1;
 }
 
 interface DirtbikeRig {
   group: THREE.Group;
+  procGroup: THREE.Group;
+  glbMount: THREE.Group;
+  riderGlbMount: THREE.Group;
   wheelF: THREE.Mesh;
   wheelR: THREE.Mesh;
   spray: THREE.InstancedMesh;
@@ -296,7 +315,41 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private supertubeChevrons: THREE.Mesh[] = [];
   private empireSweepBeams: THREE.Mesh[] = [];
   private empireFaceMat!: THREE.MeshBasicMaterial;
-  private defaultEmpireTex!: THREE.CanvasTexture;
+  private empireMissingTex!: THREE.CanvasTexture;
+  private blankLedTex!: THREE.CanvasTexture;
+  private brickMats: THREE.MeshStandardMaterial[] = [];
+  private arcadeMat!: THREE.MeshStandardMaterial;
+  private rooftopMat!: THREE.MeshStandardMaterial;
+  private roadMat!: THREE.MeshStandardMaterial;
+  private sidewalkMat!: THREE.MeshStandardMaterial;
+  private subTileMat!: THREE.MeshStandardMaterial;
+  private mallFacadeMat!: THREE.MeshStandardMaterial;
+  private stageDeckMat!: THREE.MeshStandardMaterial;
+  private dirtbikeMat!: THREE.MeshStandardMaterial;
+  private wingMat!: THREE.MeshBasicMaterial;
+  private earthMat!: THREE.MeshStandardMaterial;
+
+  // Exact Sign Zip LED marquee slots (words unchanged — LED/marquee shader motion only!)
+  private argManagementMat!: THREE.ShaderMaterial;
+  private blimpSignMat!: THREE.ShaderMaterial;
+  private alexSignMat!: THREE.ShaderMaterial;
+  private lottyFaceMat!: THREE.ShaderMaterial;
+  private finaleSignMat!: THREE.ShaderMaterial;
+  private argRepeatMats: THREE.ShaderMaterial[] = [];
+  private subwaySignMats: THREE.ShaderMaterial[] = [];
+  private underwaterMallSignMats: THREE.ShaderMaterial[] = [];
+  private arcadeSignMats: THREE.ShaderMaterial[] = [];
+  private mallSignMats: THREE.ShaderMaterial[] = [];
+  private courtsideSignMats: THREE.ShaderMaterial[] = [];
+  private citySetSignMats: THREE.ShaderMaterial[] = [];
+
+  private heroRacers: RallyCarRig[] = [];
+  private trafficSignals: {
+    redMat: THREE.MeshBasicMaterial;
+    amberMat: THREE.MeshBasicMaterial;
+    greenMat: THREE.MeshBasicMaterial;
+    phase: number;
+  }[] = [];
 
   private argSignGroup!: THREE.Group;
   private subwayTrains: { group: THREE.Group; x: number; z0: number; speed: number }[] = [];
@@ -316,7 +369,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private blimpProps: THREE.Mesh[] = [];
   private blimpPackMat!: THREE.MeshBasicMaterial;
   private blimpPackPlane!: THREE.Mesh;
-  private blimpAnchorTime = introTimeForSplineU(0.635);
+  private blimpAnchorTime = introTimeForSplineU(0.772);
 
   private rallyCars: RallyCarRig[] = [];
   private dirtbikes: DirtbikeRig[] = [];
@@ -331,6 +384,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private surfActor: ManActor | null = null;
   private eyeRoomActor: ManActor | null = null;
   private realCrowdContainer = new THREE.Group();
+  private realPropsContainer = new THREE.Group();
+  private realCourtContainer = new THREE.Group();
   private realCrowdSlots: CrowdGlbSlot[] = [];
   private baddieMount = new THREE.Group();
   private lastPeopleSignature = '';
@@ -340,9 +395,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private confettiData: { x: number; y0: number; z: number; speed: number; ph: number }[] = [];
 
   private lottyPrism!: THREE.Group;
-  private lottyFaceMat!: THREE.MeshBasicMaterial;
-  private defaultLottyTex!: THREE.CanvasTexture;
-  private igPhoneGroup!: THREE.Group;
   private igPhoneFlash!: THREE.PointLight;
   private basketball!: THREE.Mesh;
   private finaleGroup!: THREE.Group;
@@ -375,12 +427,23 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.scene = scene;
     this.camRef = camera;
     this.origCamFar = camera.far;
-    camera.far = 520;
+    camera.far = 790;
     camera.updateProjectionMatrix();
 
     scene.background = new THREE.Color(0x060312);
-    scene.fog = new THREE.FogExp2(0x100522, 0.0036);
+    scene.fog = new THREE.FogExp2(0x100522, 0.0034);
     scene.add(this.root);
+
+    this.brickMats = [];
+    this.argRepeatMats = [];
+    this.subwaySignMats = [];
+    this.underwaterMallSignMats = [];
+    this.arcadeSignMats = [];
+    this.mallSignMats = [];
+    this.courtsideSignMats = [];
+    this.citySetSignMats = [];
+    this.heroRacers = [];
+    this.trafficSignals = [];
 
     this.gifShaderMats = [];
     this.marqueeShaderMats = [];
@@ -398,6 +461,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.laserBeams = [];
     this.confettiData = [];
     this.introEyes = [];
+
+    this.root.add(this.realPropsContainer);
 
     this.posCurve = new THREE.CatmullRomCurve3(
       WAYPOINTS.map((w) => new THREE.Vector3(w.pos[0], w.pos[1], w.pos[2])),
@@ -450,6 +515,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const goldGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xffd356 }));
     const cyanGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x4de6ff }));
     const redLedMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff2244 }));
+    this.blankLedTex = this.createBlankLedMatrixTexture(maxAniso);
 
     // Global chromatic lighting
     this.root.add(new THREE.HemisphereLight(0xb874ff, 0x160a2a, 0.98));
@@ -548,9 +614,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       shaftGroup.add(led);
     }
 
-    const floorFloors = ['G', '08F', '16F', '24F', '32F', '40F', '48F'];
-    for (let i = 0; i < floorFloors.length; i++) {
-      const fy = 6 + i * 7.6;
+    const floorYList = [6, 13.6, 21.2, 28.8, 36.4, 44.0, 51.6];
+    for (let i = 0; i < floorYList.length; i++) {
+      const fy = floorYList[i];
       const frameBar = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(5.6, 0.16, 0.14)),
         i % 2 === 0 ? pinkGlowMat : violetGlowMat,
@@ -559,17 +625,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.elevatorRails.push(frameBar);
       shaftGroup.add(frameBar);
 
-      const fSign = this.makeSignMesh(
-        {
-          w: 440, h: 170, bgTop: '#160628', bgBot: '#080212',
-          border: i % 2 === 0 ? '#ff3fc8' : '#a24aff',
-          title: floorFloors[i], subtitle: i % 2 === 0 ? 'LUXE MALL' : 'ARCADE 99',
-          fontSize: 86, aniso: maxAniso,
-        },
-        2.3, 0.9,
-      );
-      fSign.position.set(0, fy + 1.1, -2.72);
+      const { mesh: fSign, mat: fSignMat } = this.createLedMarqueeSign(2.8, 1.05);
+      fSign.position.set(0, fy + 1.15, -2.72);
       shaftGroup.add(fSign);
+      if (i % 2 === 0) this.mallSignMats.push(fSignMat);
+      else this.arcadeSignMats.push(fSignMat);
 
       for (const side of [-1, 1]) {
         const mallDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(9.5, 0.45, 7.8)), darkMetalMat);
@@ -583,28 +643,34 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // 3. BIGGER FILLED MULTI-BLOCK FUTURISTIC-GHETTO CITY (`z: -8 -> -490`)
+    // 3. BIGGER FILLED MULTI-BLOCK FUTURISTIC-GHETTO CITY (`z: -8 -> -700`)
+    // Road & sidewalks split around z = -302..-436 so Subway & Underwater Mall sit open to the skyline!
     // -------------------------------------------------------------------------
     const roadTex = this.createWetStreetTexture(maxAniso);
-    const roadMat = this.trackMat(
+    this.roadMat = this.trackMat(
       new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.12, metalness: 0.48 }),
     );
-    const road = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(24, 490)), roadMat);
-    road.rotation.x = -Math.PI * 0.5;
-    road.position.set(0, 0.01, -242);
-    this.root.add(road);
+    const road1 = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(26, 294)), this.roadMat);
+    road1.rotation.x = -Math.PI * 0.5;
+    road1.position.set(0, 0.01, -155); // z = -8 .. -302
+    const road2 = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(26, 264)), this.roadMat);
+    road2.rotation.x = -Math.PI * 0.5;
+    road2.position.set(0, 0.01, -568); // z = -436 .. -700
+    this.root.add(road1, road2);
 
     const sidewalkTex = this.createSidewalkConcreteTexture(maxAniso);
-    const sidewalkMat = this.trackMat(
+    this.sidewalkMat = this.trackMat(
       new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.72, metalness: 0.12 }),
     );
     for (const side of [-1, 1]) {
-      const walk = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(10.0, 0.22, 490)), sidewalkMat);
-      walk.position.set(side * 17.0, 0.1, -242);
-      this.root.add(walk);
+      const walk1 = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(10.0, 0.22, 294)), this.sidewalkMat);
+      walk1.position.set(side * 18.0, 0.1, -155);
+      const walk2 = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(10.0, 0.22, 264)), this.sidewalkMat);
+      walk2.position.set(side * 18.0, 0.1, -568);
+      this.root.add(walk1, walk2);
     }
 
-    // Glass/chrome city gallery portals (`z: -14 .. -30`, zero circular rings)
+    // Glass/chrome city gallery portals (`z: -14 .. -30`)
     for (let z = -15; z >= -29; z -= 4.5) {
       const portalTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(9.6, 0.22, 0.24)), chromeMat);
       portalTop.position.set(0, 8.8, z);
@@ -624,22 +690,28 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // Multi-layered filled city extending deep left/right (4 staggered rows deep) & full horizon
+    this.arcadeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: this.createBuildingFacadeTexture(1, maxAniso),
+        roughness: 0.62,
+        metalness: 0.18,
+      }),
+    );
     const brickMats = [
       this.trackMat(new THREE.MeshStandardMaterial({ map: this.createBuildingFacadeTexture(0, maxAniso), roughness: 0.72, metalness: 0.14 })),
-      this.trackMat(new THREE.MeshStandardMaterial({ map: this.createBuildingFacadeTexture(1, maxAniso), roughness: 0.68, metalness: 0.18 })),
+      this.arcadeMat,
       this.trackMat(new THREE.MeshStandardMaterial({ map: this.createBuildingFacadeTexture(2, maxAniso), roughness: 0.62, metalness: 0.24 })),
     ];
-    const storeNames = ['CORNER MART', 'ARCADE 99', 'EMPIRE', 'ARG', 'LUXE MALL', 'NEON LIQUOR', 'CYBER PARTS', 'CLUB 24H'];
+    this.brickMats = brickMats;
     const rng = seededRand(2424);
 
-    for (let i = 0; i < 64; i++) {
+    for (let i = 0; i < 92; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const bz = -14 - i * 7.2;
-      // Inner block + 3 outer skyline block tiers so city NEVER ends at a few towers!
+      const bz = -14 - i * 7.4;
       for (let tier = 0; tier < 4; tier++) {
-        const bx = side * (20.5 + tier * 12.2 + (tier % 2) * 1.4);
+        const bx = side * (22.5 + tier * 12.2 + (tier % 2) * 1.4);
         const bw = 9.2 + ((i + tier) % 3) * 2.2;
-        const bh = 16 + (((i * 7 + tier * 11) % 34));
+        const bh = 16 + (((i * 7 + tier * 11) % 36));
         const bd = 6.8 + ((i + tier) % 2) * 1.5;
 
         const bldg = new THREE.Mesh(boxGeo, brickMats[(i + tier) % brickMats.length]);
@@ -666,92 +738,224 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           edge.position.set(bx - side * (bw * 0.5 + 0.08), bh * 0.5, bz + bd * 0.42);
           this.root.add(edge);
 
-          // Storefront sign (repeating EMPIRE & ARG + neighborhood spots)
-          const storeTitle = storeNames[i % storeNames.length];
-          const sMesh = this.makeSignMesh(
-            {
-              w: 512, h: 160, bgTop: '#1b0634', bgBot: '#090214',
-              border: storeTitle === 'EMPIRE' ? '#ff3a52' : storeTitle === 'ARG' ? '#5ae2ff' : '#ff3dc8',
-              title: storeTitle,
-              subtitle: storeTitle === 'EMPIRE' || storeTitle === 'ARG' ? 'WORLDWIDE' : 'OPEN 24 HRS',
-              fontSize: 64, aniso: maxAniso,
-            },
-            5.6, 1.8,
-          );
-          sMesh.position.set(bx - side * (bw * 0.5 + 0.16), 4.6, bz);
-          sMesh.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
-          this.root.add(sMesh);
-
-          // Animated Red LED Marquee Strip every 4th building!
-          if (i % 4 === 1 && bz > -440) {
-            const redMarquee = this.createMarqueeMesh(
-              i % 8 === 1 ? 'LIVE SHOW · TONIGHT' : '24H NEON EXPRESS',
-              'RAINDROPS DISTRICT',
-              6.4,
-              1.9,
-              maxAniso,
-            );
-            redMarquee.position.set(bx - side * (bw * 0.5 + 0.22), 9.4, bz);
-            redMarquee.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
-            this.root.add(redMarquee);
+          // Storefront sign — bound strictly to real Sign Zip files (city-set / arcade / mall / arg-repeat)
+          if (bz > -625) {
+            const { mesh: sMesh, mat: sMat } = this.createLedMarqueeSign(6.0, 2.1);
+            sMesh.position.set(bx - side * (bw * 0.5 + 0.18), 4.8, bz);
+            sMesh.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+            this.root.add(sMesh);
+            if (i % 5 === 0) this.arcadeSignMats.push(sMat);
+            else if (i % 5 === 2) this.mallSignMats.push(sMat);
+            else this.citySetSignMats.push(sMat);
           }
 
-          if (i % 2 === 0 && i < 42) {
+          // Animated Red LED Marquee Strips along avenue (bound to sign-arg-repeat.png / sign-city-set.png)
+          if (i % 4 === 1 && bz > -650) {
+            const { mesh: redMarquee, mat: mqMat } = this.createLedMarqueeSign(7.2, 2.2);
+            redMarquee.position.set(bx - side * (bw * 0.5 + 0.24), 9.6, bz);
+            redMarquee.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+            this.root.add(redMarquee);
+            if (i % 8 === 1) this.argRepeatMats.push(mqMat);
+            else this.citySetSignMats.push(mqMat);
+          }
+
+          if (i % 2 === 0 && i < 66) {
             const gif = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(5.2, 3.2)), this.gifShaderMats[i % 3]);
             gif.position.set(bx - side * (bw * 0.5 + 0.15), 2.1, bz);
             gif.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
             this.root.add(gif);
           }
 
-          // Streetlamp poles (kept clear of diner glass window)
-          if (!(side > 0 && bz < -396 && bz > -426)) {
+          // Storefront canopies/awnings + illuminated shop windows along avenue blocks
+          if ((bz > -298 || bz < -442) && bz > -615) {
+            const awning = new THREE.Mesh(
+              boxGeo,
+              i % 3 === 0 ? pinkGlowMat : i % 3 === 1 ? violetGlowMat : cyanGlowMat,
+            );
+            awning.scale.set(0.95, 0.16, 4.6);
+            awning.position.set(side * 16.4, 3.1, bz);
+            this.root.add(awning);
+            const curbBollard = new THREE.Mesh(boxGeo, chromeMat);
+            curbBollard.scale.set(0.22, 0.85, 0.22);
+            curbBollard.position.set(side * 13.15, 0.52, bz - 1.5);
+            this.root.add(curbBollard);
+          }
+
+          // Streetlamp poles (kept outside subway/mall open trench and diner glass window)
+          if ((bz > -298 || bz < -442) && !(side > 0 && bz < -610 && bz > -648)) {
             const pole = new THREE.Mesh(boxGeo, darkMetalMat);
             pole.scale.set(0.18, 5.8, 0.18);
-            pole.position.set(side * 12.1, 2.9, bz + 2.0);
+            pole.position.set(side * 13.0, 2.9, bz + 2.0);
             this.root.add(pole);
             const lampHead = new THREE.Mesh(boxGeo, i % 2 === 0 ? pinkGlowMat : cyanGlowMat);
             lampHead.scale.set(0.9, 0.18, 0.35);
-            lampHead.position.set(side * 11.4, 5.75, bz + 2.0);
+            lampHead.position.set(side * 12.2, 5.75, bz + 2.0);
             this.root.add(lampHead);
           }
         }
       }
     }
 
-    // Elevated overhead transit viaduct bridges crossing above the city skyline
-    for (const bz of [-42, -96, -238, -335, -455]) {
-      const bridge = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(58, 1.4, 3.2)), darkMetalMat);
+    // Wet painted zebra crosswalks + cycling 3-color overhead traffic light gantries at major intersections
+    const crosswalkGeo = this.trackGeo(new THREE.BoxGeometry(1.45, 0.014, 3.2));
+    const crosswalkMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xeaf4ff }));
+    const stopLineGeo = this.trackGeo(new THREE.BoxGeometry(11.4, 0.015, 0.42));
+    const intersections = [-46, -98, -150, -202, -504, -640];
+    for (let k = 0; k < intersections.length; k++) {
+      const iz = intersections[k];
+      for (let sx = -10.8; sx <= 10.81; sx += 2.7) {
+        const bar = new THREE.Mesh(crosswalkGeo, crosswalkMat);
+        bar.position.set(sx, 0.022, iz);
+        this.root.add(bar);
+      }
+      const stopR = new THREE.Mesh(stopLineGeo, crosswalkMat);
+      stopR.position.set(6.2, 0.022, iz + 2.8);
+      const stopL = new THREE.Mesh(stopLineGeo, crosswalkMat);
+      stopL.position.set(-6.2, 0.022, iz - 2.8);
+      this.root.add(stopR, stopL);
+
+      if (iz > -520) {
+        for (const side of [-1, 1]) {
+          const mastPole = new THREE.Mesh(boxGeo, chromeMat);
+          mastPole.scale.set(0.24, 7.6, 0.24);
+          mastPole.position.set(side * 13.2, 3.8, iz);
+          const mastArm = new THREE.Mesh(boxGeo, chromeMat);
+          mastArm.scale.set(11.6, 0.18, 0.18);
+          mastArm.position.set(side * 7.4, 7.45, iz);
+          this.root.add(mastPole, mastArm);
+
+          for (const headOff of [side * 3.8, side * 8.2]) {
+            const housing = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.65, 1.65, 0.52)), darkMetalMat);
+            housing.position.set(headOff, 6.95, iz);
+            this.root.add(housing);
+
+            const redM = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff2238 }));
+            const amberM = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xffb824 }));
+            const greenM = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x36ff88 }));
+            const lensGeo = this.trackGeo(new THREE.BoxGeometry(0.38, 0.36, 0.12));
+            const bulbFaces = [
+              { y: 7.42, mat: redM },
+              { y: 6.95, mat: amberM },
+              { y: 6.48, mat: greenM },
+            ];
+            for (const b of bulbFaces) {
+              const lfFront = new THREE.Mesh(lensGeo, b.mat);
+              lfFront.position.set(headOff, b.y, iz + 0.28);
+              const lfBack = new THREE.Mesh(lensGeo, b.mat);
+              lfBack.position.set(headOff, b.y, iz - 0.28);
+              this.root.add(lfFront, lfBack);
+            }
+            this.trafficSignals.push({
+              redMat: redM,
+              amberMat: amberM,
+              greenMat: greenM,
+              phase: k * 1.35 + (side > 0 ? 0 : 2.1),
+            });
+          }
+        }
+      }
+    }
+
+    // Elevated overhead transit viaduct bridges crossing above the avenue & visible through glass subway tube
+    for (const bz of [-56, -128, -196, -298, -338, -356, -448, -546, -674]) {
+      const bridge = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(62, 1.4, 3.2)), darkMetalMat);
       bridge.position.set(0, 18.5, bz);
       this.root.add(bridge);
-      const bridgeLed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(58, 0.16, 0.18)), violetGlowMat);
+      const bridgeLed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(62, 0.16, 0.18)), violetGlowMat);
       bridgeLed.position.set(0, 17.9, bz + 1.65);
       this.root.add(bridgeLed);
     }
 
-    // Horizon skyline backdrop at far end (-486) so city never vanishes into black void
+    // Horizon skyline backdrop at far end (-698)
     for (let hx = -48; hx <= 48; hx += 12) {
       const bh = 28 + Math.abs((hx * 3) % 34);
       const hb = new THREE.Mesh(boxGeo, brickMats[Math.abs(hx) % brickMats.length]);
       hb.scale.set(10.5, bh, 9.5);
-      hb.position.set(hx, bh * 0.5, -488);
+      hb.position.set(hx, bh * 0.5, -698);
       this.root.add(hb);
     }
 
     // -------------------------------------------------------------------------
-    // 3B. DRIFTING PS2-POLY RALLY CARS & DIRTBIKES IN THE CHASE (`z: -24..-124`)
+    // 3C. HERO 3RD-PERSON MOVIE RACER CARS (NO FPS car hood, NO speedometer!)
     // -------------------------------------------------------------------------
-    const rallyColors = [0xff2eb8, 0x7c3eff, 0xffd148, 0x45d6ff, 0xff3b5c];
-    for (let c = 0; c < 5; c++) {
-      const car = this.buildRallyCar(rallyColors[c], chromeMat, darkMetalMat, maxAniso, c);
+    const heroCarColors = [0xff2ee0, 0x45d6ff, 0xffd148, 0x9b44ff];
+    for (let h = 0; h < 4; h++) {
+      const racer = this.buildRallyCar(heroCarColors[h], chromeMat, darkMetalMat, maxAniso, h + 20, -1);
+      this.root.add(racer.group, racer.spray, racer.trail);
+      this.heroRacers.push(racer);
+    }
+
+    // -------------------------------------------------------------------------
+    // 4B. ROOFTOP CHASE DECKS (`z: -214 .. -260`, `y: 22.8`)
+    // -------------------------------------------------------------------------
+    this.rooftopMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: this.createSidewalkConcreteTexture(maxAniso),
+        roughness: 0.78,
+        metalness: 0.16,
+      }),
+    );
+    const roofDecks: { x: number; w: number; z0: number; z1: number; y: number }[] = [
+      { x: -3.2, w: 12.6, z0: -214, z1: -234, y: 22.4 },
+      { x: 1.8,  w: 13.6, z0: -240, z1: -260, y: 22.4 },
+    ];
+    for (let rIdx = 0; rIdx < roofDecks.length; rIdx++) {
+      const rd = roofDecks[rIdx];
+      const len = Math.abs(rd.z1 - rd.z0);
+      const midZ = (rd.z0 + rd.z1) * 0.5;
+      const slab = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(rd.w, 1.2, len)), this.rooftopMat);
+      slab.position.set(rd.x, rd.y - 0.6, midZ);
+      this.root.add(slab);
+
+      for (const sx of [-1, 1]) {
+        const parapet = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.45, 1.05, len)), this.rooftopMat);
+        parapet.position.set(rd.x + sx * (rd.w * 0.5 - 0.22), rd.y + 0.5, midZ);
+        this.root.add(parapet);
+        const edgeGlow = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, 0.12, len)), rIdx === 0 ? pinkGlowMat : cyanGlowMat);
+        edgeGlow.position.set(rd.x + sx * (rd.w * 0.5 - 0.2), rd.y + 1.06, midZ);
+        this.root.add(edgeGlow);
+      }
+      const stairBox = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.2, 2.8, 3.6)), this.rooftopMat);
+      stairBox.position.set(rd.x + (rIdx === 0 ? -3.6 : 3.8), rd.y + 1.4, midZ + 2.2);
+      const acUnit = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.2, 1.2, 1.8)), chromeMat);
+      acUnit.position.set(rd.x + (rIdx === 0 ? 3.4 : -3.6), rd.y + 0.6, midZ - 2.6);
+      const waterTank = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.15, 1.15, 2.5, 10)), darkMetalMat);
+      waterTank.position.set(rd.x + (rIdx === 0 ? -4.2 : 4.1), rd.y + 2.8, midZ - 4.4);
+      const tankLeg = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.9, 1.2, 1.6, 4)), chromeMat);
+      tankLeg.position.set(waterTank.position.x, rd.y + 0.8, waterTank.position.z);
+      const antMast = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.06, 0.1, 6.2, 6)), chromeMat);
+      antMast.position.set(rd.x + (rIdx === 0 ? 4.4 : -4.4), rd.y + 3.1, midZ + 4.0);
+      const antBeacon = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.2, 8, 8)), redLedMat);
+      antBeacon.position.set(antMast.position.x, rd.y + 6.25, antMast.position.z);
+      this.root.add(stairBox, acUnit, waterTank, tankLeg, antMast, antBeacon);
+    }
+
+    // -------------------------------------------------------------------------
+    // 3B. LONG RACE: 16 STREET CARS (DRIFT + ONCOMING) & 12 WHEELIE DIRTBIKES (`z: -16..-296`)
+    // -------------------------------------------------------------------------
+    this.dirtbikeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: this.createRallyLiveryTexture(0xff2ee0, maxAniso),
+        roughness: 0.28,
+        metalness: 0.52,
+      }),
+    );
+    const rallyColors = [
+      0xff2eb8, 0x7c3eff, 0xffd148, 0x45d6ff, 0xff3b5c, 0x38ffbe, 0xff8c2a, 0xc248ff,
+      0xff4ee0, 0x4ad4ff, 0x9b54ff, 0xffcf40, 0xe844ff, 0x34f0ff, 0xff4c66, 0xffe066,
+    ];
+    for (let c = 0; c < 16; c++) {
+      const dir: 1 | -1 = c >= 10 ? 1 : -1;
+      const car = this.buildRallyCar(rallyColors[c], chromeMat, darkMetalMat, maxAniso, c, dir);
       this.root.add(car.group);
       this.root.add(car.spray);
       this.root.add(car.trail);
       this.rallyCars.push(car);
     }
 
-    const bikeColors = [0xff2ee0, 0x52d8ff, 0x9b4dff, 0xffcf4a, 0xff3668];
-    for (let b = 0; b < 5; b++) {
-      const bike = this.buildDirtbike(bikeColors[b], chromeMat, darkMetalMat, maxAniso, b);
+    const bikeColors = [0xff2ee0, 0x52d8ff, 0x9b4dff, 0xffcf4a, 0xff3668, 0x4effc4, 0xff7042, 0xd84cff, 0x58e0ff, 0xff28a8, 0xffe45c, 0x62f2ff];
+    for (let b = 0; b < 12; b++) {
+      const bike = this.buildDirtbike(bikeColors[b], chromeMat, darkMetalMat, b);
       this.root.add(bike.group);
       this.root.add(bike.spray);
       this.root.add(bike.trail);
@@ -760,13 +964,13 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     // High-altitude hover traffic + rain
     const trafGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.18, 4.6));
-    this.trafficMesh = new THREE.InstancedMesh(trafGeo, pinkGlowMat, 72);
-    for (let i = 0; i < 72; i++) {
+    this.trafficMesh = new THREE.InstancedMesh(trafGeo, pinkGlowMat, 88);
+    for (let i = 0; i < 88; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       this.trafficData.push({
         x: side * (5.2 + (i % 5) * 4.2),
         y: 7.5 + (i % 7) * 4.6,
-        z0: -((i * 17) % 450),
+        z0: -((i * 19) % 660),
         speed: (i % 2 === 0 ? 1 : -1) * (26 + (i % 5) * 6),
       });
     }
@@ -776,50 +980,46 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const rainMat = this.trackMat(
       new THREE.MeshBasicMaterial({ color: 0xcbe8ff, transparent: true, opacity: 0.44 }),
     );
-    this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, 280);
-    for (let i = 0; i < 280; i++) {
+    this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, 340);
+    for (let i = 0; i < 340; i++) {
       this.rainData.push({
         x: (rng() - 0.5) * 42,
         y0: rng() * 38,
-        z: -16 - rng() * 465,
+        z: -16 - rng() * 660,
         speed: 24 + rng() * 14,
       });
     }
     this.root.add(this.rainMesh);
 
     // -------------------------------------------------------------------------
-    // LABEL 1: HUGE EMPIRE BILLBOARD + ANIMATED RED MARQUEE (`z = -74`)
+    // LABEL 1: HUGE EMPIRE VIDEO BILLBOARD (`empire-intro-v2.mp4` ONLY, NO Studio text!)
     // -------------------------------------------------------------------------
     const empireGroup = new THREE.Group();
-    empireGroup.position.set(0, 11.4, -74.0);
+    empireGroup.position.set(0, 20.5, -272.0);
     this.root.add(empireGroup);
 
     const empireTower = new THREE.Mesh(boxGeo, brickMats[2]);
-    empireTower.scale.set(17.5, 14.0, 6.4);
-    empireTower.position.set(0, -6.5, -3.6);
+    empireTower.scale.set(17.5, 25.0, 6.4);
+    empireTower.position.set(0, -10.5, -3.6);
     empireGroup.add(empireTower);
 
-    const empireFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(16.2, 8.2, 0.58)), chromeMat);
+    const empireFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(16.4, 8.4, 0.58)), chromeMat);
     empireFrame.position.set(0, 0, -0.34);
     empireGroup.add(empireFrame);
 
-    // Animated Red LED perimeter border bars around EMPIRE billboard
-    const empireRedRim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(16.5, 8.5, 0.25)), redLedMat);
+    const empireRedRim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(16.7, 8.7, 0.25)), redLedMat);
     empireRedRim.position.set(0, 0, -0.45);
     empireGroup.add(empireRedRim);
 
-    this.defaultEmpireTex = this.createEmpireBillboardTexture(maxAniso);
+    this.empireMissingTex = this.createEmpireBillboardTexture(maxAniso);
     this.empireFaceMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ map: assets.brandTextures.empire ?? this.defaultEmpireTex }),
+      new THREE.MeshBasicMaterial({
+        map: assets.empireVideoTexture ?? assets.brandTextures.empire ?? this.empireMissingTex,
+      }),
     );
-    const empireFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(15.2, 7.2)), this.empireFaceMat);
+    const empireFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(15.4, 7.4)), this.empireFaceMat);
     empireFace.position.set(0, 0, 0.04);
     empireGroup.add(empireFace);
-
-    // Animated Red LED Marquee header directly above EMPIRE
-    const empireMarquee = this.createMarqueeMesh('NOW STREAMING · EMPIRE', 'RAINDROPS IN THE NIGHT', 14.2, 1.55, maxAniso);
-    empireMarquee.position.set(0, 4.95, 0.1);
-    empireGroup.add(empireMarquee);
 
     const sweepGeo = this.trackGeo(new THREE.ConeGeometry(2.2, 22, 12, 1, true));
     sweepGeo.translate(0, 11, 0);
@@ -843,144 +1043,211 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // LABEL 2: ARG MANAGEMENT MARQUEE (`z = -102`)
+    // LABEL 2: ARG MANAGEMENT MARQUEE (`sign-arg-management.png`, z = -294)
     // -------------------------------------------------------------------------
     this.argSignGroup = new THREE.Group();
-    this.argSignGroup.position.set(9.4, 12.6, -102.0);
+    this.argSignGroup.position.set(8.8, 14.8, -294.0);
     this.root.add(this.argSignGroup);
 
-    const argMarquee = this.createMarqueeMesh('ARG MANAGEMENT', 'ARTIST REPRESENTATION · WORLDWIDE', 11.4, 4.6, maxAniso);
-    this.argSignGroup.add(argMarquee);
-    const argBack = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11.6, 4.8, 0.48)), chromeMat);
+    const argBuilt = this.createLedMarqueeSign(11.6, 4.7);
+    this.argManagementMat = argBuilt.mat;
+    this.argSignGroup.add(argBuilt.mesh);
+    const argBack = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11.9, 5.0, 0.48)), chromeMat);
     argBack.position.z = -0.28;
     this.argSignGroup.add(argBack);
 
     // -------------------------------------------------------------------------
-    // 4. SUBWAY SUPERTUBE (`z: -118 .. -162`, `y: -8.5 .. +1`)
+    // 6. DEEP VISIBLE SUBWAY STATION -> GLASS/CHROME SUPERTUBE (`z: -302 .. -366`)
+    // Zero ceiling road above -302..-366 so lit skyscrapers & sky shine straight through the glass tube!
     // -------------------------------------------------------------------------
     const subwayGroup = new THREE.Group();
-    subwayGroup.position.set(0, -8.5, -138.0);
+    subwayGroup.position.set(0, -8.5, -334.0);
     this.root.add(subwayGroup);
 
-    const subTileTex = this.createSubwayTileTexture(maxAniso);
-    const subTileMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: subTileTex, roughness: 0.25, metalness: 0.22 }),
+    const diveRamp = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(14.5, 0.45, 19.0)),
+      this.roadMat,
     );
-    const subFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(18, 0.4, 46)), subTileMat);
-    subFloor.position.set(0, -0.2, 0);
+    diveRamp.position.set(0, 4.3, 25.0);
+    diveRamp.rotation.x = 0.44;
+    subwayGroup.add(diveRamp);
+    const portalArch = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.2, 1.1, 1.1)), chromeMat);
+    portalArch.position.set(0, 9.2, 31.0);
+    const portalBuilt = this.createLedMarqueeSign(13.6, 2.8);
+    portalBuilt.mesh.position.set(0, 10.8, 31.2);
+    this.subwaySignMats.push(portalBuilt.mat);
+    subwayGroup.add(portalArch, portalBuilt.mesh);
+
+    const subTileTex = this.createSubwayTileTexture(maxAniso);
+    this.subTileMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ map: subTileTex, roughness: 0.22, metalness: 0.24 }),
+    );
+    const subFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.5, 0.45, 64)), this.subTileMat);
+    subFloor.position.set(0, -0.22, 0);
     subwayGroup.add(subFloor);
 
-    for (const sx of [-8.8, 8.8]) {
-      const subWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.4, 8.2, 46)), subTileMat);
-      subWall.position.set(sx, 4.0, 0);
-      subwayGroup.add(subWall);
-      // Glowing LED route map strip running along tiled subway walls
-      const routeStrip = this.makeSignMesh(
-        { w: 1024, h: 160, bgTop: '#100824', bgBot: '#060312', border: '#52e0ff', title: 'SUBWAY SUPERTUBE · EXPRESS', subtitle: 'LOBBY -> CITY -> OCEANIC MALL -> SKYLINE', fontSize: 52, aniso: maxAniso },
-        18, 1.35,
-      );
-      routeStrip.position.set(sx - Math.sign(sx) * 0.24, 4.6, 0);
-      routeStrip.rotation.y = sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      subwayGroup.add(routeStrip);
+    // Raised station boarding curbs along left/right track edges + safety yellow strip
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.8, 0.65, 28)), this.subTileMat);
+      curb.position.set(side * 7.6, 0.32, 14);
+      const yellowEdge = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.24, 0.1, 28)), goldGlowMat);
+      yellowEdge.position.set(side * 5.75, 0.68, 14);
+      subwayGroup.add(curb, yellowEdge);
+
+      const stWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.45, 6.2, 28)), this.subTileMat);
+      stWall.position.set(side * 9.5, 3.1, 14);
+      subwayGroup.add(stWall);
+
+      const tubeGlassSide = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(36, 9.8)), clearGlassMat);
+      tubeGlassSide.position.set(side * 9.3, 4.9, -14);
+      tubeGlassSide.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      subwayGroup.add(tubeGlassSide);
+
+      const routeBuilt = this.createLedMarqueeSign(20, 2.2);
+      routeBuilt.mesh.position.set(side * 9.0, 5.2, 4);
+      routeBuilt.mesh.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      this.subwaySignMats.push(routeBuilt.mat);
+      subwayGroup.add(routeBuilt.mesh);
     }
 
-    // Skylight glass roof + chrome supertube ribs so city lights remain visible overhead
-    const subSkyRoof = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(17.6, 46)), clearGlassMat);
+    // Translucent glass supertube curved roof + chrome supertube ribs + bright LED chevrons
+    const subSkyRoof = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(18.8, 62)), clearGlassMat);
     subSkyRoof.rotation.x = Math.PI * 0.5;
-    subSkyRoof.position.set(0, 8.1, 0);
+    subSkyRoof.position.set(0, 9.8, 0);
     subwayGroup.add(subSkyRoof);
 
-    for (let rz = -20; rz <= 20; rz += 5) {
-      const ribTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(17.6, 0.25, 0.28)), chromeMat);
-      ribTop.position.set(0, 8.0, rz);
+    for (let rz = -30; rz <= 26; rz += 4.5) {
+      const ribTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.0, 0.28, 0.32)), chromeMat);
+      ribTop.position.set(0, 9.7, rz);
       subwayGroup.add(ribTop);
+      for (const sx of [-9.4, 9.4]) {
+        const ribCol = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 9.8, 0.32)), chromeMat);
+        ribCol.position.set(sx, 4.9, rz);
+        subwayGroup.add(ribCol);
+      }
       const ribLed = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(17.2, 0.08, 0.08)),
-        Math.abs(rz) % 10 === 0 ? cyanGlowMat : pinkGlowMat,
+        this.trackGeo(new THREE.BoxGeometry(18.2, 0.1, 0.1)),
+        Math.abs(Math.round(rz)) % 9 === 0 ? cyanGlowMat : pinkGlowMat,
       );
-      ribLed.position.set(0, 7.82, rz);
+      ribLed.position.set(0, 9.45, rz);
       subwayGroup.add(ribLed);
     }
 
-    // Two sleek chrome/neon subway trains zooming past in opposite lanes
+    // Bright interior station/tube illumination so tiles, glass ribs & speeding trains never look dark
+    for (const lz of [16, 0, -18]) {
+      const stLight = new THREE.PointLight(0x8be4ff, 34, 42);
+      stLight.position.set(0, 7.2, lz);
+      subwayGroup.add(stLight);
+    }
+
+    // Underground concrete/brick flanking foundation walls below street level (y: -11.5..0.0) so side views stay solid
+    for (const side of [-1, 1]) {
+      const retaining = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.0, 12.0, 140.0)), brickMats[1]);
+      retaining.position.set(side * 15.5, 2.5, -34.0);
+      subwayGroup.add(retaining);
+    }
+
+    // Two sleek chrome/neon express subway trains zooming past in opposite tracks
     for (let tr = 0; tr < 2; tr++) {
       const tGrp = new THREE.Group();
-      const body = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.8, 3.1, 18.0)), chromeMat);
+      const body = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.8, 3.1, 20.0)), chromeMat);
       body.position.y = 1.65;
       tGrp.add(body);
       const stripe = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(2.86, 0.45, 17.8)),
+        this.trackGeo(new THREE.BoxGeometry(2.86, 0.45, 19.8)),
         tr === 0 ? pinkGlowMat : cyanGlowMat,
       );
       stripe.position.y = 1.4;
       tGrp.add(stripe);
       const head = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.2, 0.5, 0.14)), goldGlowMat);
-      head.position.set(0, 1.5, tr === 0 ? 9.05 : -9.05);
+      head.position.set(0, 1.5, tr === 0 ? 10.05 : -10.05);
       tGrp.add(head);
 
-      const tx = tr === 0 ? -4.8 : 4.8;
-      tGrp.position.set(tx, 0.1, tr === 0 ? -12 : 12);
+      const tx = tr === 0 ? -4.1 : 4.1;
+      tGrp.position.set(tx, 0.1, tr === 0 ? -8 : 10);
       subwayGroup.add(tGrp);
-      this.subwayTrains.push({ group: tGrp, x: tx, z0: tr === 0 ? -18 : 18, speed: tr === 0 ? 34 : -34 });
+      this.subwayTrains.push({ group: tGrp, x: tx, z0: tr === 0 ? -8 : 10, speed: tr === 0 ? 18 : -18 });
     }
 
     // -------------------------------------------------------------------------
-    // 5. UNDERWATER MALL (`z: -168 .. -214`, `y: -12.0 .. 0`)
+    // 7. DEEP MULTI-BAY UNDERWATER MALL (`z: -370 .. -434`, `y: -12.0 .. 0`)
     // -------------------------------------------------------------------------
     const mallGroup = new THREE.Group();
-    mallGroup.position.set(0, -11.5, -190.0);
+    mallGroup.position.set(0, -11.5, -402.0);
     this.root.add(mallGroup);
 
     const mallTileTex = this.createMallCausticFloorTexture(maxAniso);
     const mallFloor = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(24, 0.4, 46)),
+      this.trackGeo(new THREE.BoxGeometry(26, 0.4, 58)),
       this.trackMat(new THREE.MeshStandardMaterial({ map: mallTileTex, roughness: 0.16, metalness: 0.42 })),
     );
     mallFloor.position.set(0, -0.2, 0);
     mallGroup.add(mallFloor);
 
+    this.mallFacadeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: mallTileTex,
+        color: 0x62d8ff,
+        roughness: 0.24,
+        metalness: 0.35,
+      }),
+    );
+
     // Translucent water surface ceiling shimmering overhead
-    const waterCeiling = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(24, 46)), waterGlassMat);
+    const waterCeiling = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(26, 58)), waterGlassMat);
     waterCeiling.rotation.x = Math.PI * 0.5;
-    waterCeiling.position.set(0, 11.2, 0);
+    waterCeiling.position.set(0, 11.4, 0);
     mallGroup.add(waterCeiling);
 
-    // Underwater glass storefronts & escalators
+    // Submerged plaza arches & coral pillars across the deep 58m atrium
+    for (let mz = -22; mz <= 22; mz += 11) {
+      const archTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(23.6, 0.5, 0.5)), cyanGlowMat);
+      archTop.position.set(0, 10.6, mz);
+      mallGroup.add(archTop);
+      for (const side of [-1, 1]) {
+        const col = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.95, 11.0, 0.95)), this.mallFacadeMat);
+        col.position.set(side * 11.2, 5.5, mz);
+        mallGroup.add(col);
+      }
+    }
+
+    // Underwater glass storefronts, textured bays & slanted glowing escalators
     for (const side of [-1, 1]) {
-      const storeWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.4, 9.6, 44)), waterGlassMat);
-      storeWall.position.set(side * 11.4, 4.8, 0);
+      const storeWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.45, 9.8, 56)), waterGlassMat);
+      storeWall.position.set(side * 11.8, 4.9, 0);
       mallGroup.add(storeWall);
 
-      const mallSign = this.makeSignMesh(
-        {
-          w: 720, h: 200, bgTop: '#08264c', bgBot: '#090928', border: '#54e8ff',
-          title: side < 0 ? 'OCEANIC PLAZA' : 'SUBMERGED ARCADE',
-          subtitle: 'LEVEL B2 · UNDERWATER MALL', fontSize: 56, aniso: maxAniso,
-        },
-        9.4, 2.5,
-      );
-      mallSign.position.set(side * 10.9, 6.2, -2);
-      mallSign.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      mallGroup.add(mallSign);
+      const texturedBay = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(16, 7.6)), this.mallFacadeMat);
+      texturedBay.position.set(side * 12.1, 4.6, -12);
+      texturedBay.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      mallGroup.add(texturedBay);
+
+      const mallBuilt = this.createLedMarqueeSign(10.0, 2.8);
+      mallBuilt.mesh.position.set(side * 11.3, 6.5, 3);
+      mallBuilt.mesh.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      this.underwaterMallSignMats.push(mallBuilt.mat);
+      mallGroup.add(mallBuilt.mesh);
 
       const gifFront = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(7.2, 4.0)), this.gifShaderMats[side < 0 ? 0 : 1]);
-      gifFront.position.set(side * 10.9, 2.4, 5.5);
+      gifFront.position.set(side * 11.3, 2.5, 14.0);
       gifFront.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
       mallGroup.add(gifFront);
 
       // Slanted chrome & glowing cyan escalators
-      const esc = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.2, 0.35, 11.0)), chromeMat);
-      esc.position.set(side * 5.2, 3.2, 0);
-      esc.rotation.x = -0.45;
-      mallGroup.add(esc);
-      const escLed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.26, 0.12, 11.0)), side < 0 ? cyanGlowMat : pinkGlowMat);
-      escLed.position.set(side * 5.2, 3.45, 0);
-      escLed.rotation.x = -0.45;
-      mallGroup.add(escLed);
+      for (const ez of [-7, 9]) {
+        const esc = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.2, 0.35, 11.0)), chromeMat);
+        esc.position.set(side * 5.6, 3.2, ez);
+        esc.rotation.x = ez < 0 ? -0.45 : 0.45;
+        mallGroup.add(esc);
+        const escLed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.26, 0.12, 11.0)), side < 0 ? cyanGlowMat : pinkGlowMat);
+        escLed.position.set(side * 5.6, 3.45, ez);
+        escLed.rotation.x = esc.rotation.x;
+        mallGroup.add(escLed);
+      }
     }
 
-    this.underwaterCausticLight = new THREE.PointLight(0x46e6ff, 24, 48);
-    this.underwaterCausticLight.position.set(0, 8.5, -190.0);
+    this.underwaterCausticLight = new THREE.PointLight(0x46e6ff, 26, 62);
+    this.underwaterCausticLight.position.set(0, 8.5, -402.0);
     this.root.add(this.underwaterCausticLight);
 
     // Rising translucent air bubbles inside underwater mall
@@ -988,12 +1255,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const bubMat = this.trackMat(
       new THREE.MeshBasicMaterial({ color: 0xb6f4ff, transparent: true, opacity: 0.65 }),
     );
-    this.underwaterBubbles = new THREE.InstancedMesh(bubGeo, bubMat, 160);
-    for (let i = 0; i < 160; i++) {
+    this.underwaterBubbles = new THREE.InstancedMesh(bubGeo, bubMat, 200);
+    for (let i = 0; i < 200; i++) {
       this.bubbleData.push({
-        x: (rng() - 0.5) * 18,
-        y0: rng() * 11,
-        z: -170 - rng() * 42,
+        x: (rng() - 0.5) * 20,
+        y0: rng() * 11.2,
+        z: -373 - rng() * 58,
         speed: 2.2 + rng() * 2.8,
         s: 0.55 + rng() * 1.4,
       });
@@ -1001,65 +1268,84 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.root.add(this.underwaterBubbles);
 
     // -------------------------------------------------------------------------
-    // 6. GIANT IRIDESCENT BUTTERFLY RIDE OVER THE FILLED CITY (`y: 31, z: -238`)
+    // 8. SCARY-COOL GIANT BUTTERFLY / DRAGONFLY RIDE (`y: 31, z: -454`)
     // -------------------------------------------------------------------------
     this.butterflyGroup = new THREE.Group();
-    this.butterflyGroup.position.set(0, 31.0, -238.0);
+    this.butterflyGroup.position.set(0, 31.0, -454.0);
     this.root.add(this.butterflyGroup);
 
     const thorax = new THREE.Mesh(
-      this.trackGeo(new THREE.CapsuleGeometry(0.42, 3.2, 6, 12)),
-      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x160a28, metalness: 0.72, roughness: 0.25 })),
+      this.trackGeo(new THREE.CapsuleGeometry(0.46, 3.6, 6, 12)),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x160a28, metalness: 0.78, roughness: 0.22 })),
     );
     thorax.rotation.x = Math.PI * 0.5;
     this.butterflyGroup.add(thorax);
+    // Scary-cool glowing predator compound eyes & chitin horns
+    for (const ex of [-0.32, 0.32]) {
+      const predEye = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.24, 10, 8)), redLedMat);
+      predEye.position.set(ex, 0.22, -2.15);
+      const horn = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.08, 0.9, 6)), chromeMat);
+      horn.position.set(ex * 1.3, 0.45, -2.55);
+      horn.rotation.x = -0.9;
+      this.butterflyGroup.add(predEye, horn);
+    }
 
     const wingTex = this.createMonarchWingTexture(maxAniso);
-    const wingMat = this.trackMat(
+    this.wingMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         map: wingTex,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.96,
         side: THREE.DoubleSide,
       }),
     );
-    const wingGeo = this.trackGeo(new THREE.PlaneGeometry(8.2, 6.4));
+    this.wingMat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `#include <dithering_fragment>
+        float wingLuma = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));
+        gl_FragColor.a *= smoothstep(0.06, 0.24, wingLuma);
+        if (gl_FragColor.a < 0.05) discard;`,
+      );
+    };
+    const wingGeo = this.trackGeo(new THREE.PlaneGeometry(8.6, 6.6));
     this.wingL = new THREE.Group();
     this.wingR = new THREE.Group();
-    const wingMeshL = new THREE.Mesh(wingGeo, wingMat);
+    const wingMeshL = new THREE.Mesh(wingGeo, this.wingMat);
     wingMeshL.rotation.x = -Math.PI * 0.5;
-    wingMeshL.position.set(-4.1, 0, 0);
+    wingMeshL.position.set(-4.3, 0, 0);
     this.wingL.add(wingMeshL);
 
-    const wingMeshR = new THREE.Mesh(wingGeo, wingMat);
+    const wingMeshR = new THREE.Mesh(wingGeo, this.wingMat);
     wingMeshR.rotation.x = -Math.PI * 0.5;
     wingMeshR.scale.x = -1;
-    wingMeshR.position.set(4.1, 0, 0);
+    wingMeshR.position.set(4.3, 0, 0);
     this.wingR.add(wingMeshR);
 
     this.butterflyGroup.add(this.wingL, this.wingR);
-    const bflyGlow = new THREE.PointLight(0xff52d9, 16, 30);
+    const bflyGlow = new THREE.PointLight(0xff428a, 18, 34);
     bflyGlow.position.set(0, 2.2, 0);
     this.butterflyGroup.add(bflyGlow);
 
     // -------------------------------------------------------------------------
-    // 7. SPACE TRAVEL SEQUENCE (`y: 96, z: -278`, stars + night Earth, ZERO pink ball)
+    // 9. SPACE TRAVEL SEQUENCE (`y: 96, z: -312`, stars + night Earth, ZERO pink ball)
     // -------------------------------------------------------------------------
     const earthTex = this.createEarthNightTexture(maxAniso);
+    this.earthMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: earthTex,
+        emissiveMap: earthTex,
+        emissive: new THREE.Color(0xc4b8ff),
+        emissiveIntensity: 1.25,
+        roughness: 0.34,
+        metalness: 0.14,
+      }),
+    );
     this.earthGlobe = new THREE.Mesh(
       this.trackGeo(new THREE.SphereGeometry(34.0, 42, 30)),
-      this.trackMat(
-        new THREE.MeshStandardMaterial({
-          map: earthTex,
-          emissiveMap: earthTex,
-          emissive: new THREE.Color(0xb88eff),
-          emissiveIntensity: 1.25,
-          roughness: 0.34,
-          metalness: 0.14,
-        }),
-      ),
+      this.earthMat,
     );
-    this.earthGlobe.position.set(20, 96, -278);
+    this.earthGlobe.position.set(20, 96, -494);
     this.root.add(this.earthGlobe);
 
     const atmo = new THREE.Mesh(
@@ -1079,7 +1365,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     // Orbiting relay satellite
     this.satelliteGroup = new THREE.Group();
-    this.satelliteGroup.position.set(-18, 98, -268);
+    this.satelliteGroup.position.set(-18, 98, -484);
     const satCore = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.4, 1.4, 1.8)), goldMat);
     const satPanel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(6.8, 0.08, 1.8)), cyanGlowMat);
     this.satelliteGroup.add(satCore, satPanel);
@@ -1093,7 +1379,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       const th = rng() * Math.PI * 2;
       const rad = 60 + rng() * 110;
       const sx = Math.cos(th) * rad;
-      const sz = -278 + Math.sin(th) * rad;
+      const sz = -494 + Math.sin(th) * rad;
       const sy = 68 + rng() * 95;
       this._tmpPos.set(sx, sy, sz);
       this._tmpQuat.identity();
@@ -1105,10 +1391,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.root.add(this.starMesh);
 
     // -------------------------------------------------------------------------
-    // 8. AIRPLANE WING + CONTINUOUSLY FLYING HOLLYWOOD SUNSHINE BLIMP (`z: -322`)
+    // 10. AIRPLANE WING + CONTINUOUSLY FLYING HOLLYWOOD SUNSHINE BLIMP (`z: -540`)
     // -------------------------------------------------------------------------
     const airplaneGroup = new THREE.Group();
-    airplaneGroup.position.set(-9.2, 36.8, -298.0);
+    airplaneGroup.position.set(-9.2, 36.8, -516.0);
     this.root.add(airplaneGroup);
 
     const winFrameTop = new THREE.Mesh(boxGeo, chromeMat);
@@ -1125,7 +1411,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     airplaneGroup.add(winFrameTop, winFrameBot, jetWing, wingLed);
 
     this.blimpGroup = new THREE.Group();
-    this.blimpGroup.position.set(0, 38.5, -322.0);
+    this.blimpGroup.position.set(0, 38.5, -540.0);
     this.root.add(this.blimpGroup);
 
     const hullGeo = this.trackGeo(new THREE.SphereGeometry(1, 24, 16));
@@ -1133,26 +1419,26 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.blimpGroup.add(
       new THREE.Mesh(hullGeo, this.trackMat(new THREE.MeshStandardMaterial({ color: 0xded4ff, metalness: 0.85, roughness: 0.22 }))),
     );
-    const blimpTex = this.createSignTexture({
-      w: 1280, h: 340, bgTop: '#240548', bgBot: '#0f021f', border: '#ffd670',
-      title: 'HOLLYWOOD SUNSHINE', subtitle: 'SKYLINE AIRSHIP',
-      fontSize: 82, aniso: maxAniso, titleColor: '#fff2ba',
-    });
-    const blimpMat = this.trackMat(new THREE.MeshBasicMaterial({ map: blimpTex }));
-    const bannerGeo = this.trackGeo(new THREE.PlaneGeometry(13.8, 3.5));
+    // Cleanly offset chrome marquee backing pods + animated LED Hollywood Sunshine Sign Zip (`z = ±4.16`, zero z-fighting, zero sketch!)
+    const blimpBuilt = this.createLedMarqueeSign(14.2, 3.6);
+    this.blimpSignMat = blimpBuilt.mat;
+    const blimpFrameGeo = this.trackGeo(new THREE.BoxGeometry(14.6, 3.9, 0.22));
     for (const s of [1, -1]) {
-      const b = new THREE.Mesh(bannerGeo, blimpMat);
-      b.position.set(0, 0, s * 3.9);
+      const pod = new THREE.Mesh(blimpFrameGeo, darkMetalMat);
+      pod.position.set(0, 0, s * 3.98);
+      this.blimpGroup.add(pod);
+      const b = s > 0 ? blimpBuilt.mesh : new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(14.2, 3.6)), this.blimpSignMat);
+      b.position.set(0, 0, s * 4.16);
       b.rotation.y = s > 0 ? 0 : Math.PI;
       this.blimpGroup.add(b);
     }
 
-    // Optional real dropped cigarette-pack texture slot (ONLY visible if user drops real asset — never faked!)
+    // Optional real dropped 3.png Hollywood Sunshine Pack slot cleanly offset next to LED banner
     this.blimpPackMat = this.trackMat(
       new THREE.MeshBasicMaterial({ map: assets.brandTextures.hollywoodPack ?? null, transparent: true }),
     );
-    this.blimpPackPlane = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.6, 3.8)), this.blimpPackMat);
-    this.blimpPackPlane.position.set(-8.6, 0, 3.92);
+    this.blimpPackPlane = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.4, 3.4)), this.blimpPackMat);
+    this.blimpPackPlane.position.set(-9.4, 0, 4.02);
     this.blimpPackPlane.visible = Boolean(assets.brandTextures.hollywoodPack);
     this.blimpGroup.add(this.blimpPackPlane);
 
@@ -1173,79 +1459,116 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // 9. LIVE ARENA SHOW + EXECUTIVE PRODUCED BY ALEXANDER CLARK + CROWD SURF + lottydarko
+    // 11. LIVE ARENA SHOW (GROUNDED ARTIST, TEXTURED STAGE, RIG, SPEAKERS, MIC) + CROWD SURF + lottydarko
     // -------------------------------------------------------------------------
     const showGroup = new THREE.Group();
-    showGroup.position.set(0, 0, -350.0);
+    showGroup.position.set(0, 0, -568.0);
     this.root.add(showGroup);
 
-    const stageDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(21, 1.9, 8.8)), darkMetalMat);
+    const stageDeckTex = this.createStageDeckTexture(maxAniso);
+    this.stageDeckMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ map: stageDeckTex, roughness: 0.38, metalness: 0.28 }),
+    );
+    const stageDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(21, 1.9, 9.2)), this.stageDeckMat);
     stageDeck.position.set(0, 0.95, 0);
     showGroup.add(stageDeck);
-    const stageRim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(21.2, 0.16, 8.95)), pinkGlowMat);
-    stageRim.position.set(0, 1.88, 0);
+    const stageRim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(21.22, 0.14, 9.38)), pinkGlowMat);
+    stageRim.position.set(0, 1.78, 0);
     showGroup.add(stageRim);
 
+    // Front stage riser steps & wedge floor monitors + mic stand
+    for (let st = 0; st < 3; st++) {
+      const step = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.2, 0.45, 0.65)), darkMetalMat);
+      step.position.set(-6.4, 0.24 + st * 0.48, 4.95 - st * 0.45);
+      showGroup.add(step);
+    }
+    for (const mx of [-2.1, -0.7, 0.7, 2.1]) {
+      const monitor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.68, 0.34, 0.46)), darkMetalMat);
+      monitor.position.set(mx, 2.07, 2.25);
+      monitor.rotation.x = -0.45;
+      showGroup.add(monitor);
+    }
+    const micBase = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.06, 12)), chromeMat);
+    micBase.position.set(0, 1.93, 0.65);
+    const micPole = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.48, 8)), chromeMat);
+    micPole.position.set(0, 2.68, 0.65);
+    const micHead = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.065, 10, 8)), chromeMat);
+    micHead.position.set(0, 3.44, 0.56);
+    showGroup.add(micBase, micPole, micHead);
+
+    // Aluminum overhead lighting truss pillars + crossbars
+    for (const tx of [-9.4, 9.4]) {
+      for (const tz of [-3.6, 2.2]) {
+        const trussCol = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.36, 10.6, 0.36)), chromeMat);
+        trussCol.position.set(tx, 7.2, tz);
+        showGroup.add(trussCol);
+      }
+    }
+    const trussHeader = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.2, 0.42, 0.42)), chromeMat);
+    trussHeader.position.set(0, 12.4, -1.2);
+    showGroup.add(trussHeader);
+
+    // Multi-woofer line-array PA speaker stacks
     for (const sx of [-8.8, 8.8]) {
-      const spk = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.4, 5.4, 2.2)), darkMetalMat);
-      spk.position.set(sx, 4.6, -1.2);
+      const spk = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.6, 5.8, 2.2)), darkMetalMat);
+      spk.position.set(sx, 4.8, -1.2);
       showGroup.add(spk);
-      const cone = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.8, 4.6, 0.18)), violetGlowMat);
-      cone.position.set(sx, 4.6, 0.0);
-      showGroup.add(cone);
+      for (let w = 0; w < 3; w++) {
+        const wooferRim = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(0.62, 0.08, 8, 18)), chromeMat);
+        wooferRim.position.set(sx, 3.1 + w * 1.65, -0.08);
+        const wooferLed = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.46, 0.46, 0.08, 16)), w === 1 ? pinkGlowMat : violetGlowMat);
+        wooferLed.rotation.x = Math.PI * 0.5;
+        wooferLed.position.set(sx, 3.1 + w * 1.65, -0.06);
+        showGroup.add(wooferRim, wooferLed);
+      }
     }
 
     const stageBackwall = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(16, 7.6)), this.gifShaderMats[2]);
     stageBackwall.position.set(0, 5.8, -3.4);
     showGroup.add(stageBackwall);
 
-    // Real Lotty Performer (ZERO fake mannequin fallback!)
+    // Real Grounded Lotty Performer on stage deck (y = 1.90, ZERO gold chest glow, ZERO floating)
     this.stagePerformer = new ManActor(assets, maxAniso, { lotty: true, modelSlot: 'lotty', cloneMaterials: true });
-    this.stagePerformer.root.position.set(0, 1.9, -0.8);
-    this.stagePerformer.root.scale.setScalar(1.35);
+    this.stagePerformer.root.position.set(0, 1.90, 0.12);
+    this.stagePerformer.root.scale.setScalar(1.38);
     showGroup.add(this.stagePerformer.root);
 
-    const alexBanner = this.makeSignMesh(
-      {
-        w: 1280, h: 280, bgTop: '#1a0634', bgBot: '#090216', border: '#ff52d9',
-        title: 'ALEXANDER CLARK', subtitle: 'EXECUTIVE PRODUCED BY', subtitleTop: true,
-        fontSize: 78, aniso: maxAniso,
-      },
-      12.4, 2.7,
-    );
-    alexBanner.position.set(0, 9.8, -2.1);
-    showGroup.add(alexBanner);
+    // Executive Produced By Alexander Clark Sign Zip Banner (`sign-executive-produced-alexander-clark.png`)
+    const alexBuilt = this.createLedMarqueeSign(12.8, 2.8);
+    this.alexSignMat = alexBuilt.mat;
+    alexBuilt.mesh.position.set(0, 9.8, -2.0);
+    showGroup.add(alexBuilt.mesh);
 
-    const beamGeo = this.trackGeo(new THREE.ConeGeometry(2.8, 19, 14, 1, true));
+    const beamGeo = this.trackGeo(new THREE.ConeGeometry(2.6, 19, 14, 1, true));
     beamGeo.translate(0, -9.5, 0);
     for (let b = 0; b < 6; b++) {
       const beam = new THREE.Mesh(
         beamGeo,
         this.trackMat(
           new THREE.MeshBasicMaterial({
-            color: b % 2 === 0 ? 0xff42c8 : 0x9b44ff,
-            transparent: true, opacity: 0.16, depthWrite: false,
+            color: b % 2 === 0 ? 0xff42c8 : 0x7b48ff,
+            transparent: true, opacity: 0.11, depthWrite: false,
             blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
           }),
         ),
       );
-      beam.position.set(-7.5 + b * 3.0, 12.6, -1.2);
+      beam.position.set(-7.5 + b * 3.0, 12.2, -1.2);
       this.laserBeams.push(beam);
       showGroup.add(beam);
     }
-    const stageSpot = new THREE.SpotLight(0xff6ee2, 42, 34, 0.56, 0.5, 1.3);
-    stageSpot.position.set(0, 13.5, -341);
-    stageSpot.target.position.set(0, 3.2, -350);
+    const stageSpot = new THREE.SpotLight(0xd8c6ff, 22, 34, 0.58, 0.65, 1.2);
+    stageSpot.position.set(0, 13.0, -559);
+    stageSpot.target.position.set(0, 2.8, -568);
     this.root.add(stageSpot, stageSpot.target);
 
-    // Crowd-surfing real ManActor (ZERO fake mannequin!)
+    // Crowd-surfing real ManActor: STRICTLY gated on real loaded crowd-*.glb (zero random floating Lotty!)
     this.surfActor = new ManActor(assets, maxAniso, { lotty: true, modelSlot: 'lotty', cloneMaterials: true });
-    this.surfActor.root.position.set(0, 2.35, -366.5);
+    this.surfActor.root.position.set(0, 2.05, -584.5);
     this.surfActor.root.rotation.set(-Math.PI * 0.44, 0.15, 0);
     this.surfActor.root.scale.setScalar(1.22);
+    this.surfActor.root.visible = assets.crowdGlbs.length > 0;
     this.root.add(this.surfActor.root);
 
-    // Container for real loaded crowd-*.glb models across city, subway, pit, bleachers & court
     this.root.add(this.realCrowdContainer);
 
     const confGeo = this.trackGeo(new THREE.PlaneGeometry(0.16, 0.16));
@@ -1254,26 +1577,20 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.confettiData.push({
         x: ((i * 23) % 24) - 12,
         y0: (i * 0.7) % 12,
-        z: -344 - ((i * 1.35) % 115),
+        z: -562 - ((i * 1.35) % 115),
         speed: 1.9 + (i % 5) * 0.6,
         ph: i * 0.85,
       });
     }
     this.root.add(this.confettiMesh);
 
-    // lottydarko prism marquee (`z = -386`)
+    // lottydarko prism marquee (`sign-lottydarko.png`, z = -604)
     this.lottyPrism = new THREE.Group();
-    this.lottyPrism.position.set(0, 5.0, -386.0);
+    this.lottyPrism.position.set(0, 5.0, -604.0);
     this.root.add(this.lottyPrism);
-    this.defaultLottyTex = this.createSignTexture({
-      w: 1024, h: 420, bgTop: '#29064a', bgBot: '#090218', border: '#ff36d1',
-      title: 'lottydarko', subtitle: 'RAINDROPS VISUAL', fontSize: 120, aniso: maxAniso, lowercase: true,
-    });
-    this.lottyFaceMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ map: assets.brandTextures.lottydarko ?? this.defaultLottyTex, side: THREE.DoubleSide }),
-    );
-    const lottyFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(8.4, 3.45)), this.lottyFaceMat);
-    this.lottyPrism.add(lottyFace);
+    const lottyBuilt = this.createLedMarqueeSign(8.8, 3.6);
+    this.lottyFaceMat = lottyBuilt.mat;
+    this.lottyPrism.add(lottyBuilt.mesh);
     for (const s of [-1, 1]) {
       const fin = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.2, 4.1, 0.18)), s < 0 ? pinkGlowMat : violetGlowMat);
       fin.position.set(s * 5.0, 0, 0);
@@ -1282,10 +1599,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // 10. VIP DINNER BOOTH + IG PHONE (mounts real baddie-*.glb ONLY; zero fake body!)
+    // 12. VIP DINNER BOOTH (ONE PHONE ONLY — in real baddie-blonde-phone-meshy.glb's hand!)
     // -------------------------------------------------------------------------
     const dinnerGroup = new THREE.Group();
-    dinnerGroup.position.set(5.5, 0, -414.2);
+    dinnerGroup.position.set(5.5, 0, -632.2);
     dinnerGroup.rotation.y = -0.22;
     this.root.add(dinnerGroup);
 
@@ -1327,37 +1644,34 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     boothSeat.position.set(0, 0.72, -1.55);
     dinnerGroup.add(boothSeat);
 
-    // Mount slot for real Meshy baddie-*.glb when loaded
-    this.baddieMount.position.set(0, 0.45, -1.12);
+    const boothBack = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(4.0, 2.8, 0.28)),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x220c38, roughness: 0.65, metalness: 0.18 })),
+    );
+    boothBack.position.set(0, 1.5, -2.18);
+    dinnerGroup.add(boothBack);
+    const boothTrim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.06, 0.08, 0.32)), goldGlowMat);
+    boothTrim.position.set(0, 2.88, -2.18);
+    dinnerGroup.add(boothTrim);
+
+    this.baddieMount.position.set(0, 0.45, -1.08);
     dinnerGroup.add(this.baddieMount);
 
-    // Hovering luminous IG Live phone on sleek chrome stand + selfie flash
-    this.igPhoneGroup = new THREE.Group();
-    this.igPhoneGroup.position.set(0.32, 1.48, -0.45);
-    dinnerGroup.add(this.igPhoneGroup);
-    const phoneBody = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 0.58, 0.04)), darkMetalMat);
-    const phoneScreen = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(0.28, 0.52)),
-      this.trackMat(new THREE.MeshBasicMaterial({ map: this.createIgPhoneTexture(maxAniso) })),
-    );
-    phoneScreen.position.z = 0.025;
-    this.igPhoneGroup.add(phoneBody, phoneScreen);
-    this.igPhoneGroup.rotation.y = -0.32;
-
-    this.igPhoneFlash = new THREE.PointLight(0xffb8f6, 12, 10);
-    this.igPhoneFlash.position.set(0.32, 1.54, -0.38);
+    this.igPhoneFlash = new THREE.PointLight(0xffcaf8, 14, 10);
+    this.igPhoneFlash.position.set(0.15, 1.85, -0.2);
     dinnerGroup.add(this.igPhoneFlash);
 
-    const dinerWarm = new THREE.PointLight(0xffb86b, 10, 11);
+    const dinerWarm = new THREE.PointLight(0xffb86b, 11, 11);
     dinerWarm.position.set(0, 2.8, 0);
     dinnerGroup.add(dinerWarm);
 
     // -------------------------------------------------------------------------
-    // 11. LIVE COURTSIDE ARENA + RAINDROPS IN THE NIGHT SKYLINE FINALE
+    // 13. LIVE COURTSIDE ARENA + RAINDROPS IN THE NIGHT SKYLINE FINALE (`z: -660..-686`)
     // -------------------------------------------------------------------------
     const courtGroup = new THREE.Group();
-    courtGroup.position.set(0, 0, -442.0);
+    courtGroup.position.set(0, 0, -660.0);
     this.root.add(courtGroup);
+    courtGroup.add(this.realCourtContainer);
 
     const courtFloor = new THREE.Mesh(
       this.trackGeo(new THREE.PlaneGeometry(24, 28)),
@@ -1391,15 +1705,15 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.trackGeo(new THREE.SphereGeometry(0.22, 12, 10)),
       this.trackMat(new THREE.MeshStandardMaterial({ color: 0xff7b28, roughness: 0.5 })),
     );
-    this.basketball.position.set(0, 1.2, -442.0);
+    this.basketball.position.set(0, 1.2, -660.0);
     this.root.add(this.basketball);
 
-    const ribbonMarquee = this.createMarqueeMesh('ARENA NIGHTS · LIVE', 'SOUTH LA COURTSIDE', 24, 1.4, maxAniso);
     for (const sx of [-12.2, 12.2]) {
-      const b = ribbonMarquee.clone();
-      b.position.set(sx, 0.72, 0);
-      b.rotation.y = sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      courtGroup.add(b);
+      const ribBuilt = this.createLedMarqueeSign(24, 1.55);
+      ribBuilt.mesh.position.set(sx, 0.78, 0);
+      ribBuilt.mesh.rotation.y = sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      this.courtsideSignMats.push(ribBuilt.mat);
+      courtGroup.add(ribBuilt.mesh);
       for (let tier = 0; tier < 3; tier++) {
         const bleacher = new THREE.Mesh(boxGeo, darkMetalMat);
         bleacher.scale.set(2.4, 0.6, 24);
@@ -1409,24 +1723,19 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     const courtLight = new THREE.PointLight(0xffe0ff, 22, 42);
-    courtLight.position.set(0, 12, -442);
+    courtLight.position.set(0, 12, -660);
     this.root.add(courtLight);
 
-    // Monumental RAINDROPS IN THE NIGHT Finale Title (`z = -468`)
+    // Monumental Finale Title (`sign-raindrops-in-the-night.png`, z = -686) — ZERO Studio text, ZERO "a visual 3d album"!
     this.finaleGroup = new THREE.Group();
-    this.finaleGroup.position.set(0, 11.4, -468.0);
+    this.finaleGroup.position.set(0, 11.4, -686.0);
     this.root.add(this.finaleGroup);
 
-    const finaleSign = this.makeSignMesh(
-      {
-        w: 1600, h: 360, bgTop: '#180530', bgBot: '#070112', border: '#ff42d6',
-        title: 'RAINDROPS IN THE NIGHT', subtitle: 'A 3D VISUAL ALBUM', fontSize: 92, aniso: maxAniso,
-      },
-      18.5, 4.2,
-    );
-    const finaleFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.2, 4.7, 0.45)), goldMat);
+    const finaleBuilt = this.createLedMarqueeSign(19.0, 4.6);
+    this.finaleSignMat = finaleBuilt.mat;
+    const finaleFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.6, 5.1, 0.45)), goldMat);
     finaleFrame.position.z = -0.28;
-    this.finaleGroup.add(finaleSign, finaleFrame);
+    this.finaleGroup.add(finaleBuilt.mesh, finaleFrame);
     for (const fx of [-9.8, 9.8]) {
       const pylon = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 16.0, 0.42)), chromeMat);
       pylon.position.set(fx, -6.2, -0.35);
@@ -1434,28 +1743,25 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // 12. TV IN THE DARK -> TV STATIC -> PITCH-BLACK EYE ROOM (`z: -494 .. -528`)
+    // 14. TV IN THE DARK -> TV STATIC -> PITCH-BLACK EYE ROOM (`z: -704 .. -746`)
     // -------------------------------------------------------------------------
     const darkChamber = new THREE.Group();
     this.root.add(darkChamber);
 
-    // Pitch-black blackout shell enclosing the TV & Eye Room seamlessly (zero wall/floor edge!)
     const voidMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide }));
-    const blackShell = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(44, 34, 48)), voidMat);
-    blackShell.position.set(0, 8, -512);
+    const blackShell = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(44, 34, 52)), voidMat);
+    blackShell.position.set(0, 8, -730);
     darkChamber.add(blackShell);
 
-    // Subtle dark-void gate curtain behind finale so camera flies cleanly into darkness
     this.darknessMask = new THREE.Mesh(
       this.trackGeo(new THREE.BoxGeometry(28, 20, 0.3)),
       this.trackMat(new THREE.MeshBasicMaterial({ color: 0x000000 })),
     );
-    this.darknessMask.position.set(0, 6, -482);
+    this.darknessMask.position.set(0, 6, -700);
     darkChamber.add(this.darknessMask);
 
-    // Textured retro CRT Television in the dark (`z = -498`)
     const tvHousing = new THREE.Group();
-    tvHousing.position.set(0, 2.9, -498.0);
+    tvHousing.position.set(0, 2.9, -716.0);
     darkChamber.add(tvHousing);
 
     const crtPlasticTex = this.createCrtPlasticTexture(maxAniso);
@@ -1466,7 +1772,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     tvBody.position.z = -1.1;
     tvHousing.add(tvBody);
 
-    // Subtle CRT static glow screen (facing camera at z = -497.9)
     this.tvStaticMat = this.trackMat(
       new THREE.ShaderMaterial({
         uniforms: { uTime: { value: 0 }, uMorph: { value: 0 } },
@@ -1485,12 +1790,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     tvHousing.add(tvStand);
 
     const tvGlow = new THREE.PointLight(0xb288ff, 6.5, 11);
-    tvGlow.position.set(0, 3.0, -495.5);
+    tvGlow.position.set(0, 3.0, -713.5);
     darkChamber.add(tvGlow);
 
-    // Pitch-black Eye Room behind the CRT static (`z: -512 .. -522`): eyes only, slanting wider toward viewer, plus Lotty spotlit!
     const eyeGraze = new THREE.DirectionalLight(0xc8bedc, 0.28);
-    eyeGraze.position.set(0.4, 3.8, -504);
+    eyeGraze.position.set(0.4, 3.8, -722);
     darkChamber.add(eyeGraze);
 
     const eyeBallGeo = this.trackGeo(this.buildFrontPlanarEyeballGeo());
@@ -1518,13 +1822,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       );
     });
 
-    // Big back wall of eyes (`z = -521`) + left/right walls slanting outward toward camera with larger foreground eyes
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 6; c++) {
         const ex = (c - 2.5) * 1.48;
         const ey = 0.65 + r * 1.06;
         const eGroup = this.spawnEyeDome(eyeBallGeo, eyeMats[(r + c) % 3], lidMat, 0.72, 0.46, 0.44);
-        eGroup.group.position.set(ex, ey, -520.2);
+        eGroup.group.position.set(ex, ey, -738.2);
         darkChamber.add(eGroup.group);
         this.introEyes.push(eGroup);
       }
@@ -1532,9 +1835,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     for (const side of [-1, 1]) {
       for (let depth = 0; depth < 3; depth++) {
         const f = depth / 2;
-        const ez = -518.5 + f * 6.0;
-        const ex = side * (4.6 + f * 1.55); // flares outward as it comes forward
-        const scale = 0.85 + f * 0.42; // gets bigger as it comes towards us
+        const ez = -736.5 + f * 6.0;
+        const ex = side * (4.6 + f * 1.55);
+        const scale = 0.85 + f * 0.42;
         for (let r = 0; r < 3; r++) {
           const eGroup = this.spawnEyeDome(eyeBallGeo, eyeMats[(r + depth) % 3], lidMat, 0.74 * scale, 0.48 * scale, 0.46 * scale);
           eGroup.group.position.set(ex, 0.85 + r * 1.28, ez);
@@ -1545,17 +1848,15 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // Dedicated Lotty Spotlit in the dark Eye Room (real .vsplat ManActor)
     this.eyeRoomActor = new ManActor(assets, maxAniso, { lotty: true, modelSlot: 'lotty', cloneMaterials: true });
-    this.eyeRoomActor.root.position.set(0, 0, -514.2);
+    this.eyeRoomActor.root.position.set(0, 0, -732.2);
     darkChamber.add(this.eyeRoomActor.root);
 
     const eyeSpot = new THREE.SpotLight(0xf6f0ea, 9.5, 10, 0.36, 0.75, 1.5);
-    eyeSpot.position.set(0.6, 4.2, -510.8);
-    eyeSpot.target.position.set(0, 1.0, -514.2);
+    eyeSpot.position.set(0.6, 4.2, -728.8);
+    eyeSpot.target.position.set(0, 1.0, -732.2);
     darkChamber.add(eyeSpot, eyeSpot.target);
 
-    // Mount any preloaded real people GLBs right away
     this.syncRealPeopleAndBrands(assets);
   }
 
@@ -1582,33 +1883,189 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   }
 
   private syncRealPeopleAndBrands(assets: AssetStore): void {
+    const geminiKeys = Object.keys(assets.geminiTextures).sort().join(',');
     const sig = [
       assets.crowdGlbs.map((m) => m.filename).join(','),
       assets.baddieGlbs.map((m) => m.filename).join(','),
+      assets.propGlbs.map((m) => m.filename).join(','),
+      assets.courtGlbs.map((m) => m.filename).join(','),
+      assets.dirtbikeGlbs.map((m) => m.filename).join(','),
+      assets.dirtbikeRiderGlbs.map((m) => m.filename).join(','),
       assets.status.brandTextureNames.empire ?? '',
       assets.status.brandTextureNames.hollywoodPack ?? '',
       assets.status.brandTextureNames.lottydarko ?? '',
+      assets.status.empireVideoName ?? '',
+      assets.signTextures.map((s) => s.filename).join(','),
+      assets.customTextures.map((t) => t.filename).join(','),
+      geminiKeys,
     ].join('|');
 
     if (sig === this.lastPeopleSignature) return;
     this.lastPeopleSignature = sig;
 
-    // Update optional authentic brand textures without ever faking them
-    if (this.empireFaceMat) {
-      this.empireFaceMat.map = assets.brandTextures.empire ?? this.defaultEmpireTex;
-      this.empireFaceMat.needsUpdate = true;
+    // 1) Bind Gemini PS2-poly graphics AND cycle ALL loaded custom tex-* textures across city/stage surfaces
+    const g = assets.geminiTextures;
+    const texCycle = (idx: number): THREE.Texture | null =>
+      assets.customTextures.length > 0 ? assets.customTextures[idx % assets.customTextures.length].texture : null;
+
+    if (this.brickMats.length >= 3) {
+      const m0 = texCycle(1) ?? g['ps2_ghetto_storefronts.jpg'];
+      const m2 = texCycle(0) ?? g['ps2_ghetto_neon_mural.jpg'] ?? g['ps2_ghetto_storefronts.jpg'];
+      if (m0) { this.brickMats[0].map = m0; this.brickMats[0].needsUpdate = true; }
+      if (m2) { this.brickMats[2].map = m2; this.brickMats[2].needsUpdate = true; }
     }
+    const arcTex = texCycle(2) ?? g['ps2_arcade_mall_front.jpg'];
+    if (arcTex && this.arcadeMat) { this.arcadeMat.map = arcTex; this.arcadeMat.needsUpdate = true; }
+    const roofTex = texCycle(3) ?? g['ps2_rooftop_alley_grime.jpg'];
+    if (roofTex && this.rooftopMat) { this.rooftopMat.map = roofTex; this.rooftopMat.needsUpdate = true; }
+    const subTex = texCycle(4) ?? g['ps2_subway_supertube.jpg'];
+    if (subTex && this.subTileMat) { this.subTileMat.map = subTex; this.subTileMat.needsUpdate = true; }
+    const mallTex = texCycle(5) ?? g['ps2_underwater_mall.jpg'];
+    if (mallTex && this.mallFacadeMat) { this.mallFacadeMat.map = mallTex; this.mallFacadeMat.needsUpdate = true; }
+    const stgTex = texCycle(6) ?? texCycle(0);
+    if (stgTex && this.stageDeckMat) { this.stageDeckMat.map = stgTex; this.stageDeckMat.needsUpdate = true; }
+    const rdTex = texCycle(7);
+    if (rdTex && this.roadMat) { this.roadMat.map = rdTex; this.roadMat.needsUpdate = true; }
+    const swTex = texCycle(8);
+    if (swTex && this.sidewalkMat) { this.sidewalkMat.map = swTex; this.sidewalkMat.needsUpdate = true; }
+
+    if (g['ps2_dirtbike_motocross.jpg'] && this.dirtbikeMat) {
+      this.dirtbikeMat.map = g['ps2_dirtbike_motocross.jpg'];
+      this.dirtbikeMat.needsUpdate = true;
+    }
+    if (g['ps2_scary_dragonfly_wing.jpg'] && this.wingMat) {
+      this.wingMat.map = g['ps2_scary_dragonfly_wing.jpg'];
+      this.wingMat.needsUpdate = true;
+    }
+    if (g['ps2_earth_night_lights.jpg'] && this.earthMat) {
+      this.earthMat.map = g['ps2_earth_night_lights.jpg'];
+      this.earthMat.emissiveMap = g['ps2_earth_night_lights.jpg'];
+      this.earthMat.needsUpdate = true;
+    }
+
+    // 2) Mount real loaded Meshy dirtbike + rider GLBs cleanly (zero fake stick riders!)
+    for (let b = 0; b < this.dirtbikes.length; b++) {
+      const bike = this.dirtbikes[b];
+      while (bike.glbMount.children.length > 0) bike.glbMount.remove(bike.glbMount.children[0]);
+      while (bike.riderGlbMount.children.length > 0) bike.riderGlbMount.remove(bike.riderGlbMount.children[0]);
+      if (assets.dirtbikeGlbs.length > 0) {
+        const src = assets.dirtbikeGlbs[b % assets.dirtbikeGlbs.length];
+        bike.glbMount.add(cloneSkeleton(src.scene) as THREE.Group);
+        bike.glbMount.visible = true;
+        bike.procGroup.visible = false;
+      } else {
+        bike.glbMount.visible = false;
+        bike.procGroup.visible = true;
+      }
+      if (assets.dirtbikeRiderGlbs.length > 0) {
+        const rSrc = assets.dirtbikeRiderGlbs[b % assets.dirtbikeRiderGlbs.length];
+        bike.riderGlbMount.add(cloneSkeleton(rSrc.scene) as THREE.Group);
+        bike.riderGlbMount.visible = true;
+      } else {
+        bike.riderGlbMount.visible = false;
+      }
+    }
+
+    // 3) EMPIRE Video Texture Slot ONLY (empire-intro-v2.mp4 -> official empire image -> clean dark LED screen, ZERO Studio text)
+    if (this.empireFaceMat) {
+      this.empireFaceMat.map =
+        assets.empireVideoTexture ?? assets.brandTextures.empire ?? this.empireMissingTex;
+      this.empireFaceMat.needsUpdate = true;
+      if (assets.empireVideoElement && assets.empireVideoElement.paused) {
+        assets.empireVideoElement.play().catch(() => {});
+      }
+    }
+
+    // 4) EXACT 12-FILE SIGN ZIP WIRING (words unchanged inside LED/marquee shader!)
+    const findSign = (...needles: string[]): THREE.Texture | null => {
+      for (const n of needles) {
+        const match = assets.signTextures.find((s) => s.key.includes(n));
+        if (match) return match.texture;
+      }
+      return null;
+    };
+    const bindMarqueeList = (mats: THREE.ShaderMaterial[], tex: THREE.Texture | null) => {
+      const resolved = tex ?? this.blankLedTex;
+      for (const m of mats) {
+        m.uniforms.uMap.value = resolved;
+        m.needsUpdate = true;
+      }
+    };
+
+    const fallbackCitySign = assets.signTextures[0]?.texture ?? null;
+    const tArgMgmt = findSign('arg-management', 'arg_management');
+    const tArgRep = findSign('arg-repeat', 'arg_repeat') ?? tArgMgmt;
+    const tBlimp = findSign('hollywood-sunshine-blimp', 'hollywood-sunshine', 'blimp');
+    const tAlex = findSign('executive-produced-alexander-clark', 'alexander-clark', 'alexander');
+    const tLotty = findSign('lottydarko') ?? assets.brandTextures.lottydarko ?? null;
+    const tFinale = findSign('raindrops-in-the-night', 'raindrops');
+    const tSubway = findSign('subway-supertube', 'subway');
+    const tUnderwater = findSign('underwater-mall', 'underwater');
+    const tArcade = findSign('sign-arcade', 'arcade');
+    const tMall = findSign('sign-mall', 'mall');
+    const tCourt = findSign('courtside');
+    const tCitySet = findSign('city-set', 'city') ?? fallbackCitySign;
+
+    bindMarqueeList([this.argManagementMat], tArgMgmt);
+    bindMarqueeList(this.argRepeatMats, tArgRep);
+    bindMarqueeList([this.blimpSignMat], tBlimp);
+    bindMarqueeList([this.alexSignMat], tAlex);
+    bindMarqueeList([this.lottyFaceMat], tLotty);
+    bindMarqueeList([this.finaleSignMat], tFinale);
+    bindMarqueeList(this.subwaySignMats, tSubway);
+    bindMarqueeList(this.underwaterMallSignMats, tUnderwater);
+    bindMarqueeList(this.arcadeSignMats, tArcade ?? tCitySet);
+    bindMarqueeList(this.mallSignMats, tMall ?? tCitySet);
+    bindMarqueeList(this.courtsideSignMats, tCourt ?? tCitySet);
+    bindMarqueeList(this.citySetSignMats, tCitySet);
+
     if (this.blimpPackMat && this.blimpPackPlane) {
       this.blimpPackMat.map = assets.brandTextures.hollywoodPack ?? null;
       this.blimpPackMat.needsUpdate = true;
       this.blimpPackPlane.visible = Boolean(assets.brandTextures.hollywoodPack);
     }
-    if (this.lottyFaceMat) {
-      this.lottyFaceMat.map = assets.brandTextures.lottydarko ?? this.defaultLottyTex;
-      this.lottyFaceMat.needsUpdate = true;
+
+    // 5) Wire ALL loaded prop-*.glb into lobby, boulevard sidewalks, rooftops, underwater mall, stage wings & VIP booth
+    while (this.realPropsContainer.children.length > 0) {
+      this.realPropsContainer.remove(this.realPropsContainer.children[0]);
+    }
+    if (assets.propGlbs.length > 0) {
+      const propPlacements: [number, number, number, number][] = [
+        [-3.2, 37.7, 3.2, 0.3], [3.2, 37.7, -1.8, -0.4],
+        [-14.2, 0.22, -32, 0.1], [14.2, 0.22, -52, -0.2],
+        [-14.2, 0.22, -88, 0.4], [14.2, 0.22, -124, -0.3],
+        [-14.2, 0.22, -162, 0.2], [14.2, 0.22, -192, -0.5],
+        [-2.8, 22.4, -222, 0.5], [2.4, 22.4, -248, -0.4],
+        [-8.0, -11.3, -396, 0.3], [8.0, -11.3, -412, -0.3],
+        [-5.2, 1.9, -567, 0.2], [5.2, 1.9, -567, -0.2],
+        [4.2, 0.22, -630, -0.25],
+      ];
+      for (let i = 0; i < propPlacements.length; i++) {
+        const [px, py, pz, ry] = propPlacements[i];
+        const src = assets.propGlbs[i % assets.propGlbs.length];
+        const inst = cloneSkeleton(src.scene) as THREE.Group;
+        inst.position.set(px, py, pz);
+        inst.rotation.y = ry;
+        this.realPropsContainer.add(inst);
+      }
     }
 
-    // Clear previous mounted real GLB crowd & baddie clones
+    // 6) Wire ALL loaded court*.glb into Section 13 Courtside Arena
+    while (this.realCourtContainer.children.length > 0) {
+      this.realCourtContainer.remove(this.realCourtContainer.children[0]);
+    }
+    if (assets.courtGlbs.length > 0) {
+      for (let i = 0; i < assets.courtGlbs.length; i++) {
+        const cInst = cloneSkeleton(assets.courtGlbs[i].scene) as THREE.Group;
+        cInst.position.set((i % 2 === 0 ? -1 : 1) * 5.2, 0.05, -8.5 + i * 5.0);
+        this.realCourtContainer.add(cInst);
+      }
+    }
+
+    if (this.surfActor) {
+      this.surfActor.root.visible = assets.crowdGlbs.length > 0;
+    }
+
     while (this.realCrowdContainer.children.length > 0) {
       this.realCrowdContainer.remove(this.realCrowdContainer.children[0]);
     }
@@ -1636,28 +2093,36 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         this.realCrowdSlots.push({ wrapper: w, baseY: pos[1], phase: idx * 0.73, mode });
       };
 
-      // Sidewalk pedestrians along city
-      for (let i = 0; i < 16; i++) {
+      // Sidewalk pedestrians & crosswalk crowds along boulevard
+      for (let i = 0; i < 36; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        mountClone(i, [side * 13.4, 0.22, -26 - i * 18], side > 0 ? -0.4 : 0.4, 'walk');
+        mountClone(i, [side * (13.6 + (i % 3) * 0.9), 0.22, -20 - i * 7.8], side > 0 ? -0.45 : 0.45, 'walk');
       }
-      // Subway commuters
+      // Subway station platform commuters (large & readable on boarding curb at z = -312..-332)
+      for (let i = 0; i < 10; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        mountClone(i + 2, [side * 7.2, -7.85, -310 - i * 2.4], side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5, 'walk');
+      }
+      // Underwater mall shoppers (`z = -384..-424`)
       for (let i = 0; i < 6; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        mountClone(i + 2, [side * 7.2, -8.3, -124 - i * 5.2], side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5, 'walk');
+        mountClone(i + 3, [side * 8.2, -11.3, -386 - i * 6.5], side > 0 ? -0.35 : 0.35, 'walk');
       }
-      // Arena pit & bleachers
-      for (let i = 0; i < 28; i++) {
+      // Dense front-row stage pit + crowd-surf hands directly supporting surfActor at z = -584.5!
+      for (let i = 0; i < 42; i++) {
         const row = Math.floor(i / 7);
         const col = i % 7;
-        mountClone(i, [(col - 3) * 2.1, 0.02, -342 - row * 2.4], 0, 'cheer');
+        const px = (col - 3) * 1.9 + (row % 2 === 0 ? 0.35 : -0.35);
+        const pz = -575.5 - row * 2.1;
+        const isSurfPit = Math.abs(px) < 2.8 && pz <= -581.5 && pz >= -587.5;
+        mountClone(i, [px, isSurfPit ? 0.16 : 0.02, pz], Math.PI, isSurfPit ? 'surf' : 'cheer', isSurfPit ? 1.08 : 1.0);
       }
       // Courtside players & bleacher spectators
-      const players: [number, number][] = [[-2.4, -438], [1.9, -440], [-0.4, -444], [2.9, -446], [-3.0, -448]];
+      const players: [number, number][] = [[-2.4, -656], [1.9, -658], [-0.4, -662], [2.9, -664], [-3.0, -666]];
       players.forEach(([px, pz], idx) => mountClone(idx + 5, [px, 0.04, pz], idx % 2 === 0 ? 0.4 : -0.4, 'court'));
       for (let s = 0; s < 12; s++) {
         const side = s % 2 === 0 ? -1 : 1;
-        mountClone(s + 8, [side * 14.0, 1.0 + (s % 3) * 0.75, -451 + Math.floor(s / 2) * 3.6], side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5, 'cheer');
+        mountClone(s + 8, [side * 14.0, 1.0 + (s % 3) * 0.75, -669 + Math.floor(s / 2) * 3.6], side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5, 'cheer');
       }
     }
 
@@ -1677,23 +2142,26 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   public update(
     song: SongState,
     dt: number,
-    _assets: AssetStore,
+    assets: AssetStore,
     _cameraMode: CameraMode = 'sequence',
   ): LensSettings | void {
-    const cycleT = song.isSilence ? introTimeForSplineU(0.895) : song.time % INTRO_CYCLE_SEC;
+    // Pick up async preloaded Gemini textures or dropped files even before explicit onAssetsChanged fires
+    this.syncRealPeopleAndBrands(assets);
+
+    const cycleT = song.isSilence ? introTimeForSplineU(0.935) : song.time % INTRO_CYCLE_SEC;
     const u = evalWarpedIntroU(cycleT);
     const beat = song.beatPulse;
     const t = song.time;
 
-    if (this.camRef && this.camRef.far !== 520) {
-      this.camRef.far = 520;
+    if (this.camRef && this.camRef.far !== 790) {
+      this.camRef.far = 790;
       this.camRef.updateProjectionMatrix();
     }
 
     // Dynamic atmospheric sky/fog morph across City -> Underwater Mall -> Space -> Pitch-Dark Eye Room
-    const inUnder = clamp01(1.0 - Math.abs((u - 0.405) / 0.042));
-    const inSpace = clamp01(1.0 - Math.abs((u - 0.55) / 0.048));
-    const inDarkRoom = smoothstep(0.915, 0.96, u);
+    const inUnder = clamp01(1.0 - Math.abs((u - 0.562) / 0.052));
+    const inSpace = clamp01(1.0 - Math.abs((u - 0.702) / 0.045));
+    const inDarkRoom = smoothstep(0.946, 0.976, u);
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (this.scene.background instanceof THREE.Color) {
       this.workColor.copy(this.nightBg).lerp(this.underBg, inUnder * 0.92).lerp(this.spaceBg, inSpace * 0.92).lerp(this.darkEyeBg, inDarkRoom);
@@ -1701,7 +2169,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
     if (fog) {
       fog.color.copy(this.nightBg).lerp(this.underBg, inUnder * 0.95).lerp(this.spaceBg, inSpace * 0.92).lerp(this.darkEyeBg, inDarkRoom);
-      fog.density = 0.0036 + inUnder * 0.011 - inSpace * 0.002 + inDarkRoom * 0.018;
+      fog.density = 0.0032 + inUnder * 0.011 - inSpace * 0.0018 + inDarkRoom * 0.018;
     }
 
     // 1. GIF screens + Animated Red LED Marquees
@@ -1723,46 +2191,101 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.supertubeChevrons[i].scale.set(s, 1, 1);
     }
 
-    // 3. Drifting Rally Cars + Dirtbikes (confined inside city avenue z: -22 .. -128)
+    // 3. Long Race: Drifting Rally Cars, Oncoming Headlights & Wheelie #24 Dirtbikes (`z: -16..-296`)
     for (let c = 0; c < this.rallyCars.length; c++) {
       const car = this.rallyCars[c];
-      const offset = ((Math.abs(car.baseZ) - 22 + t * car.speed) % 106);
-      const z = -22 - offset;
-      const swayX = car.laneX + Math.sin(t * 2.5 + car.phase) * 1.1;
-      const driftYaw = Math.cos(t * 2.5 + car.phase) * 0.22;
-      car.group.position.set(swayX, 0.14 + Math.sin(t * 24 + c) * 0.015, z);
-      car.group.rotation.y = driftYaw;
-      car.trail.position.set(swayX, 0.22, z + 3.8);
+      let z: number;
+      if (car.dir < 0) {
+        const offset = ((Math.abs(car.baseZ) - 18 + t * car.speed) % 278);
+        z = -18 - offset;
+      } else {
+        const offset = ((Math.abs(car.baseZ) - 18 - t * car.speed) % 278 + 278) % 278;
+        z = -18 - offset;
+      }
+      const swayX = car.laneX + Math.sin(t * 2.1 + car.phase) * (car.dir < 0 ? 1.45 : 0.35);
+      const driftYaw = Math.cos(t * 2.1 + car.phase) * (car.dir < 0 ? 0.24 : 0.06);
+      car.group.position.set(swayX, 0.14 + Math.sin(t * 24 + c) * 0.014, z);
+      car.group.rotation.y = car.dir < 0 ? driftYaw : Math.PI + driftYaw;
+      car.trail.position.set(swayX, 0.20, z + (car.dir < 0 ? 3.8 : -3.8));
       car.trail.rotation.y = driftYaw * 0.45;
       for (let w = 0; w < car.wheels.length; w++) {
         car.wheels[w].rotation.x = -t * car.speed * 1.4;
       }
       for (let p = 0; p < 12; p++) {
         const life = ((t * 4.5 + p * 0.19) % 1);
-        this._tmpPos.set(swayX + (p % 2 === 0 ? -0.9 : 0.9), 0.18 + life * 0.85, z + 1.85 + life * 2.4);
+        this._tmpPos.set(
+          swayX + (p % 2 === 0 ? -0.9 : 0.9),
+          0.16 + life * 0.78,
+          z + (car.dir < 0 ? 1.85 + life * 2.4 : -1.85 - life * 2.4),
+        );
         this._tmpQuat.identity();
-        this._tmpScale.setScalar(1.0 - life * 0.6);
+        this._tmpScale.setScalar(1.0 - life * 0.58);
         this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
         car.spray.setMatrixAt(p, this._tmpMat);
       }
       car.spray.instanceMatrix.needsUpdate = true;
     }
 
+    // Traffic lights cycling Red / Amber / Green across intersections
+    for (let s = 0; s < this.trafficSignals.length; s++) {
+      const sig = this.trafficSignals[s];
+      const cyc = (t * 0.45 + sig.phase) % 3.0;
+      sig.redMat.color.setHex(cyc < 1.3 ? 0xff2238 : 0x330710);
+      sig.amberMat.color.setHex(cyc >= 1.3 && cyc < 1.65 ? 0xffbf28 : 0x362407);
+      sig.greenMat.color.setHex(cyc >= 1.65 ? 0x36ff88 : 0x06321a);
+    }
+
+    // Hero 3rd-person movie racer cars sweeping cleanly along the camera chase corridor (`u = 0.08..0.305`)
+    for (let h = 0; h < this.heroRacers.length; h++) {
+      const hr = this.heroRacers[h];
+      const baseRaceU = THREE.MathUtils.clamp(u + 0.014 + h * 0.011, 0.088, 0.305);
+      const carPt = this.lookCurve.getPoint(baseRaceU);
+      const aheadPt = this.lookCurve.getPoint(clamp01(baseRaceU + 0.008));
+      const inChaseWindow = u >= 0.075 && u <= 0.312;
+      hr.group.visible = inChaseWindow;
+      hr.spray.visible = inChaseWindow;
+      hr.trail.visible = inChaseWindow;
+      if (inChaseWindow) {
+        const laneOff = (h - 1.5) * 2.25 + Math.sin(t * 2.0 + hr.phase) * 0.95;
+        const cx = THREE.MathUtils.clamp(carPt.x + laneOff, -9.8, 9.8);
+        const cz = carPt.z - 6.5 - h * 4.5;
+        const yaw = Math.atan2(aheadPt.x - carPt.x, -(aheadPt.z - carPt.z)) + Math.cos(t * 2.0 + hr.phase) * 0.22;
+        hr.group.position.set(cx, 0.14 + Math.sin(t * 22 + h) * 0.012, cz);
+        hr.group.rotation.y = -yaw;
+        hr.trail.position.set(cx, 0.20, cz + 3.8);
+        hr.trail.rotation.y = -yaw * 0.5;
+        for (let w = 0; w < hr.wheels.length; w++) hr.wheels[w].rotation.x = -t * 28.0;
+        for (let p = 0; p < 12; p++) {
+          const life = (t * 4.8 + p * 0.19) % 1;
+          this._tmpPos.set(cx + (p % 2 === 0 ? -0.9 : 0.9), 0.16 + life * 0.85, cz + 1.85 + life * 2.4);
+          this._tmpQuat.identity();
+          this._tmpScale.setScalar(1.0 - life * 0.55);
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          hr.spray.setMatrixAt(p, this._tmpMat);
+        }
+        hr.spray.instanceMatrix.needsUpdate = true;
+      }
+    }
+
     for (let b = 0; b < this.dirtbikes.length; b++) {
       const bike = this.dirtbikes[b];
-      const offset = ((Math.abs(bike.baseZ) - 22 + t * bike.speed) % 106);
-      const z = -22 - offset;
-      const swayX = bike.laneX + Math.sin(t * 3.1 + bike.phase) * 1.45;
-      const bankRoll = -Math.cos(t * 3.1 + bike.phase) * 0.28;
-      const wheeliePitch = Math.max(0, Math.sin(t * 2.2 + bike.phase)) * 0.34;
-      bike.group.position.set(swayX, 0.18 + wheeliePitch * 0.35, z);
-      bike.group.rotation.set(wheeliePitch, Math.cos(t * 3.1 + bike.phase) * 0.16, bankRoll);
-      bike.trail.position.set(swayX, 0.28, z + 3.2);
-      bike.wheelF.rotation.x = -t * bike.speed * 1.65;
-      bike.wheelR.rotation.x = -t * bike.speed * 1.65;
+      const offset = ((Math.abs(bike.baseZ) - 18 + t * bike.speed) % 278);
+      const z = -18 - offset;
+      const swayX = bike.laneX + Math.sin(t * 2.7 + bike.phase) * 1.85;
+      const bankRoll = -Math.cos(t * 2.7 + bike.phase) * 0.30;
+      // Dramatic balance-point wheelies + periodic aerial stunt jumps & whip rotations
+      const stuntCycle = (t * 0.72 + bike.phase) % 3.2;
+      const jumpLift = stuntCycle < 0.85 ? Math.sin((stuntCycle / 0.85) * Math.PI) * 1.45 : 0;
+      const whipYaw = stuntCycle < 0.85 ? Math.sin((stuntCycle / 0.85) * Math.PI) * (b % 2 === 0 ? 0.58 : -0.58) : 0;
+      const wheeliePitch = Math.max(0, Math.sin(t * 2.3 + bike.phase)) * 0.44 + (jumpLift > 0.1 ? 0.24 : 0);
+      bike.group.position.set(swayX, 0.2 + wheeliePitch * 0.34 + jumpLift, z);
+      bike.group.rotation.set(wheeliePitch, Math.cos(t * 2.7 + bike.phase) * 0.18 + whipYaw, bankRoll);
+      bike.trail.position.set(swayX, 0.26 + jumpLift * 0.4, z + 3.4);
+      bike.wheelF.rotation.x = -t * bike.speed * 1.75;
+      bike.wheelR.rotation.x = -t * bike.speed * 1.75;
       for (let p = 0; p < 10; p++) {
-        const life = ((t * 5.2 + p * 0.21) % 1);
-        this._tmpPos.set(swayX + Math.sin(p * 2.1) * 0.18, 0.2 + life * 0.75, z + 1.1 + life * 2.1);
+        const life = ((t * 5.4 + p * 0.21) % 1);
+        this._tmpPos.set(swayX + Math.sin(p * 2.1) * 0.18, 0.2 + life * 0.82, z + 1.15 + life * 2.2);
         this._tmpQuat.identity();
         this._tmpScale.setScalar(1.0 - life * 0.65);
         this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
@@ -1771,12 +2294,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       bike.spray.instanceMatrix.needsUpdate = true;
     }
 
-    // 4. High traffic + rain
+    // 4. High traffic + rain across 660m boulevard
     if (this.trafficMesh) {
       for (let i = 0; i < this.trafficData.length; i++) {
         const d = this.trafficData[i];
-        let z = (d.z0 + t * d.speed) % 450;
-        if (z > 0) z -= 450;
+        let z = (d.z0 + t * d.speed) % 660;
+        if (z > 0) z -= 660;
         this._tmpPos.set(d.x, d.y, z);
         this._tmpQuat.identity();
         this._tmpScale.setScalar(1);
@@ -1798,18 +2321,18 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.rainMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 5. Subway trains & Underwater Mall bubbles + caustic light
+    // 5. Subway trains & Deep Underwater Mall bubbles + caustic light
     for (let i = 0; i < this.subwayTrains.length; i++) {
       const tr = this.subwayTrains[i];
-      let tz = ((tr.z0 + t * tr.speed + 22) % 44) - 22;
-      if (tz < -22) tz += 44;
+      let tz = ((tr.z0 + t * tr.speed + 32) % 64) - 32;
+      if (tz < -32) tz += 64;
       tr.group.position.set(tr.x, 0.1, tz);
     }
-    this.underwaterCausticLight.intensity = 18 + Math.sin(t * 4.2) * 6;
+    this.underwaterCausticLight.intensity = 22 + Math.sin(t * 4.2) * 7;
     if (this.underwaterBubbles) {
       for (let i = 0; i < this.bubbleData.length; i++) {
         const b = this.bubbleData[i];
-        const by = -11.5 + ((b.y0 + t * b.speed) % 11.2);
+        const by = -11.5 + ((b.y0 + t * b.speed) % 11.4);
         this._tmpPos.set(b.x + Math.sin(t * 2.5 + i) * 0.25, by, b.z);
         this._tmpQuat.identity();
         this._tmpScale.setScalar(b.s);
@@ -1819,18 +2342,18 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.underwaterBubbles.instanceMatrix.needsUpdate = true;
     }
 
-    // 6. Giant Butterfly wing flap + bank over filled city
+    // 6. Scary-Cool Giant Butterfly / Dragonfly wing flap + bank over filled city (z = -454)
     const flap = Math.sin(t * 6.2) * 0.44 + 0.12;
     this.wingL.rotation.z = flap;
     this.wingR.rotation.z = -flap;
     this.butterflyGroup.position.set(
       Math.sin(t * 0.9) * 1.8,
       30.8 + Math.sin(t * 2.2) * 0.65,
-      -238.0 + Math.cos(t * 0.7) * 1.4,
+      -454.0 + Math.cos(t * 0.7) * 1.4,
     );
     this.butterflyGroup.rotation.z = -Math.cos(t * 0.9) * 0.14;
 
-    // 7. EMPIRE, ARG, Space Earth + Satellite, Continuously Moving HOLLYWOOD SUNSHINE Blimp
+    // 7. EMPIRE, ARG, Space Earth + Satellite, Continuously Moving HOLLYWOOD SUNSHINE Blimp (z = -540)
     for (let s = 0; s < this.empireSweepBeams.length; s++) {
       this.empireSweepBeams[s].rotation.z = (s === 0 ? 0.3 : -0.3) + Math.sin(t * 2.1 + s) * 0.25;
     }
@@ -1842,7 +2365,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.blimpGroup.position.set(
       Math.sin(blimpAng) * 28.0,
       38.5 + Math.sin(t * 1.4) * 0.45,
-      -322.0 - (1.0 - Math.cos(blimpAng)) * 12.0,
+      -540.0 - (1.0 - Math.cos(blimpAng)) * 12.0,
     );
     this.blimpGroup.rotation.y = Math.cos(blimpAng) * 0.16;
     this.blimpGroup.rotation.z = -Math.sin(blimpAng) * 0.05;
@@ -1867,15 +2390,18 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       );
     }
     if (this.surfActor) {
-      this.surfActor.root.position.set(
-        Math.sin(t * 2.1) * 0.55,
-        2.35 + Math.sin(t * 5.2) * 0.18 + beat * 0.12,
-        -366.5,
-      );
-      this.surfActor.setPose(
-        { clipKind: 'standingIdle', stripHorizontalRootMotion: true, handReach: 0.65, shoulderBounce: 0.4, breath: 0.3 },
-        liveDt,
-      );
+      this.surfActor.root.visible = assets.crowdGlbs.length > 0;
+      if (this.surfActor.root.visible) {
+        this.surfActor.root.position.set(
+          Math.sin(t * 2.1) * 0.45,
+          1.98 + Math.sin(t * 5.2) * 0.12 + beat * 0.08,
+          -584.5,
+        );
+        this.surfActor.setPose(
+          { clipKind: 'standingIdle', stripHorizontalRootMotion: true, handReach: 0.65, shoulderBounce: 0.4, breath: 0.3 },
+          liveDt,
+        );
+      }
     }
     if (this.eyeRoomActor) {
       this.eyeRoomActor.setPose(
@@ -1887,6 +2413,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       const slot = this.realCrowdSlots[i];
       if (slot.mode === 'cheer') {
         slot.wrapper.position.y = slot.baseY + Math.max(0, Math.sin(t * 5.2 + slot.phase)) * (0.14 + beat * 0.14);
+      } else if (slot.mode === 'surf') {
+        slot.wrapper.position.y = slot.baseY + 0.18 + Math.sin(t * 6.4 + slot.phase) * 0.12;
+        slot.wrapper.rotation.z = Math.sin(t * 5.2 + slot.phase) * 0.09;
       } else if (slot.mode === 'walk') {
         slot.wrapper.position.y = slot.baseY + Math.abs(Math.sin(t * 6.0 + slot.phase)) * 0.05;
       } else if (slot.mode === 'court') {
@@ -1894,7 +2423,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // Lasers, confetti, basketball, lottydarko, IG flash
+    // Lasers, confetti, basketball, lottydarko, VIP Baddie flash
     for (let b = 0; b < this.laserBeams.length; b++) {
       this.laserBeams[b].rotation.z = (b - 2.5) * 0.18 + Math.sin(t * 2.8 + b * 0.7) * 0.2;
     }
@@ -1915,20 +2444,19 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.basketball.position.set(
       Math.sin(t * 2.2) * 2.1,
       1.35 + Math.abs(Math.sin(t * 4.4)) * 2.1,
-      -442.0 + Math.cos(t * 1.9) * 3.2,
+      -660.0 + Math.cos(t * 1.9) * 3.2,
     );
     this.lottyPrism.position.y = 5.0 + Math.sin(t * 2.6) * 0.18;
     this.lottyPrism.rotation.y = Math.sin(t * 1.1) * 0.1;
 
-    this.igPhoneGroup.position.y = 1.48 + Math.sin(t * 2.2) * 0.04;
-    const flashCycle = (t * 1.15) % 1.0;
-    const flashBurst = Math.exp(-Math.pow((flashCycle - 0.2) / 0.07, 2));
-    this.igPhoneFlash.intensity = 6.0 + flashBurst * 22.0;
+    const flashCycle = (t * 0.95) % 1.0;
+    const flashBurst = Math.exp(-Math.pow((flashCycle - 0.18) / 0.06, 2));
+    this.igPhoneFlash.intensity = 2.2 + flashBurst * 9.5;
 
     // 9. TV Static -> Eye Room transition + Eye tracking
     this.tvStaticMat.uniforms.uTime.value = t;
-    this.tvStaticMat.uniforms.uMorph.value = smoothstep(0.955, 0.992, u);
-    this.tvStaticScreen.visible = u < 0.995;
+    this.tvStaticMat.uniforms.uMorph.value = smoothstep(0.968, 0.994, u);
+    this.tvStaticScreen.visible = u < 0.996;
 
     for (let i = 0; i < this.introEyes.length; i++) {
       const e = this.introEyes[i];
@@ -1936,17 +2464,17 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       e.eyeball.rotation.x = Math.cos(t * 0.55 + e.phase) * 0.08;
     }
 
-    // 10. Continuous C² Catmull-Rom flight with eased 360 rolls & flips
+    // 10. Continuous C² Catmull-Rom flight with eased 360 rolls & flips (zero FPS cockpit)
     if (this.camRef) {
       this.evaluateSmoothSplineCamera(u, this.camRef);
     }
 
     return {
       cameraOverride: true,
-      focusDistance: u < 0.14 ? 8.5 : u > 0.94 ? 6.5 : 15.0,
+      focusDistance: u < 0.14 ? 8.5 : u > 0.95 ? 6.5 : 15.0,
       aperture: 0.06,
-      exposure: u > 0.94 ? 1.24 : 1.15,
-      starburstBoost: beat > 0.68 && u < 0.91 ? 0.32 : 0.06,
+      exposure: u > 0.95 ? 1.24 : 1.15,
+      starburstBoost: 0,
     };
   }
 
@@ -1956,62 +2484,120 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     darkMat: THREE.Material,
     maxAniso: number,
     idx: number,
+    dir: 1 | -1,
   ): RallyCarRig {
     const grp = new THREE.Group();
     const liveryTex = this.createRallyLiveryTexture(bodyHex, maxAniso);
     const bodyMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: liveryTex, roughness: 0.24, metalness: 0.58 }),
+      new THREE.MeshStandardMaterial({ map: liveryTex, roughness: 0.22, metalness: 0.62 }),
     );
     const glassMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({ color: 0x160b2a, roughness: 0.08, metalness: 0.76, clearcoat: 1.0 }),
     );
 
-    const chassis = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.94, 0.68, 4.15)), bodyMat);
+    const variant = idx % 4;
+    const chassis = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(variant === 2 ? 2.04 : 1.94, variant === 3 ? 0.62 : 0.7, variant === 1 ? 4.32 : 4.16)),
+      bodyMat,
+    );
     chassis.position.y = 0.52;
-    const cabin = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.56, 0.55, 1.95)), glassMat);
-    cabin.position.set(0, 1.08, 0.15);
-    const spoiler = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.85, 0.08, 0.36)), chromeMat);
-    spoiler.position.set(0, 1.18, 1.82);
-    grp.add(chassis, cabin, spoiler);
+    const cabin = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(1.56, variant === 2 ? 0.48 : 0.56, variant === 3 ? 2.24 : 1.94)),
+      glassMat,
+    );
+    cabin.position.set(0, 1.06, variant === 1 ? 0.22 : 0.12);
+    const spoiler = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(variant === 1 ? 2.02 : 1.82, 0.09, 0.38)),
+      chromeMat,
+    );
+    spoiler.position.set(0, variant === 1 ? 1.28 : 1.16, 1.86);
+    const grille = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.22, 0.24, 0.1)), chromeMat);
+    grille.position.set(0, 0.44, -2.1);
+    const hoodScoop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.66, 0.12, 0.92)), darkMat);
+    hoodScoop.position.set(0, 0.9, -1.16);
+    const neonUnder = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(1.75, 3.85)),
+      this.trackMat(new THREE.MeshBasicMaterial({ color: bodyHex, transparent: true, opacity: 0.32, depthWrite: false })),
+    );
+    neonUnder.rotation.x = -Math.PI * 0.5;
+    neonUnder.position.set(0, 0.04, 0);
+    const plate = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.42, 0.14, 0.05)),
+      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff6d0 })),
+    );
+    plate.position.set(0, 0.44, 2.11);
+    grp.add(chassis, cabin, spoiler, grille, hoodScoop, neonUnder, plate);
 
-    const headMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff4d4 }));
-    const tailMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff2476 }));
-    for (const sx of [-0.68, 0.68]) {
-      const hl = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.34, 0.14, 0.08)), headMat);
-      hl.position.set(sx, 0.56, -2.08);
-      const tl = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.38, 0.14, 0.08)), tailMat);
-      tl.position.set(sx, 0.62, 2.08);
+    const headMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff6da }));
+    const tailMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff1e42 }));
+    const beamMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xdcf4ff,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    const beamGeo = this.trackGeo(new THREE.PlaneGeometry(1.8, 7.2));
+    beamGeo.rotateX(-Math.PI * 0.5);
+    const roadGlow = new THREE.Mesh(beamGeo, beamMat);
+    roadGlow.position.set(0, 0.06, -5.8);
+    grp.add(roadGlow);
+
+    const tailBar = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.54, 0.1, 0.07)), tailMat);
+    tailBar.position.set(0, 0.64, 2.1);
+    grp.add(tailBar);
+
+    for (const sx of [-0.72, 0.72]) {
+      const hl = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.38, 0.15, 0.10)), headMat);
+      hl.position.set(sx, 0.55, -2.10);
+      const tl = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 0.15, 0.10)), tailMat);
+      tl.position.set(sx, 0.62, 2.10);
       grp.add(hl, tl);
     }
 
     const wheels: THREE.Mesh[] = [];
-    const wGeo = this.trackGeo(new THREE.CylinderGeometry(0.37, 0.37, 0.27, 12));
+    const wGeo = this.trackGeo(new THREE.CylinderGeometry(0.37, 0.37, 0.28, 12));
     wGeo.rotateZ(Math.PI * 0.5);
+    const rimGeo = this.trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.30, 8));
+    rimGeo.rotateZ(Math.PI * 0.5);
     for (const [wx, wz] of [[-0.98, -1.26], [0.98, -1.26], [-0.98, 1.26], [0.98, 1.26]] as const) {
       const w = new THREE.Mesh(wGeo, darkMat);
       w.position.set(wx, 0.37, wz);
+      w.add(new THREE.Mesh(rimGeo, chromeMat));
       wheels.push(w);
       grp.add(w);
     }
 
-    const sprayMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x9ce2ff, transparent: true, opacity: 0.45 }));
+    const sprayMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xa6e6ff, transparent: true, opacity: 0.48 }));
     const spray = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.14, 0.14, 0.18)), sprayMat, 12);
 
     const trailMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: bodyHex, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({
+        color: dir > 0 ? 0xd8f4ff : 0xff2868,
+        transparent: true,
+        opacity: 0.44,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
     );
     const trail = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(1.5, 5.2)), trailMat);
     trail.rotation.x = -Math.PI * 0.5;
+
+    const laneChoices = dir > 0 ? [-9.6, -7.2, -5.0] : [-1.8, 2.2, 5.8, 9.2];
+    const laneX = laneChoices[idx % laneChoices.length];
 
     return {
       group: grp,
       wheels,
       spray,
       trail,
-      laneX: idx % 2 === 0 ? -4.2 : 4.2,
-      baseZ: -30 - idx * 20,
-      speed: 28 + idx * 4.2,
-      phase: idx * 1.4,
+      laneX,
+      baseZ: -18 - idx * 17.5,
+      speed: dir > 0 ? 15.5 + (idx % 3) * 2.2 : 18.4 + (idx % 4) * 1.45,
+      phase: idx * 1.25,
+      dir,
     };
   }
 
@@ -2019,59 +2605,97 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     paintHex: number,
     chromeMat: THREE.Material,
     darkMat: THREE.Material,
-    maxAniso: number,
     idx: number,
   ): DirtbikeRig {
     const grp = new THREE.Group();
-    const tex = this.createRallyLiveryTexture(paintHex, maxAniso);
-    const paintMat = this.trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.45 }));
+    const procGroup = new THREE.Group();
+    const glbMount = new THREE.Group();
+    glbMount.visible = false;
+    const riderGlbMount = new THREE.Group();
+    riderGlbMount.position.set(0, 0.44, 0.12);
+    riderGlbMount.visible = false;
+    grp.add(procGroup, glbMount, riderGlbMount);
 
-    const frame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 0.48, 1.55)), paintMat);
+    const accentMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.26, metalness: 0.62 }),
+    );
+
+    // Sculpted PS2 motocross frame, side shrouds (bound to Gemini #24 motocross sheet), seat, mudguards, USD fork, twin exhaust
+    const frame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.38, 0.48, 1.66)), darkMat);
     frame.position.set(0, 0.72, 0);
-    const frontFender = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.24, 0.08, 0.62)), paintMat);
-    frontFender.position.set(0, 0.86, -0.78);
-    frontFender.rotation.x = -0.25;
-    const fork = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.92, 0.1)), chromeMat);
-    fork.position.set(0, 0.78, -0.62);
+    const tankShroud = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.56, 0.36, 0.78)), this.dirtbikeMat);
+    tankShroud.position.set(0, 0.92, -0.22);
+    const sidePanel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.46, 0.28, 0.74)), this.dirtbikeMat);
+    sidePanel.position.set(0, 0.84, 0.42);
+    const seat = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 0.14, 0.86)), darkMat);
+    seat.position.set(0, 1.02, 0.28);
+    const frontFender = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.08, 0.72)), accentMat);
+    frontFender.position.set(0, 0.94, -0.84);
+    frontFender.rotation.x = -0.28;
+    const rearFender = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.08, 0.66)), accentMat);
+    rearFender.position.set(0, 0.98, 0.84);
+    rearFender.rotation.x = 0.22;
+    const numberPlate = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.36, 0.34, 0.08)), this.dirtbikeMat);
+    numberPlate.position.set(0, 1.08, -0.72);
+    numberPlate.rotation.x = 0.24;
+
+    const fork = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.34, 1.02, 0.12)), chromeMat);
+    fork.position.set(0, 0.82, -0.66);
     fork.rotation.x = 0.38;
-    const bars = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.84, 0.06, 0.08)), chromeMat);
-    bars.position.set(0, 1.16, -0.45);
-    const exhaust = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.05, 0.07, 0.85, 8)), chromeMat);
+    const bars = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.96, 0.07, 0.09)), chromeMat);
+    bars.position.set(0, 1.24, -0.48);
+    const exhaust = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.06, 0.085, 0.95, 8)), chromeMat);
     exhaust.rotation.x = Math.PI * 0.46;
-    exhaust.position.set(0.18, 0.56, 0.55);
+    exhaust.position.set(0.22, 0.62, 0.56);
 
-    const head = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.22, 0.18, 0.08)), this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff8d8 })));
-    head.position.set(0, 0.96, -0.78);
-    const tail = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.18, 0.1, 0.08)), this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff2878 })));
-    tail.position.set(0, 0.88, 0.85);
-    grp.add(frame, frontFender, fork, bars, exhaust, head, tail);
+    const head = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.26, 0.18, 0.09)),
+      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff8d8 })),
+    );
+    head.position.set(0, 1.0, -0.82);
+    const tail = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.22, 0.12, 0.09)),
+      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff2878 })),
+    );
+    tail.position.set(0, 0.96, 0.94);
 
-    const tireGeo = this.trackGeo(new THREE.TorusGeometry(0.32, 0.09, 8, 14));
+    const tireGeo = this.trackGeo(new THREE.TorusGeometry(0.38, 0.11, 8, 14));
     tireGeo.rotateY(Math.PI * 0.5);
+    const hubGeo = this.trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.18, 8));
+    hubGeo.rotateZ(Math.PI * 0.5);
     const wheelF = new THREE.Mesh(tireGeo, darkMat);
-    wheelF.position.set(0, 0.38, -0.74);
+    wheelF.position.set(0, 0.42, -0.84);
+    wheelF.add(new THREE.Mesh(hubGeo, chromeMat));
     const wheelR = new THREE.Mesh(tireGeo, darkMat);
-    wheelR.position.set(0, 0.38, 0.72);
-    grp.add(wheelF, wheelR);
+    wheelR.position.set(0, 0.42, 0.82);
+    wheelR.add(new THREE.Mesh(hubGeo, chromeMat));
 
-    const sprayMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x9ce2ff, transparent: true, opacity: 0.48 }));
-    const spray = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.12, 0.12, 0.16)), sprayMat, 10);
+    procGroup.add(
+      frame, tankShroud, sidePanel, seat, frontFender, rearFender,
+      numberPlate, fork, bars, exhaust, head, tail, wheelF, wheelR,
+    );
+
+    const sprayMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x9ce2ff, transparent: true, opacity: 0.5 }));
+    const spray = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.13, 0.13, 0.18)), sprayMat, 10);
 
     const trailMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xb642ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: paintHex, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
-    const trail = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(0.45, 4.6)), trailMat);
+    const trail = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(0.55, 5.2)), trailMat);
     trail.rotation.x = -Math.PI * 0.5;
 
     return {
       group: grp,
+      procGroup,
+      glbMount,
+      riderGlbMount,
       wheelF,
       wheelR,
       spray,
       trail,
-      laneX: (idx % 2 === 0 ? -1.4 : 1.4) + (idx - 2) * 0.7,
-      baseZ: -26 - idx * 18,
-      speed: 31 + idx * 3.8,
+      laneX: (idx % 2 === 0 ? -2.0 : 2.2) + ((idx % 3) - 1) * 1.55,
+      baseZ: -18 - idx * 23.0,
+      speed: 18.4 + (idx % 4) * 1.55,
       phase: idx * 1.15,
     };
   }
@@ -2088,21 +2712,44 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       if (cu > WAYPOINTS[i + 1].u) idx = i + 1;
     }
     const segIdx = Math.min(idx, WAYPOINTS.length - 2);
-    const a = WAYPOINTS[segIdx];
-    const b = WAYPOINTS[segIdx + 1];
-    const span = Math.max(0.0001, b.u - a.u);
-    const localU = clamp01((cu - a.u) / span);
+    const w0 = WAYPOINTS[Math.max(0, segIdx - 1)];
+    const w1 = WAYPOINTS[segIdx];
+    const w2 = WAYPOINTS[segIdx + 1];
+    const w3 = WAYPOINTS[Math.min(WAYPOINTS.length - 1, segIdx + 2)];
+    const span = Math.max(0.0001, w2.u - w1.u);
+    const localU = clamp01((cu - w1.u) / span);
     const curveU = clamp01((segIdx + localU) / (WAYPOINTS.length - 1));
     this.posCurve.getPoint(curveU, this._pOut);
-    this.lookCurve.getPoint(curveU, this._lOut);
-    const s = localU * localU * (3 - 2 * localU);
+
+    // Smooth look target slightly across adjacent curve window so course & pitch turns never snap
+    const lPrev = this.lookCurve.getPoint(clamp01(curveU - 0.006));
+    const lCurr = this.lookCurve.getPoint(curveU);
+    const lNext = this.lookCurve.getPoint(clamp01(curveU + 0.006));
+    this._lOut.set(
+      lPrev.x * 0.22 + lCurr.x * 0.56 + lNext.x * 0.22,
+      lPrev.y * 0.22 + lCurr.y * 0.56 + lNext.y * 0.22,
+      lPrev.z * 0.22 + lCurr.z * 0.56 + lNext.z * 0.22,
+    );
+
+    // Smooth Catmull-Rom with cosine blend for gentle aerodynamic rolls & focal lengths
+    const easedU = THREE.MathUtils.lerp(localU, localU * localU * (3 - 2 * localU), 0.28);
+    const t2 = easedU * easedU;
+    const t3 = t2 * easedU;
+    const catmull = (p0: number, p1: number, p2: number, p3: number) =>
+      0.5 *
+      (2 * p1 +
+        (-p0 + p2) * easedU +
+        (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+        (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+
+    const rollDeg = catmull(w0.rollDeg, w1.rollDeg, w2.rollDeg, w3.rollDeg);
+    const mm = THREE.MathUtils.clamp(catmull(w0.mm, w1.mm, w2.mm, w3.mm), 15, 36);
 
     cam.position.copy(this._pOut);
     cam.up.set(0, 1, 0);
     cam.lookAt(this._lOut);
-    cam.rotateZ(THREE.MathUtils.degToRad(THREE.MathUtils.lerp(a.rollDeg, b.rollDeg, s)));
+    cam.rotateZ(THREE.MathUtils.degToRad(rollDeg));
 
-    const mm = THREE.MathUtils.lerp(a.mm, b.mm, s);
     const fov = focalMmToFovDeg(mm);
     if (Math.abs(cam.fov - fov) > 0.05) {
       cam.fov = fov;
@@ -2110,42 +2757,79 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
   }
 
-  private createMarqueeMesh(
-    title: string,
-    subtitle: string,
-    w: number,
-    h: number,
-    maxAniso: number,
-  ): THREE.Mesh {
-    const tex = this.createSignTexture({
-      w: 1024, h: 320, bgTop: '#32040a', bgBot: '#140208', border: '#ff2e48',
-      title, subtitle, fontSize: 78, aniso: maxAniso, titleColor: '#fff4d4',
-    });
+  private createLedMarqueeSign(w: number, h: number): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
     const mat = this.trackMat(
       new THREE.ShaderMaterial({
-        uniforms: { uMap: { value: tex }, uTime: { value: 0 }, uBeat: { value: 0 } },
+        uniforms: { uMap: { value: this.blankLedTex }, uTime: { value: 0 }, uBeat: { value: 0 } },
         vertexShader: MARQUEE_VERT,
         fragmentShader: MARQUEE_FRAG,
+        transparent: true,
         side: THREE.DoubleSide,
       }),
     );
     this.marqueeShaderMats.push(mat);
-    return new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+    return { mesh: new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(w, h)), mat), mat };
   }
 
-  private makeSignMesh(
-    opts: Parameters<RaindropsIntroSimulation['createSignTexture']>[0],
-    w: number,
-    h: number,
-  ): THREE.Mesh {
-    const tex = this.createSignTexture(opts);
-    return new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(w, h)),
-      this.trackMat(new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })),
-    );
+  private createBlankLedMatrixTexture(maxAniso: number): THREE.CanvasTexture {
+    // Clean dark LED screen mesh when a sign-*.png slot is not loaded yet — ZERO Studio-made text!
+    const cv = document.createElement('canvas');
+    cv.width = 512;
+    cv.height = 256;
+    const ctx = cv.getContext('2d')!;
+    const bg = ctx.createLinearGradient(0, 0, 512, 256);
+    bg.addColorStop(0, '#0a0416');
+    bg.addColorStop(0.5, '#130826');
+    bg.addColorStop(1, '#080312');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = 'rgba(190, 95, 255, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 496, 240);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    for (let y = 16; y < 248; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(12, y);
+      ctx.lineTo(500, y);
+      ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    this.disposableTexs.push(tex);
+    return tex;
+  }
+
+  private createStageDeckTexture(maxAniso: number): THREE.CanvasTexture {
+    const cv = document.createElement('canvas');
+    cv.width = 512;
+    cv.height = 512;
+    const ctx = cv.getContext('2d')!;
+    ctx.fillStyle = '#181422';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 32) {
+      ctx.fillStyle = y % 64 === 0 ? '#1f192d' : '#15111f';
+      ctx.fillRect(0, y, 512, 28);
+      ctx.fillStyle = 'rgba(255, 92, 210, 0.14)';
+      ctx.fillRect(0, y + 28, 512, 4);
+    }
+    for (let x = 0; x < 512; x += 64) {
+      ctx.fillStyle = 'rgba(200, 210, 245, 0.12)';
+      ctx.fillRect(x, 0, 2, 512);
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 2);
+    tex.anisotropy = maxAniso;
+    this.disposableTexs.push(tex);
+    return tex;
   }
 
   private createEmpireBillboardTexture(maxAniso: number): THREE.CanvasTexture {
+    // Clean dark video slot frame when empire-intro-v2.mp4 is unloaded — zero Studio text!
     const w = 1024;
     const h = 512;
     const cv = document.createElement('canvas');
@@ -2155,7 +2839,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     const bg = ctx.createLinearGradient(0, 0, w, h);
     bg.addColorStop(0, '#090414');
-    bg.addColorStop(0.5, '#17082c');
+    bg.addColorStop(0.5, '#150826');
     bg.addColorStop(1, '#080312');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
@@ -2163,23 +2847,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     ctx.strokeStyle = '#ff2e48';
     ctx.lineWidth = 10;
     ctx.strokeRect(18, 18, w - 36, h - 36);
-    ctx.strokeStyle = '#ffd66b';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(32, 32, w - 64, h - 64);
-
-    // Official wordmark text only (no invented logo symbol/crest)
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = '#b460ff';
-    ctx.shadowBlur = 24;
-    ctx.font = '800 164px "Plus Jakarta Sans", Arial, sans-serif';
-    ctx.fillText('EMPIRE', w * 0.5, h * 0.48);
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = '#ffd97a';
-    ctx.font = '600 26px "IBM Plex Mono", monospace';
-    ctx.fillText('DISTRIBUTION · RECORDS', w * 0.5, h * 0.77);
+    ctx.strokeStyle = 'rgba(255,214,107,0.45)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(36, 36, w - 72, h - 72);
 
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -2459,20 +3129,33 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     cv.width = 512;
     cv.height = 512;
     const ctx = cv.getContext('2d')!;
-    ctx.fillStyle = '#110b1c';
+    ctx.fillStyle = '#0d0917';
     ctx.fillRect(0, 0, 512, 512);
 
+    // Glossy wet asphalt puddle reflections & tire-track sheen
     const rand = seededRand(812);
-    for (let i = 0; i < 1800; i++) {
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,44,96,0.09)' : 'rgba(130,68,255,0.07)';
-      ctx.fillRect(rand() * 512, rand() * 512, 6 + rand() * 24, 2 + rand() * 5);
+    for (let i = 0; i < 160; i++) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(92,164,255,0.08)' : i % 2 === 0 ? 'rgba(255,58,154,0.09)' : 'rgba(130,68,255,0.08)';
+      ctx.beginPath();
+      ctx.ellipse(rand() * 512, rand() * 512, 16 + rand() * 44, 6 + rand() * 14, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
 
+    // Double amber center divider + dashed white lane stripes
     ctx.fillStyle = '#ffcf4d';
-    ctx.fillRect(248, 0, 6, 512);
-    ctx.fillRect(258, 0, 6, 512);
-    ctx.fillStyle = 'rgba(240,245,255,0.55)';
-    for (let x = 34; x < 480; x += 48) ctx.fillRect(x, 420, 26, 68);
+    ctx.fillRect(247, 0, 6, 512);
+    ctx.fillRect(259, 0, 6, 512);
+
+    ctx.fillStyle = 'rgba(242,248,255,0.72)';
+    for (const lx of [126, 386]) {
+      for (let y = 16; y < 512; y += 64) {
+        ctx.fillRect(lx, y, 5, 34);
+      }
+    }
+    // Road shoulder lines
+    ctx.fillStyle = 'rgba(255,96,214,0.5)';
+    ctx.fillRect(14, 0, 5, 512);
+    ctx.fillRect(493, 0, 5, 512);
 
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -2584,92 +3267,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     return tex;
   }
 
-  private createSignTexture(opts: {
-    w: number;
-    h: number;
-    bgTop: string;
-    bgBot: string;
-    border: string;
-    title: string;
-    subtitle: string;
-    fontSize: number;
-    aniso: number;
-    titleColor?: string;
-    subtitleTop?: boolean;
-    lowercase?: boolean;
-  }): THREE.CanvasTexture {
-    const cv = document.createElement('canvas');
-    cv.width = opts.w;
-    cv.height = opts.h;
-    const ctx = cv.getContext('2d')!;
 
-    const grad = ctx.createLinearGradient(0, 0, 0, opts.h);
-    grad.addColorStop(0, opts.bgTop);
-    grad.addColorStop(1, opts.bgBot);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, opts.w, opts.h);
-
-    ctx.strokeStyle = opts.border;
-    ctx.lineWidth = Math.max(6, Math.round(opts.h * 0.03));
-    ctx.strokeRect(10, 10, opts.w - 20, opts.h - 20);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    const mainText = opts.lowercase ? opts.title : opts.title.toUpperCase();
-    const hasSub = opts.subtitle.length > 0;
-    const titleY = hasSub ? (opts.subtitleTop ? opts.h * 0.62 : opts.h * 0.44) : opts.h * 0.52;
-    const subY = opts.subtitleTop ? opts.h * 0.26 : opts.h * 0.77;
-
-    ctx.shadowColor = opts.border;
-    ctx.shadowBlur = 20;
-    ctx.fillStyle = opts.titleColor ?? '#ffffff';
-    ctx.font = `800 ${opts.fontSize}px "Plus Jakarta Sans", Arial, sans-serif`;
-    ctx.fillText(mainText, opts.w * 0.5, titleY, opts.w * 0.9);
-    ctx.shadowBlur = 0;
-
-    if (hasSub) {
-      ctx.fillStyle = '#e8c4ff';
-      ctx.font = `600 ${Math.max(22, Math.round(opts.fontSize * 0.28))}px "IBM Plex Mono", monospace`;
-      ctx.fillText(opts.subtitle, opts.w * 0.5, subY, opts.w * 0.88);
-    }
-
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = opts.aniso;
-    this.disposableTexs.push(tex);
-    return tex;
-  }
-
-  private createIgPhoneTexture(maxAniso: number): THREE.CanvasTexture {
-    const cv = document.createElement('canvas');
-    cv.width = 256;
-    cv.height = 512;
-    const ctx = cv.getContext('2d')!;
-    const bg = ctx.createLinearGradient(0, 0, 256, 512);
-    bg.addColorStop(0, '#ff48ce');
-    bg.addColorStop(0.5, '#7a2bff');
-    bg.addColorStop(1, '#1b0736');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, 256, 512);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(14, 14, 228, 484);
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.beginPath();
-    ctx.arc(128, 444, 30, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 24px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('IG LIVE', 128, 56);
-
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = maxAniso;
-    this.disposableTexs.push(tex);
-    return tex;
-  }
 
   private createCourtHardwoodTexture(maxAniso: number): THREE.CanvasTexture {
     const cv = document.createElement('canvas');
