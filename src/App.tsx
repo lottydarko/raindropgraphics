@@ -50,6 +50,7 @@ import {
 } from './engine/videoExporter';
 import {
   exportAllStillsContactSheetAndZip,
+  exportIntroLabelStillsPack,
   exportSceneStills3Pack,
   exportThumbnailsPack,
 } from './engine/filmStills';
@@ -77,6 +78,11 @@ import { ElevatorSimulation } from './scenes/scene20Elevator';
 import { DollhouseSimulation } from './scenes/scene21Dollhouse';
 import { CommercialSimulation } from './scenes/scene22Commercial';
 import { HotLottyNearYouSimulation } from './scenes/scene23HotLottyNearYou';
+import {
+  INTRO_CYCLE_SEC,
+  RaindropsIntroSimulation,
+  evalWarpedIntroU,
+} from './scenes/scene24Intro';
 
 function createSimulation(id: SceneId): RoomSimulation {
   switch (id) {
@@ -126,6 +132,8 @@ function createSimulation(id: SceneId): RoomSimulation {
       return new CommercialSimulation();
     case 23:
       return new HotLottyNearYouSimulation();
+    case 24:
+      return new RaindropsIntroSimulation();
     default:
       return new EyeRoomSimulation();
   }
@@ -137,6 +145,11 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   perfModelName: null,
   scientistNames: [null, null, null],
   lottyModelName: null,
+  crowdGlbCount: 0,
+  crowdGlbNames: [],
+  baddieGlbCount: 0,
+  baddieGlbNames: [],
+  brandTextureNames: { empire: null, hollywoodPack: null, lottydarko: null },
   clipsLoaded: [],
   roomName: null,
   roomType: 'fallback-gothic',
@@ -166,7 +179,7 @@ export default function App() {
   const assetsRef = useRef<AssetStore | null>(null);
   const audioRef = useRef<AudioClock | null>(null);
 
-  const [sceneId, setSceneId] = useState<SceneId>(1);
+  const [sceneId, setSceneId] = useState<SceneId>(24);
   const [cameraMode, setCameraMode] = useState<CameraMode>('sequence');
   const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
   const [playing, setPlaying] = useState<boolean>(true);
@@ -344,9 +357,6 @@ export default function App() {
           }
         }
 
-        audio.syncMedia(t, isPlaying);
-        audio.updateProceduralPulse(t, isPlaying);
-
         let targetScene = sceneIdRef.current;
         let targetCam = cameraModeRef.current;
         let mixZoomMult = 1;
@@ -363,6 +373,10 @@ export default function App() {
             );
           }
         }
+
+        const introU = targetScene === 24 ? evalWarpedIntroU(t % INTRO_CYCLE_SEC) : 0;
+        audio.syncMedia(t, isPlaying);
+        audio.updateProceduralPulse(t, isPlaying, targetScene, introU);
 
         if (stage.getActiveSceneId() !== targetScene) {
           stage.activateScene(targetScene, () => createSimulation(targetScene), assets);
@@ -444,9 +458,9 @@ export default function App() {
       } else if (e.key === '0') {
         setSceneId(10);
       } else if (e.key === '[') {
-        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 23));
+        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 24));
       } else if (e.key === ']') {
-        setSceneId((s) => (s < 23 ? ((s + 1) as SceneId) : 1));
+        setSceneId((s) => (s < 24 ? ((s + 1) as SceneId) : 1));
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -588,7 +602,7 @@ export default function App() {
       timeSec: 0,
       percent: 0,
       sceneId: activeDisplaySceneId,
-      statusText: 'Preparing 2x supersampled 69-frame Film Stills...',
+      statusText: `Preparing 2x supersampled ${SCENES.length * 3}-frame Film Stills...`,
     });
 
     try {
@@ -680,6 +694,54 @@ export default function App() {
     }
   }, [activeDisplaySceneId]);
 
+  const handleExportIntroLabels = useCallback(async () => {
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    const wasPlaying = playingRef.current;
+    const savedTime = timeRef.current;
+    setPlaying(false);
+    audioRef.current?.syncMedia(savedTime, false);
+
+    const abort = new AbortController();
+    exportAbortRef.current = abort;
+    setIsRendering(true);
+    setExportResult(null);
+    setExportNotice(null);
+    setExportProgress({
+      phase: 'preparing',
+      frame: 0,
+      totalFrames: 6,
+      timeSec: 0,
+      percent: 0,
+      sceneId: 24,
+      statusText: 'Preparing 6 Intro Label Proof Stills...',
+    });
+
+    try {
+      const { sheetFilename, zipFilename } = await exportIntroLabelStillsPack({
+        stage: stageRef.current,
+        assets: assetsRef.current,
+        createSimulation,
+        restoreSceneId: activeDisplaySceneId,
+        signal: abort.signal,
+        onProgress: (info) => setExportProgress(info),
+      });
+      setExportNotice(`Saved ${sheetFilename} + ${zipFilename}`);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setExportNotice('Intro label stills export canceled.');
+      } else {
+        setExportNotice(err instanceof Error ? err.message : 'Intro label stills export failed.');
+      }
+    } finally {
+      exportAbortRef.current = null;
+      setIsRendering(false);
+      timeRef.current = savedTime;
+      setTimeSec(savedTime);
+      audioRef.current?.syncMedia(savedTime, wasPlaying);
+      setPlaying(wasPlaying);
+    }
+  }, [activeDisplaySceneId]);
+
   const handleCancelRender = useCallback(() => {
     exportAbortRef.current?.abort();
   }, []);
@@ -707,6 +769,22 @@ export default function App() {
       label: 'Lotty (.vsplat)',
       ok: Boolean(assetStatus.lottyModelName),
       detail: assetStatus.lottyModelName ?? 'Load .vsplat (falls back to Hero .vsplat)',
+    },
+    {
+      label: 'People Pack (crowd-*.glb / .zip)',
+      ok: assetStatus.crowdGlbCount > 0,
+      detail:
+        assetStatus.crowdGlbCount > 0
+          ? `${assetStatus.crowdGlbCount} GLB model(s) loaded`
+          : 'Missing (real crowd only — zero fake mannequins)',
+    },
+    {
+      label: 'VIP Baddie (baddie-*.glb)',
+      ok: assetStatus.baddieGlbCount > 0,
+      detail:
+        assetStatus.baddieGlbCount > 0
+          ? assetStatus.baddieGlbNames[0]
+          : 'Waiting on Meshy .glb (not faked)',
     },
     {
       label: 'Standing Idle (.glb)',
@@ -768,7 +846,7 @@ export default function App() {
       {draggingFiles && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-2 border-dashed border-zinc-400 bg-black/75">
           <div className="rounded-lg border border-zinc-700 bg-zinc-950 px-6 py-4 text-center text-sm text-zinc-100">
-            Drop .vsplat, .glb, .spz, .mp4/.wav, .json, or *-bw.jpg stills anywhere to auto-sort and save
+            Drop .zip people pack, .vsplat, .glb, .spz, .mp4/.wav, .json, or *-bw.jpg stills anywhere to auto-sort and save
           </div>
         </div>
       )}
@@ -1072,11 +1150,11 @@ export default function App() {
                   Select or Drop All Files Together
                 </div>
                 <div className="text-[11px] text-zinc-400">
-                  Auto-sorts .vsplat (hero, crowd, scientist-01..03, lotty), .glb clips, .spz room, .mp4/.wav, vocal stem, jaw JSON, &amp; *-bw.jpg stills (saved in IndexedDB)
+                  Auto-sorts .zip people packs (crowd-*.glb, baddie-*.glb), .vsplat, .glb clips, .spz room, .mp4/.wav, jaw JSON, &amp; stills (saved in IndexedDB)
                 </div>
                 <input
                   type="file"
-                  accept=".vsplat,.glb,.gltf,.spz,.json,.jpg,.jpeg,.png,.webp,image/*,video/*,audio/*,.mp4,.mov,.webm,.mp3,.wav,.m4a"
+                  accept=".zip,.vsplat,.glb,.gltf,.spz,.json,.jpg,.jpeg,.png,.webp,image/*,video/*,audio/*,.mp4,.mov,.webm,.mp3,.wav,.m4a"
                   multiple
                   className="hidden"
                   onChange={(e) => handleMultiFiles(e.target.files)}
@@ -1245,14 +1323,24 @@ export default function App() {
                         <span>Scene 3-Pack</span>
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleExportThumbnails}
-                      className="flex w-full items-center justify-center gap-1.5 rounded bg-zinc-800 px-3 py-2 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
-                    >
-                      <Film className="h-3.5 w-3.5" />
-                      <span>Thumbnails (ZIP)</span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportThumbnails}
+                        className="flex items-center justify-center gap-1.5 rounded bg-zinc-800 px-2.5 py-2 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
+                      >
+                        <Film className="h-3.5 w-3.5" />
+                        <span>Thumbnails (ZIP)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleExportIntroLabels}
+                        className="flex items-center justify-center gap-1.5 rounded bg-fuchsia-400 px-2.5 py-2 font-medium text-zinc-950 hover:bg-fuchsia-300 transition-colors"
+                      >
+                        <Clapperboard className="h-3.5 w-3.5" />
+                        <span>Intro Labels (6-Pack)</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2 rounded bg-zinc-900/90 p-2.5">

@@ -1,0 +1,206 @@
+RAINDROPS — FULL DETAILED COMPILE
+EDIT WHAT WE HAVE. BUILD ON THE EXISTING SCENES. DO NOT THROW SCENES AWAY AND DO NOT START OVER.
+
+This is the whole December 14 compile, not a piecemeal note. Lotty said, “we will compile all this dont worry just take notes.” Apply every section below. Where a later correction replaces an earlier idea, the correction is called out and wins. Do not quietly drop a note because it is hard. If a real asset is missing, name the missing asset in your report instead of faking it.
+
+SKETCH REFERENCES — MATCH THESE
+Use the sketch images supplied with this prompt as visual reference for color, density, composition, and energy:
+1. 01-raindrops-vibrant-sketches.webp — the vibrant Raindrops sketches Lotty approved: “thats beautiful.”
+2. 02-astroworld-energy-sketches.webp — big vibrant music-video energy.
+3. 03-dirt-bikes-south-la.webp — kids, dirt bikes, wheelies, South LA basketball court.
+4. 04-ideas-pitch-sketches.webp — PITCH sheet only; its extra ideas are not all approved builds.
+5. 05-empire-elevator-intro.webp — approved futuristic elevator-drop intro direction.
+6. 06-intro-chain-simple.webp — elevator / airplane / blimp / show / crowd surf / dinner / courtside chain.
+7. 07-intro-ps2-pitch.webp — PS2-poly futuristic-ghetto intro, rally chase, world run, labels, crowd, baddie, courtside.
+The castle intro is DEAD. Do not use it. References are for feeling, movement, density, and color only — do not copy another artist, game, film, logo, or likeness.
+
+GLOBAL LOOK — PUNCH IT ALL THE WAY UP
+- Everything can’t be damn white. Fix the backgrounds and the rooms, not just one accent light. Some light scenes are okay too, but light does not mean blank, blown out, or unfinished.
+- The current build is not quite cutting it color-scheme and light-glow wise. Strengthen the global color, bloom, practical lights, LED glow, reflections, and chromatic light. We need something dynamic.
+- Retro futurism with a Japanese retrofuturist color scheme. Futuristic, glowing LEDs, glowing chromatic color, soft beautiful chromatic light. Fill it up: no empty rooms, no lonely object floating in a void, no flat black boxes pretending to be a world.
+- Core colors: deep purple, deep pink, violet, deep yellow, bright yellow like a starburst, and deep loyal navy blue. Pink and purple must actually read on screen. Yellow starburst only when the song hits; do not wash whole scenes orange or yellow.
+- Vibrant Travis Scott / Astroworld / “SICKO MODE” energy only — scale, color, movement, and fun, never a copy, logo, or likeness.
+- A little psychedelic at the right point: “lowkey” trippy, a little LSD-trippy visual vibe, glowing, but NOT too much and never messy enough to hide Lotty. Put some magic effects in there: mystic magic technology, Matrix mixed with Doctor Strange as a feeling only, no copied designs or logos. Glowing technology should feel enchanted; magic should feel engineered.
+- Get real textures going and fill in stuff a bit more in ALL scenes. Use real textures on everything that is supposed to be physical: walls, floors, ceilings, doors, glass, chrome, tile, concrete, wood, fabric, leather, metal, stone, streets, and buildings. Texture scale, roughness, reflections, dirt, seams, and wear must read in stills.
+- Green corduroy pants texture belongs in the material language where clothing / soft dressing calls for it; make the ribs read.
+- APPROVED material and light ideas: iridescent oil-slick floors; smoked-glass walls; brushed-gold trim; deep-purple velvet; wet black tile reflecting everything; hologram butterflies; chrome cables like jewelry; frosted glass with pink light behind it; navy leather; yellow starburst only when the song hits.
+- Chrome-cable exception: the Speaker Room gets NO cables at all. See Speaker Room below.
+- Import items: YES. Use the supplied import-items work/pack, raindrops-IMPORT-ITEMS-2026-12-14.zip (195.5 MB, 80 files, amendment inside), and route its real props/textures into the scenes they belong to. Do not leave real imported dressing unused while rooms stay empty. Keep splat, audio, jaw, Monarch, plaque, and other existing runtime slots protected.
+- No fake people, mannequins, stick silhouettes, black blobs, or procedural substitutes passed off as real people — front or back. Lotty and the real loaded subjects stay readable.
+
+PITCH SKETCH IDEAS — NOT BLANKET APPROVAL
+The pitch sheet was called “cool,” but these were not all explicitly approved as builds: blood-baptism butterflies; vending memories in chrome; dirt-bike purple trails; eyes blinking in waves; Flood turning pink on the hit; speaker bass shaking glass; tube clones breathing slow; glass funeral flowers; rain falling up. Keep them identified as pitch ideas. Do not claim Lotty approved every one, and do not let a pitch idea override a direct correction below.
+
+CAMERA LANGUAGE — ALL SCENES
+- Smooth and seamless. Creative, full scope, not too fast and not too slow in the dramatic scenes. The intro is the exception: the intro must be much faster.
+- Subject always visible and readable. No camera path, ring, plane, flare, drip, or effect may cover Lotty or turn the frame into abstract shapes.
+- Crane: get creative with top-down shots. Transition from top-down to eye level and back, rhythmic and gradual, with unique lines/camera paths. Use the same crane method/mechanism to continue into upside down: top-down <-> eye level <-> upside down. Same pace, smooth, gradual, mind-bending.
+- Final correction: not so much harshness on the upside-down swivel in the Possession Room or in general. Ease in and out; no snap, whip, or violent roll unless a rare robot-arm accent specifically calls for speed.
+- Robot arm: every once in a while, not too often, a robotic camera movement across all three axes rotates around an object or subject, using the Kendrick “HUMBLE.” movement principle only. Subject locked in frame, precise three-axis move, background flies. Every once in a while everyone gets that Kendrick robotic arm — all subjects/scenes, but keep it rare so it stays special.
+- No corny bounce. No start-stop chopping. No visible spline/path geometry.
+
+VENDING MACHINE — FULL SPICE-UP
+- The screenshot was “this is so borring”: grey box, clones standing still on shelves, no chrome, no glass, no glow, no color, no filled room. That version fails.
+- Spice up the vending machine. More chrome, more glass, sexy reflections, sexy texture, soft beautiful chromatic light.
+- Build a real filled room around it: smoked/frosted glass, pink light behind glass, deep purple and navy surfaces, brushed-gold trim, wet reflective floor, LEDs, real imported dressing, depth behind and beside the machine, and reflections that move correctly with the camera.
+- The machine itself needs readable glass thickness, chrome frame and trim, lit interior, shelves with depth, controls/details, seams, and real materials. Subjects inside must not look like still grey mannequins in a box.
+- Keep it vibrant and dynamic, with the subject readable through the glass.
+
+DIRT BIKES — SOUTH LA
+- Kids on dirt bikes doing wheelies in a basketball court in South LA.
+- Spinning camera while they drift and do wheelies in circles. Make it really fun.
+- Floating second-person camera travels with each kid’s dirt bike and switches like a square dance / steal-your-partner dance as they cross each other. The handoff happens on the crossing, smoothly, so the viewer feels passed from rider to rider.
+- Match 03-dirt-bikes-south-la.webp for energy and composition.
+- Honest asset gap: no verified CC0 dirt-bike/court model yet. NO FAKES. Do not invent procedural kids, bikes, or a court and call them real. If real models are not loaded, preserve the camera/scene plan and report the missing real models plainly.
+
+EYE ROOM — FINAL CORRECTIONS WIN
+- Earlier direction: eyelids more realistic, a little more crowded, not a lot of space in between; realism on eyelid textures; eyes look around a bit, some don’t; not fast; open and shut; more subtle. Standing law: no eyelashes and no reflections. The December 14 screenshot of black blobs, too spaced out, fails.
+- Final correction: everything else completely dark except Lotty. We should not be able to see the separation between wall and floor. Just eyes and him.
+- Eyes only and barely eyelids. The eye texture is perfect — keep it. Barely shine a light on them.
+- Walls on the left and right slant out toward us. Eyes on those walls. Eyes everywhere.
+- The room gets bigger as it comes toward us. There is still a big wall behind Lotty, so the scale goes from big to bigger going toward camera.
+- Keep the eye movement subtle: some look around a bit, some do not; slow opens and shuts; no fast cartoon blinking, no eyelashes, no reflections, no visible floor/wall seam, no grey room revealed by overlighting.
+
+BAPTISM — WATER, THEN BLOOD, SLOW DIP
+- Let the water be water and turn into blood suddenly.
+- Lotty floats in the same possessed pose in the blood, in and out. Better crane work, continuous top-down language, and get in the blood with him every once in a while.
+- Dip the camera in slowly and bring it back out slowly. A few dark, real-looking blood drips run off the lens. Slow enough that it feels like entering liquid, not banging his head into it.
+- The failed screenshot had full-frame red stripes and no subject or water visible. Lotty: “this blood drip looks fucking terrible.” Kill the red stripes and every full-frame blood curtain/cover.
+- The other failed frame had a pink sphere wireframe, orange plane, and starburst taking over with no subject. Kill that mess. No sphere in Baptism, no orange plane, no effect covering Lotty.
+- Lotty stays visible before, during the approach, and after the dip. Water/blood surface, body, ripples, wetness, and depth must read in proof stills.
+
+FLOOD — KEEP THE GRID
+- The grid IS the reflection and it looks cool. KEEP the grid. Do not remove it.
+- The actual problem is that he does not seem to be in the water. Fix the waterline around his body, ripples coming from him, wet material below the line, contact shadow/depth, and his reflection under him.
+- He must sit in the water, not on top of a reflective floor.
+
+CHURCH — GOTHIC, NOT FUTURISTIC
+- Take the futuristic stuff out of the church and make it like a church: gothic, etc.
+- Gemini reported a rebuilt gothic stone cathedral with rose window, stained glass, candles, dark pews, dust motes, futuristic elements removed, and claimed a verified proof still. Lotty has not been shown that still yet.
+- Keep/complete the gothic stone, arches, rose window, stained glass, candles, dark wood pews, dust in the light, and real stone/wood/glass textures. No LEDs, holograms, chrome tech, or futuristic props in the church.
+- Show an actual church proof still. A written claim is not proof.
+
+POSSESSION / LEVITATION ROOM
+- The levitation pose was working, but the bed was blown out white. Keep the pose; fix exposure and give the bed/room real texture and color.
+- Note from the build history: Gemini restored a checkpoint and ran an error fix on December 14 at 14:31. Verify the current build and do not let that rollback silently erase approved work.
+- Creative camera mechanisms, even more unique. Pictures on the wall. Bookshelves. Books flipping open, pages flipping.
+- Direct over-the-top shots and underneath shots of his body in the air from the POV of the bed.
+- Give us the full scope: body, bed, pictures, shelves, moving books/pages, room depth. Smooth and seamless, not too fast, not too slow.
+- Interstellar or Inception-like camera play as a feeling only: impossible orientation changes that still feel graceful and physically motivated.
+- Upside-down swivel with less harshness. No snap roll.
+
+SPEAKER ROOM
+- Camera was way too corny and bouncy. Replace it with a cinematic shot going in and out smoothly, maybe just a bit above eye level.
+- Creative crane top-down to eye-level movement may visit the room, rhythmic and gradual with unique lines, but the main Speaker Room move stays smooth and cinematic.
+- Kill the white cord on the floor. NO DAMN CABLES AT ALL in the Speaker Room — no white cord, no black cable, no chrome cable, no cable jewelry.
+- Keep the speaker wall, color, LED rings, reflective floor, real textures, and Lotty readable.
+
+PLAQUES
+- Plaques on the wall, including The Door / appropriate walls.
+- Use the real supplied album-cover plaque assets unchanged. Do not invent covers, redraw titles, or route plaque files into Monarch or any other slot.
+- Real frames, wall texture, glass/reflection, spacing, and light must make them read as physical plaques, not flat stickers. Do not place identical-looking covers side by side if the supplied set repeats artwork.
+
+MONARCH / WHITE COMPUTER ROOM AND THE SPHERE
+- The Monarch/White Computer Room was empty and not glowing enough. Fill it, texture it, and make it dynamic: real computer-lab dressing, smoked/frosted glass, chrome, navy, deep purple, pink/violet LED, hologram butterflies where they belong, reflections, and depth.
+- Every once in a while the computer-room world reveals itself to be a sphere, like the Las Vegas Sphere as a feeling only: a hologram sphere.
+- Correction: nah, we are in it with him. Do not pull outside for an exterior sphere shot. We see it from the inside in. It is a spherical hologram we are trapped inside of, and it flashes up every once in a while from inside.
+- FINAL SCOPE CORRECTION: the sphere is ONLY for the computer lab/room. Remove it from Baptism/blood and every other scene.
+- The sphere must not become a pink wireframe cage covering Lotty. He stays visible inside it.
+
+COMMERCIAL
+- So much fucking white. Fix it.
+- We need pink. We need purple. Violet. Japanese retrofuturist color scheme, real textures, filled set, chrome/glass/LED, and readable subject/branding.
+- Light is allowed; blank white is not.
+
+HOT LOTTY NEAR YOU
+- This room is so fucking bland, dark, and empty.
+- Fill and texture the whole room, give it depth and practical pink/purple/violet glow, real dressing, reflective surfaces, and a clear subject. Dark can be beautiful; empty black cannot pass.
+
+INTRO — FULL DETAIL, PUNCHED UP
+This should be like a Need for Speed game intro as a feeling only. Official, 3D, quick, and alive. Do not copy Need for Speed cars, logos, UI, or shots.
+
+Intro look — PS2 poly futuristic ghetto:
+- The last intro was not world-like, not real enough, and not cool enough. Use poly PS2 graphics to make it easier and cooler: intentional low-poly geometry, bold silhouettes, chunky cars/buildings, strong color, and readable texture work instead of fake realism.
+- FUTURISTIC GHETTO, punched up: a dense night neighborhood that has been upgraded with future technology, not erased by it. Textured apartment blocks and storefronts; brick, stucco, concrete, painted metal, chain-link, fire escapes, rooftops, water tanks, antennas, wires, vents, shutters, awnings, posters, signs, curbs, crosswalks, puddles, steam, rain, streetlights, traffic lights, bus stops, corner stores, malls, arcades, courts, parked cars, and lit windows with different colors and curtains/blinds. Chrome, glass, holograms, LED strips, transit tubes, drones/blimps, and glowing signs grow out of that real neighborhood.
+- Full textures. Textures on EACH building. Real textures on everything. Windows, lights, etc. No flat black towers, no untextured boxes, no neon lines pretending to be architecture, no empty streets.
+- Lots of LED and lots of glowing like the Las Vegas Sphere as a feeling: billboards, building edges, arcade fronts, mall glass, transit light, car light trails, wet-street reflections, pink/purple/violet chromatic glow, deep navy night, gold practicals, and yellow starburst only on a hit.
+- Rain must interact with the world: wet roads, puddle reflections, spray from tires, droplets/condensation on glass where useful, and light smeared across asphalt. Do not cover the lens with a fake overlay.
+
+Intro people and GIF illusions:
+- I don’t see real people in the failed render. No crowd. No artist on stage. No baddie. Fix all of that visibly.
+- Use illusions like GIFs for city/people: short, lively, photo/GIF-based loops placed in the world so malls, arcades, sidewalks, the show, dinner, and courtside feel populated. Use them to show people like we are traveling in a supertube across the city.
+- People must be large and clear enough to recognize as people in proof stills. No stick figures, silhouettes, mannequins, or tiny black marks.
+- City/supertube action happens before we get to each label, so every title feels earned by travel. The supertube is a real glass/chrome transit environment with the city visible through it — NOT visible camera-path circles, rings, or spline tubes blocking the frame.
+
+Intro speed and structure:
+- All quick. The song-length loop repeating is okay, but 24 seconds for the intro itself is a bit long. Squeeze more action in less time.
+- It was start-stoppy and choppy. One continuous, much faster, smoother, flowier move. Fast motion between places; slow motion only for the title parts so each title can be read; then accelerate again immediately.
+- More sequence, faster distance, and more distance. It should look like we are going through more time and space than we actually are.
+- More dynamic camera: low street speed, climbs, drops, banks, passes through real spaces, and changes scale from neighborhood to city to sky to world and back. No visible path. No circles. Take those circles out.
+- Everything in the world keeps moving: people, traffic, signs, rain, elevator, airplane, blimp, crowd, and camera. The blimp must actually move and must not glitch out halfway.
+
+Intro sequence — include the whole chain:
+1. Fly into the futuristic building and see different logos in 3D. Actually go up the stairs with the camera as part of the quick building move; stairs, rails, walls, windows, lights, and people must be real and textured. Castle is dead — this is the approved futuristic building.
+2. Fast elevator drop. Make it feel like we are going fast: floors, windows, lights, malls, people, arcades, and city layers streak past with real parallax. Glass/chrome elevator, LED floor indicators, reflections, and a readable sense of height.
+3. Supertube across the city with GIF-illusion people and city life before labels. Malls, arcades, sidewalks, traffic, signs, and textured buildings fly by outside the glass.
+4. Speeding car chase / rally race through the city. Low, fast, wet streets; textured futuristic-ghetto blocks; corners, traffic, puddle spray, light trails, billboards, and labels flashing on buildings. PS2-poly cars with real paint, glass, tires, lights, and reflections.
+5. Take us out of the city. Show the world. Rotate us around the world fast and back in, then let’s really go. The world run must feel huge and quick, not like a pink disco ball in a black void.
+6. Elevator/building energy connects to an airplane, where we see the blimp. The airplane and blimp both move through a real sky/city scale. Hollywood Sunshine is on the moving blimp, readable, with no halfway glitch, pop-out, or crop through the title.
+7. From blimp to the show: artist actually on stage, real crowd actually visible, stage lights, speakers, phones/hands, and room/arena texture.
+8. From show to crowd surf: the body and crowd hands must read; fast, joyful, and physical.
+9. From crowd surf to dinner with a baddie taking an IG pic of herself: restaurant table, glass, plates, phone, pose, flash/screen, warm practicals mixed with pink/purple city light. She must actually be visible.
+10. To courtside: real court, hoops, players/people, seats, arena lights, LED boards, and action. “Courtside” written on floorboards does not count.
+11. Land the final title cleanly after the travel, with Lotty’s world still alive around it.
+
+Intro labels — every form different:
+- Everything should be different, like a School of Rock intro feeling only: each label gets its own physical form and moment.
+- You can show a label a bunch of times, just make it fast so it is not long: EMPIRE EMPIRE EMPIRE, ARG ARG ARG, etc., quick on buildings, billboards, storefronts, transit signs, and city surfaces as we race/fly past.
+- EMPIRE will be their real logo, official and unchanged, on a huge billboard. It must be readable in slow motion. Do not replace it with an invented orange symbol. If the official logo asset is missing, report that exact missing asset instead of faking it.
+- ARG Management gets a different 3D form and must read in full, not cropped fragments behind rings.
+- Hollywood Sunshine gets the moving blimp.
+- Executive Produced by Alexander Clark gets its own readable credit moment.
+- lottydarko gets its own 3D logo/title moment.
+- Then Raindrops in the Night.
+- Logos include ARG Management, Hollywood Sunshine, EMPIRE, lottydarko, and Raindrops in the Night. No label may be blocked by circles, path geometry, planes, or effects.
+
+FAILED-RENDER ITEMS THAT MUST NOT RETURN
+- No circles/rings/path in the intro.
+- No black boxes or untextured towers.
+- No abstract neon tunnel instead of a city.
+- No missing people, crowd, artist, baddie, mall, arcade, car chase, or courtside action.
+- No blimp standing still or glitching out halfway.
+- No cropped EMPIRE or ARG title.
+- No red blood stripes or full-frame blood cover.
+- No sphere outside the computer room.
+- No white cord or cables in the Speaker Room.
+- No blown-out bed, blank white Commercial, bland Hot Lotty room, or empty computer room.
+- No visible Eye Room floor/wall separation.
+
+PROOF REQUIRED
+Do not report this done from code alone. Show actual proof stills, with the subject visible, for:
+- Intro elevator drop with textured city/people
+- Intro rally/car chase in the futuristic ghetto
+- Intro world run and return
+- EMPIRE huge billboard, readable
+- ARG Management, readable in full
+- Moving Hollywood Sunshine blimp
+- Show with artist and crowd
+- Crowd surf
+- Dinner baddie taking her IG pic
+- Courtside action
+- Executive Produced by Alexander Clark
+- lottydarko and Raindrops in the Night
+- Vending Machine
+- Eye Room
+- Baptism before/during slow dip/after
+- Flood with grid reflection and body in water
+- Gothic Church
+- Possession over-top and bed-POV underneath
+- Speaker Room with no cables
+- Plaques
+- Computer Room inside the sphere
+- Commercial
+- Hot Lotty Near You
+- Dirt Bikes only if real models are loaded; otherwise report the real-model gap
+
+In the final report, state the intro duration, confirm it is under the old 24-second feel with more action, list any missing real assets, and name anything not completed. Do not claim a person, texture, logo, crowd, or scene is present unless it is visible in the proof still.

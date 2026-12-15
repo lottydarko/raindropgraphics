@@ -85,6 +85,7 @@ const SCENE_GRADES: Record<SceneId, FilmGrade> = {
   21: { tint: [1.03, 0.96, 1.04], lift: [0.005, 0.003, 0.012], contrast: 1.07, sat: 1.04, vignette: 0.2, grain: 0.016 }, // Retro Atelier Dollhouse
   22: { tint: [1.04, 0.95, 1.05], lift: [0.005, 0.003, 0.015], contrast: 1.09, sat: 1.14, vignette: 0.19, grain: 0.017 }, // Pink/Purple/Gold 2:47 AM Studio
   23: { tint: [0.97, 0.96, 1.06], lift: [0.003, 0.002, 0.014], contrast: 1.08, sat: 0.96, vignette: 0.25, grain: 0.02 }, // Late-Night Neon Bedroom Nook
+  24: { tint: [1.03, 0.94, 1.08], lift: [0.004, 0.002, 0.016], contrast: 1.09, sat: 1.14, vignette: 0.18, grain: 0.015 }, // Pink/Purple/Violet Chrome Intro
 };
 
 const POST_VERTEX = `
@@ -197,9 +198,10 @@ const POST_FRAGMENT = `
     wideBloom += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(wOff.x, -wOff.y), 0.0, 1.0)).rgb - 0.52);
     wideBloom += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(-wOff.x, -wOff.y), 0.0, 1.0)).rgb - 0.52);
 
-    vec3 bloomCol = halo * (0.09 * uHalationBoost) + wideBloom * (0.14 * uBloomStrength);
-    // Shift bloom faintly toward pink/violet chromatic air glow
-    bloomCol *= mix(vec3(1.0), vec3(1.16, 0.88, 1.24), clamp(uBloomStrength, 0.0, 1.0));
+    vec3 bloomCol = halo * (0.08 * uHalationBoost) + wideBloom * (0.12 * uBloomStrength);
+    // Lowkey mystic-tech iridescence (emerald-cyan & subtle amber-violet air glow, never washing out subject)
+    vec3 mysticTint = mix(vec3(0.92, 1.08, 1.06), vec3(1.12, 0.94, 1.08), 0.5 + 0.5 * sin(vUv.x * 3.1415 + uTime * 0.35));
+    bloomCol *= mix(vec3(1.0), mysticTint, clamp(uBloomStrength, 0.0, 1.0) * 0.65);
     col += bloomCol;
 
     // Bright yellow starburst diffraction ONLY when the song hits
@@ -214,7 +216,7 @@ const POST_FRAGMENT = `
       // Amplify from bright pixels too so lights & LEDs burst gold
       float hi = max(0.0, dot(halo + wideBloom, vec3(0.35)) - 0.08);
       vec3 yellowStar = vec3(1.0, 0.88, 0.16);
-      col += yellowStar * uStarburst * (core * 0.28 + streak * 0.42 + hi * 0.55);
+      col += yellowStar * uStarburst * (core * 0.22 + streak * 0.34 + hi * 0.45);
     }
 
     // Film-still color grade (tailored per scene, preserving pure blacks where authored)
@@ -224,20 +226,43 @@ const POST_FRAGMENT = `
     col = max(vec3(0.0), (col - 0.005) * uGradeContrast) + uGradeLift * smoothstep(0.01, 0.14, luma);
     col = pow(col, vec3(1.01));
 
-    // Baptism camera blood-dip overlay: viscous crimson tendrils & drips sliding down the glass
+    // Baptism camera blood-dip: only a few sparse dark drips sliding off the lens (never obscures subject)
     if (uBloodDrip > 0.01) {
-      float colIdx = floor(vUv.x * 26.0);
-      float colRand = hash12(vec2(colIdx, 7.13));
-      float colFrac = abs(fract(vUv.x * 26.0) - 0.5) * 2.0;
-      float dripFront = clamp(0.18 + uBloodDrip * 1.05 + sin(colRand * 25.0 + uTime * 2.4) * 0.16 + colRand * 0.25, 0.0, 1.3);
-      float streakShape = smoothstep(0.75, 0.18, colFrac) * smoothstep(0.0, 0.25, 1.0 - vUv.y);
-      float dripMask = smoothstep(dripFront, dripFront - 0.24, 1.0 - vUv.y + (1.0 - streakShape) * 0.22);
-      float washMask = clamp(uBloodDrip * 0.72 + dripMask * 0.78, 0.0, 0.96);
-      // Darker crimson center of droplets + specular edge sheen
-      vec3 bloodDark = vec3(0.28, 0.012, 0.025);
-      vec3 bloodBright = vec3(0.68, 0.04, 0.055);
-      vec3 bloodCol = mix(bloodDark, bloodBright, smoothstep(0.2, 0.85, streakShape));
-      col = mix(col * vec3(1.0, 0.42, 0.42), bloodCol, washMask);
+      float dripMask = 0.0;
+      float rimMask = 0.0;
+      float yFromTop = 1.0 - vUv.y;
+
+      // 5 sparse viscous drips anchored near the upper lens edge
+      float xPos[5];
+      xPos[0] = 0.12; xPos[1] = 0.27; xPos[2] = 0.54; xPos[3] = 0.76; xPos[4] = 0.90;
+      float reachScale[5];
+      reachScale[0] = 0.72; reachScale[1] = 0.46; reachScale[2] = 0.58; reachScale[3] = 0.82; reachScale[4] = 0.50;
+      float widthScale[5];
+      widthScale[0] = 0.013; widthScale[1] = 0.010; widthScale[2] = 0.012; widthScale[3] = 0.014; widthScale[4] = 0.011;
+
+      for (int i = 0; i < 5; i++) {
+        float fi = float(i);
+        float sway = sin(yFromTop * 9.0 + fi * 2.1 + uTime * 0.65) * 0.004;
+        float dx = abs(vUv.x - (xPos[i] + sway));
+        float tip = clamp(uBloodDrip * reachScale[i], 0.0, 0.92);
+        // Rounded droplet head at tip + tapering thin trail back to top edge
+        float atHead = exp(-pow((yFromTop - tip) / 0.028, 2.0));
+        float w = mix(widthScale[i] * 0.45, widthScale[i] * 1.45, atHead);
+        float inLen = step(yFromTop, tip + 0.025) * smoothstep(tip + 0.025, tip - 0.015, yFromTop);
+        float body = smoothstep(w, w * 0.35, dx) * inLen;
+        float rim = smoothstep(w * 1.35, w * 0.75, dx) * (1.0 - smoothstep(w * 0.75, w * 0.35, dx)) * inLen;
+        dripMask = max(dripMask, body);
+        rimMask = max(rimMask, rim);
+      }
+
+      // Very subtle outer lens meniscus edge during peak dip, center remains completely clear
+      vec2 edgeD = (vUv - 0.5) * vec2(1.0, 0.82);
+      float outerDip = smoothstep(0.42, 0.74, length(edgeD)) * uBloodDrip * 0.28;
+      vec3 darkCrimson = vec3(0.055, 0.003, 0.006);
+      vec3 darkSheen = vec3(0.20, 0.012, 0.02);
+      vec3 dripCol = mix(darkCrimson, darkSheen, rimMask * 0.85);
+      col = mix(col, col * vec3(0.78, 0.36, 0.38), outerDip);
+      col = mix(col, dripCol, clamp(dripMask * 0.88 + rimMask * 0.35, 0.0, 0.92));
     }
 
     // Scene-matched vignette
@@ -388,8 +413,18 @@ export class RoomStage {
     this.resize(container.clientWidth, container.clientHeight);
   }
 
-  public setSphereForce(value: number | null): void {
-    this.sphereForce = value;
+  public setSphereForce(value: number | null | 'on' | 'off' | 'auto'): void {
+    if (value === null || value === 'auto') {
+      this.sphereForce = null;
+    } else if (value === 'on') {
+      this.sphereForce = 1;
+    } else if (value === 'off') {
+      this.sphereForce = 0;
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      this.sphereForce = Math.max(0, Math.min(1, value));
+    } else {
+      this.sphereForce = null;
+    }
   }
 
   public getQualityMode(): QualityMode {
@@ -486,10 +521,9 @@ export class RoomStage {
   }
 
   private polishEnvironmentMaterials(targetScene: THREE.Scene, sceneId: number): void {
-    // Scene 17 dynamically drives all room surface colors & envMapIntensity toward pitch black
-    if (sceneId === 17) return;
-    const isDarkRoom =
-      sceneId === 1 || sceneId === 13 || sceneId === 16 || sceneId === 23;
+    // Scene 1 (pitch-black eye abyss) and Scene 17 (Monarch room) manage their own material darkness/env
+    if (sceneId === 17 || sceneId === 1) return;
+    const isDarkRoom = sceneId === 13 || sceneId === 16 || sceneId === 23;
     const seen = new Set<THREE.Material>();
 
     targetScene.traverse((obj) => {
@@ -711,8 +745,11 @@ export class RoomStage {
               : 0,
           );
 
-    // Las Vegas Sphere periodic interior reveal (excluded from Church 10 & Monochrome 17)
-    const sphereReveal = evaluateSphereReveal(activeSceneId, song, this.sphereForce);
+    // Sphere hologram is ONLY for Computer Room (scene 17)
+    const sphereReveal =
+      activeSceneId === 17
+        ? evaluateSphereReveal(activeSceneId, song, this.sphereForce)
+        : 0;
     if (this.sphereOverlay.group.parent !== this.scene) {
       this.scene.add(this.sphereOverlay.group);
     }
@@ -727,10 +764,17 @@ export class RoomStage {
     this.postMaterial.uniforms.uFoundFootage.value = foundFootage;
     this.postMaterial.uniforms.uTime.value = song.time;
     this.postMaterial.uniforms.uFreezeGrain.value = song.isSilence ? 1 : 0;
-    this.postMaterial.uniforms.uHalationBoost.value = activeSceneId === 10 ? 0.75 : 1.35;
+    this.postMaterial.uniforms.uHalationBoost.value =
+      activeSceneId === 10 || activeSceneId === 1 ? 0.45 : 1.15;
     this.postMaterial.uniforms.uBloomStrength.value =
-      activeSceneId === 10 ? 0.12 : activeSceneId === 17 ? 0.45 : 0.85 + sphereReveal * 0.4;
-    this.postMaterial.uniforms.uStarburst.value = starburstAmt;
+      activeSceneId === 10
+        ? 0.12
+        : activeSceneId === 1
+          ? 0.16
+          : activeSceneId === 17
+            ? 0.55 + sphereReveal * 0.42
+            : 0.72;
+    this.postMaterial.uniforms.uStarburst.value = activeSceneId === 1 ? starburstAmt * 0.25 : starburstAmt;
     this.postMaterial.uniforms.uBloodDrip.value = simLens.bloodDrip ?? 0;
 
     this.renderer.setRenderTarget(this.postTarget);
@@ -882,14 +926,17 @@ export class RoomStage {
           stillSpec.vignette ?? Math.min(0.36, baseGrade.vignette + 0.08);
         this.postMaterial.uniforms.uGrain.value =
           stillSpec.grain ?? baseGrade.grain + 0.005;
-        this.postMaterial.uniforms.uHalationBoost.value = stillSpec.halation ?? 1.85;
+        this.postMaterial.uniforms.uHalationBoost.value = stillSpec.halation ?? (sceneId === 1 ? 0.45 : 1.5);
         this.postMaterial.uniforms.uBloomStrength.value =
-          sceneId === 10 ? 0.12 : sceneId === 17 ? 0.45 : 0.85;
+          sceneId === 10 ? 0.12 : sceneId === 1 ? 0.16 : sceneId === 17 ? 0.65 : 0.72;
         this.postMaterial.uniforms.uStarburst.value =
           sceneId === 10 || song.isSilence ? 0 : simLens.starburstBoost ?? 0;
         this.postMaterial.uniforms.uBloodDrip.value = simLens.bloodDrip ?? 0;
 
-        const sphereReveal = evaluateSphereReveal(sceneId, song, this.sphereForce);
+        const sphereReveal =
+          sceneId === 17
+            ? evaluateSphereReveal(sceneId, song, this.sphereForce)
+            : 0;
         if (this.sphereOverlay.group.parent !== this.scene) {
           this.scene.add(this.sphereOverlay.group);
         }

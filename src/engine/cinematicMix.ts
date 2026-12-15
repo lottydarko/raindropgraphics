@@ -149,7 +149,7 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
     }
 
     let pool: readonly SceneId[];
-    if (role === 'establish') pool = [1, 2, 17, 3, 22, 23];
+    if (role === 'establish') pool = [24, 1, 2, 17, 3, 22, 23];
     else if (role === 'verse') pool = VERSE_FAVORITES;
     else if (role === 'lift') pool = [anchors[0], 17, 16, 2, 22, 23];
     else if (role === 'climax') pool = [17, 23, 2, 16, 22, 9];

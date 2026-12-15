@@ -43,7 +43,8 @@ export type SceneId =
   | 20
   | 21
   | 22
-  | 23;
+  | 23
+  | 24;
 
 export interface SceneMeta {
   id: SceneId;
@@ -74,6 +75,7 @@ export const SCENES: SceneMeta[] = [
   { id: 21, title: 'Dollhouse' },
   { id: 22, title: 'The Commercial' },
   { id: 23, title: 'Hot Lotty Near You' },
+  { id: 24, title: 'Raindrops Intro' },
 ];
 
 export const PROOF_TIMESTAMPS = [

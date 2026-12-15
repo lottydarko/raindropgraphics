@@ -3,6 +3,7 @@ import { RoomSimulation, RoomStage } from './RoomStage';
 import { SCENES, SceneId, evaluateSongState } from './songMap';
 import { ExportProgress, triggerBlobDownload } from './videoExporter';
 import { ZipEntryInput, createZipBlob } from './zipWriter';
+import { introTimeForSplineU } from '../scenes/scene24Intro';
 
 export type StillShotRole = 'wide' | 'hero' | 'close';
 
@@ -33,9 +34,9 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'close', timeSec: 78.2, pos: [0.22, 1.67, 2.05], look: [0, 1.63, 0.6], mm: 72, aperture: 0.62, exposure: 1.28, keyMult: 1.3, fillMult: 0.35, contrast: 1.14, halation: 2.2, liftMult: 0.2 },
   ],
   2: [
-    { role: 'wide', timeSec: 78.0, pos: [2.85, 1.54, 1.48], look: [-0.08, 1.06, -0.35], mm: 24, aperture: 0.25, exposure: 1.38, keyMult: 1.36, fillMult: 0.82, contrast: 1.09, halation: 1.65, liftMult: 0.88 },
-    { role: 'hero', timeSec: 78.0, pos: [2.56, 1.38, -0.35], look: [0, 1.18, -0.35], mm: 30, aperture: 0.36, exposure: 1.42, keyMult: 1.42, fillMult: 0.8, contrast: 1.09, halation: 1.7, liftMult: 0.88 },
-    { role: 'close', timeSec: 78.0, pos: [1.44, 1.84, 0.36], look: [0, 1.7, -0.35], mm: 50, aperture: 0.54, exposure: 1.4, keyMult: 1.36, fillMult: 0.78, contrast: 1.1, halation: 1.75, liftMult: 0.85 },
+    { role: 'wide', timeSec: 78.0, pos: [2.42, 2.15, 2.05], look: [-0.08, 1.08, -0.38], mm: 21, aperture: 0.24, exposure: 1.4, keyMult: 1.38, fillMult: 0.84, contrast: 1.09, halation: 1.65, liftMult: 0.88 },
+    { role: 'hero', timeSec: 46.0, pos: [0.05, 2.94, -0.32], look: [0.0, 0.68, -0.35], mm: 21, aperture: 0.3, exposure: 1.42, keyMult: 1.42, fillMult: 0.82, contrast: 1.09, halation: 1.7, liftMult: 0.88 },
+    { role: 'close', timeSec: 67.5, pos: [0.34, 0.72, 0.52], look: [-0.22, 1.46, -0.78], mm: 19, aperture: 0.28, exposure: 1.42, keyMult: 1.38, fillMult: 0.84, contrast: 1.09, halation: 1.7, liftMult: 0.85 },
   ],
   3: [
     { role: 'wide', timeSec: 78.0, pos: [0, 2.35, 5.1], look: [0, 1.12, -3.2], mm: 25, aperture: 0.26, exposure: 1.22, keyMult: 1.25, fillMult: 0.52, contrast: 1.11, sat: 0.92, halation: 2.0, liftMult: 0.45 },
@@ -88,9 +89,9 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'close', timeSec: 78.0, pos: [0.3, 1.63, 2.0], look: [0, 1.6, 0], mm: 76, aperture: 0.62, exposure: 1.22, keyMult: 1.3, fillMult: 0.42, contrast: 1.14, sat: 0.94, halation: 2.1, liftMult: 0.4 },
   ],
   13: [
-    { role: 'wide', timeSec: 78.0, pos: [0, 2.45, 4.1], look: [0, 0.12, 0], mm: 27, aperture: 0.28, exposure: 1.2, keyMult: 1.28, fillMult: 0.4, contrast: 1.14, halation: 2.05, liftMult: 0.42 },
-    { role: 'hero', timeSec: 78.0, pos: [-1.45, 1.45, 2.45], look: [0, 0.14, 0], mm: 36, aperture: 0.44, exposure: 1.22, keyMult: 1.3, fillMult: 0.38, contrast: 1.14, halation: 2.1, liftMult: 0.4 },
-    { role: 'close', timeSec: 78.0, pos: [-0.36, 1.36, 1.24], look: [-0.58, 0.14, 0], mm: 74, aperture: 0.62, exposure: 1.22, keyMult: 1.3, fillMult: 0.38, contrast: 1.15, halation: 2.15, liftMult: 0.4 },
+    { role: 'wide', timeSec: 42.0, pos: [0.15, 4.45, 0.65], look: [0, 0.22, 0], mm: 27, aperture: 0.24, exposure: 1.24, keyMult: 1.3, fillMult: 0.44, contrast: 1.12, halation: 2.0, liftMult: 0.44 },
+    { role: 'hero', timeSec: 60.5, pos: [0.05, 0.62, 0.22], look: [0, 0.48, 0], mm: 26, aperture: 0.28, exposure: 1.24, keyMult: 1.32, fillMult: 0.42, contrast: 1.14, halation: 2.05, liftMult: 0.42 },
+    { role: 'close', timeSec: 68.0, pos: [-0.15, 3.85, 0.45], look: [0, 0.24, 0], mm: 30, aperture: 0.44, exposure: 1.22, keyMult: 1.3, fillMult: 0.4, contrast: 1.14, halation: 2.1, liftMult: 0.4 },
   ],
   14: [
     { role: 'wide', timeSec: 78.0, pos: [-2.4, 1.78, 4.9], look: [0, 1.46, -0.35], mm: 30, aperture: 0.26, exposure: 1.26, keyMult: 1.28, fillMult: 0.68, contrast: 1.1, sat: 0.94, halation: 2.0, liftMult: 0.5 },
@@ -99,11 +100,11 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
   ],
   15: [
     { role: 'wide', timeSec: 78.0, pos: [0, 2.35, 9.6], look: [0, 2.4, -4.0], mm: 24, aperture: 0.24, exposure: 1.24, keyMult: 1.32, fillMult: 0.56, contrast: 1.13, sat: 0.96, halation: 2.15, liftMult: 0.46 },
-    { role: 'hero', timeSec: 78.0, pos: [-1.75, 1.52, 4.4], look: [0, 1.72, -2.5], mm: 35, aperture: 0.42, exposure: 1.24, keyMult: 1.32, fillMult: 0.52, contrast: 1.14, sat: 0.96, halation: 2.15, liftMult: 0.44 },
-    { role: 'close', timeSec: 78.0, pos: [0.36, 1.64, 1.88], look: [0, 1.62, 0], mm: 76, aperture: 0.62, exposure: 1.24, keyMult: 1.32, fillMult: 0.48, contrast: 1.15, sat: 0.96, halation: 2.2, liftMult: 0.42 },
+    { role: 'hero', timeSec: 78.0, pos: [-1.75, 1.95, 4.4], look: [0, 1.72, -2.5], mm: 35, aperture: 0.42, exposure: 1.24, keyMult: 1.32, fillMult: 0.52, contrast: 1.14, sat: 0.96, halation: 2.15, liftMult: 0.44 },
+    { role: 'close', timeSec: 78.0, pos: [0.36, 1.92, 1.95], look: [0, 1.62, 0], mm: 72, aperture: 0.6, exposure: 1.24, keyMult: 1.32, fillMult: 0.48, contrast: 1.15, sat: 0.96, halation: 2.2, liftMult: 0.42 },
   ],
   16: [
-    { role: 'wide', timeSec: 78.2, pos: [0, 2.35, 1.2], look: [0, 1.65, -12.0], mm: 27, aperture: 0.24, exposure: 1.2, keyMult: 1.3, fillMult: 0.44, contrast: 1.12, halation: 2.0, liftMult: 0.45 },
+    { role: 'wide', timeSec: 78.2, pos: [0.0, 1.85, -5.2], look: [0, 1.55, 0.4], mm: 27, aperture: 0.24, exposure: 1.2, keyMult: 1.3, fillMult: 0.44, contrast: 1.12, halation: 2.0, liftMult: 0.45 },
     { role: 'hero', timeSec: 78.2, pos: [-0.32, 1.68, -0.58], look: [0, 1.46, -9.5], mm: 42, aperture: 0.42, exposure: 1.22, keyMult: 1.32, fillMult: 0.42, contrast: 1.14, halation: 2.05, liftMult: 0.42 },
     { role: 'close', timeSec: 218.0, pos: [0.06, 1.68, -1.65], look: [0, 1.54, -0.4], mm: 66, aperture: 0.58, exposure: 1.22, keyMult: 1.32, fillMult: 0.42, contrast: 1.14, halation: 2.05, liftMult: 0.42 },
   ],
@@ -138,11 +139,55 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'close', timeSec: 214.0, pos: [-0.28, 1.62, 1.72], look: [0, 1.56, 0], mm: 68, aperture: 0.6, exposure: 1.22, keyMult: 1.32, fillMult: 0.4, contrast: 1.14, halation: 2.1, liftMult: 0.42 },
   ],
   23: [
-    { role: 'wide', timeSec: 78.5, pos: [-2.1, 1.74, 1.98], look: [0.15, 1.12, -0.55], mm: 27, aperture: 0.26, exposure: 1.24, keyMult: 1.3, fillMult: 0.42, contrast: 1.14, halation: 2.1, liftMult: 0.4 },
-    { role: 'hero', timeSec: 78.5, pos: [0.44, 1.26, 0.36], look: [0, 1.07, -0.55], mm: 44, aperture: 0.44, exposure: 1.24, keyMult: 1.32, fillMult: 0.4, contrast: 1.14, halation: 2.1, liftMult: 0.4 },
-    { role: 'close', timeSec: 78.5, pos: [-0.32, 1.16, -0.22], look: [0, 1.16, 0.32], mm: 56, aperture: 0.6, exposure: 1.26, keyMult: 1.34, fillMult: 0.38, contrast: 1.15, halation: 2.15, liftMult: 0.38 },
+    { role: 'wide', timeSec: 78.5, pos: [1.35, 1.56, 1.75], look: [0.25, 1.12, -1.0], mm: 26, aperture: 0.25, exposure: 1.26, keyMult: 1.32, fillMult: 0.44, contrast: 1.13, halation: 2.15, liftMult: 0.4 },
+    { role: 'hero', timeSec: 78.5, pos: [-2.1, 1.74, 1.98], look: [0.15, 1.12, -0.55], mm: 28, aperture: 0.36, exposure: 1.24, keyMult: 1.32, fillMult: 0.42, contrast: 1.14, halation: 2.1, liftMult: 0.4 },
+    { role: 'close', timeSec: 78.5, pos: [-0.32, 1.16, -0.22], look: [0, 1.16, 0.32], mm: 56, aperture: 0.58, exposure: 1.26, keyMult: 1.34, fillMult: 0.38, contrast: 1.15, halation: 2.15, liftMult: 0.38 },
+  ],
+  24: [
+    { role: 'wide', timeSec: introTimeForSplineU(0.092), pos: [0.0, 29.0, -9.2], look: [0.0, 17.5, -18.0], mm: 16, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.85, liftMult: 0.5 },
+    { role: 'hero', timeSec: introTimeForSplineU(0.240), pos: [0.8, 5.6, -57.0], look: [0.0, 11.2, -74.0], mm: 26, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.85, liftMult: 0.5 },
+    { role: 'close', timeSec: introTimeForSplineU(0.895), pos: [0.0, 5.4, -443.0], look: [0.0, 11.4, -468.0], mm: 24, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
   ],
 };
+
+export interface IntroLabelStillSpec {
+  id: string;
+  label: string;
+  spec: FilmStillShotSpec;
+}
+
+export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
+  {
+    id: '01-empire-billboard',
+    label: 'EMPIRE',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.240), pos: [0.8, 5.6, -57.0], look: [0.0, 11.2, -74.0], mm: 26, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.85, liftMult: 0.5 },
+  },
+  {
+    id: '02-arg-management',
+    label: 'ARG Management',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.285), pos: [6.4, 11.8, -84.0], look: [9.4, 12.6, -102.0], mm: 27, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.85, liftMult: 0.5 },
+  },
+  {
+    id: '03-hollywood-sunshine-blimp',
+    label: 'Hollywood Sunshine',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.635), pos: [-4.6, 37.4, -304.0], look: [0.0, 38.5, -322.0], mm: 28, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.09, sat: 1.14, halation: 1.9, liftMult: 0.5 },
+  },
+  {
+    id: '04-alexander-clark-exec-prod',
+    label: 'Executive Produced by Alexander Clark',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.685), pos: [-0.9, 6.9, -333.5], look: [0.0, 6.8, -350.0], mm: 26, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.9, liftMult: 0.5 },
+  },
+  {
+    id: '05-lottydarko',
+    label: 'lottydarko',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.755), pos: [0.4, 4.0, -372.5], look: [0.0, 5.0, -386.0], mm: 28, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
+  },
+  {
+    id: '06-raindrops-in-the-night',
+    label: 'Raindrops in the Night',
+    spec: { role: 'wide', timeSec: introTimeForSplineU(0.895), pos: [0.0, 5.4, -443.0], look: [0.0, 11.4, -468.0], mm: 24, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
+  },
+];
 
 export interface ThumbnailSpec {
   id: string;
@@ -331,7 +376,7 @@ export async function exportAllStillsContactSheetAndZip(params: {
       timeSec: 0,
       percent: 98,
       sceneId: restoreSceneId,
-      statusText: 'Packing 69-frame Contact Sheet & ZIP...',
+      statusText: `Packing ${totalFrames}-frame Contact Sheet & ZIP...`,
     });
 
     const sheetBlob = await new Promise<Blob>((resolve, reject) => {
@@ -344,7 +389,98 @@ export async function exportAllStillsContactSheetAndZip(params: {
     triggerBlobDownload(sheetBlob, sheetFilename);
 
     const zipBlob = createZipBlob(entries);
-    const zipFilename = 'raindrops-film-stills-69.zip';
+    const zipFilename = `raindrops-film-stills-${totalFrames}.zip`;
+    window.setTimeout(() => {
+      triggerBlobDownload(zipBlob, zipFilename);
+    }, 350);
+
+    return { sheetFilename, zipFilename };
+  } finally {
+    if (stage.getActiveSceneId() !== restoreSceneId) {
+      stage.activateScene(restoreSceneId, () => createSimulation(restoreSceneId), assets);
+    }
+  }
+}
+
+export async function exportIntroLabelStillsPack(params: {
+  stage: RoomStage;
+  assets: AssetStore;
+  createSimulation: (id: SceneId) => RoomSimulation;
+  restoreSceneId: SceneId;
+  signal: AbortSignal;
+  onProgress: (info: ExportProgress) => void;
+}): Promise<{ sheetFilename: string; zipFilename: string }> {
+  const { stage, assets, createSimulation, restoreSceneId, signal, onProgress } = params;
+
+  const totalFrames = INTRO_LABEL_STILL_PRESETS.length;
+  const cols = 3;
+  const rows = 2;
+  const cellW = 640;
+  const cellH = 480;
+  const gap = 16;
+
+  const sheetCanvas = document.createElement('canvas');
+  sheetCanvas.width = cols * cellW + (cols + 1) * gap;
+  sheetCanvas.height = rows * cellH + (rows + 1) * gap;
+  const sCtx = sheetCanvas.getContext('2d');
+  if (!sCtx) throw new Error('Could not create intro label proof sheet canvas.');
+  sCtx.fillStyle = '#080312';
+  sCtx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
+
+  const entries: ZipEntryInput[] = [];
+
+  try {
+    if (stage.getActiveSceneId() !== 24) {
+      stage.activateScene(24, () => createSimulation(24), assets);
+    }
+
+    for (let i = 0; i < totalFrames; i++) {
+      if (signal.aborted) throw new DOMException('Render canceled', 'AbortError');
+      const item = INTRO_LABEL_STILL_PRESETS[i];
+
+      onProgress({
+        phase: 'rendering',
+        frame: i + 1,
+        totalFrames,
+        timeSec: item.spec.timeSec,
+        percent: Math.round(((i + 1) / totalFrames) * 94),
+        sceneId: 24,
+        statusText: `Intro Label Still ${i + 1}/${totalFrames} · ${item.label}`,
+      });
+
+      const song = evaluateSongState(item.spec.timeSec);
+      const stillCv = stage.renderSupersampledStill({
+        width: 1440,
+        height: 1080,
+        song,
+        assets,
+        stillSpec: item.spec,
+      });
+
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const dx = gap + col * (cellW + gap);
+      const dy = gap + row * (cellH + gap);
+      sCtx.drawImage(stillCv, dx, dy, cellW, cellH);
+
+      entries.push({
+        name: `${item.id}.png`,
+        data: await canvasToPngUint8(stillCv),
+      });
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    const sheetBlob = await new Promise<Blob>((resolve, reject) => {
+      sheetCanvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Intro label proof sheet PNG failed'))),
+        'image/png',
+      );
+    });
+    const sheetFilename = 'raindrops-intro-labels-sheet.png';
+    triggerBlobDownload(sheetBlob, sheetFilename);
+
+    const zipBlob = createZipBlob(entries);
+    const zipFilename = 'raindrops-intro-label-stills.zip';
     window.setTimeout(() => {
       triggerBlobDownload(zipBlob, zipFilename);
     }, 350);

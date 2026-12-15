@@ -12,9 +12,12 @@ import {
   getSharedSoftGlowTexture,
 } from '../engine/proceduralTextures';
 import {
+  RetroMaterialKit,
   addAirVent,
   addElectricalOutlet,
   addFloorCable,
+  addRealAlbumPlaques,
+  createRetroMaterials,
   getSharedBarkTextures,
   getSharedClapboardTextures,
   getSharedFoliageLeafTexture,
@@ -283,6 +286,9 @@ export class DoorSimulation implements RoomSimulation {
   private porchLight!: THREE.PointLight;
   private hemi!: THREE.HemisphereLight;
   private maxAniso = 1;
+  private sceneRef!: THREE.Scene;
+  private plaqueGroup: THREE.Group | null = null;
+  private plaqueKit: RetroMaterialKit | null = null;
   private disposables: { dispose(): void }[] = [];
   private _look = new THREE.Vector3();
   private _v = new THREE.Vector3();
@@ -297,8 +303,12 @@ export class DoorSimulation implements RoomSimulation {
     renderer: THREE.WebGLRenderer, assets: AssetStore, isSoftwareGl = false,
   ): void {
     this.camera = camera;
+    this.sceneRef = scene;
     this.isSoftwareGl = isSoftwareGl;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+    this.plaqueGroup = null;
+    this.plaqueKit?.dispose();
+    this.plaqueKit = createRetroMaterials(this.maxAniso);
     this.crowdActors = [];
     scene.background = new THREE.Color(0x8d7a74);
     // Dusk atmospheric fog sells neighborhood depth & army scale without flat cutouts
@@ -691,6 +701,27 @@ export class DoorSimulation implements RoomSimulation {
     addAirVent(scene, -2.7, 0.24, 0.16, 0);
     addFloorCable(scene, [[2.08, 0.34, 0.18], [2.14, 0.02, 0.32], [2.25, 0.42, 0.35]], 0.009, D);
     addFloorCable(scene, [[-1.35, 0.03, 5.7], [-1.52, 0.012, 6.32], [-1.68, 0.34, 6.75]], 0.008, D);
+
+    // Physical framed album plaques mounted on living room / hallway walls
+    this.rebuildPlaques(assets);
+  }
+
+  private rebuildPlaques(assets: AssetStore): void {
+    if (!this.plaqueKit) return;
+    if (this.plaqueGroup) {
+      this.sceneRef.remove(this.plaqueGroup);
+    }
+    this.plaqueGroup = addRealAlbumPlaques(
+      this.sceneRef,
+      [
+        { x: 3.4, y: 1.66, z: 0.21, ry: 0, size: 0.54 },
+        { x: 3.7, y: 1.78, z: 1.45, ry: -Math.PI / 2, size: 0.66 },
+        { x: -1.1, y: 1.94, z: 6.73, ry: Math.PI, size: 0.68 },
+        { x: -3.7, y: 1.82, z: 0.92, ry: Math.PI / 2, size: 0.64 },
+      ],
+      assets,
+      this.plaqueKit,
+    );
   }
 
   private buildDoor(scene: THREE.Scene, mat: MatFn, box: BoxFn, cyl: CylFn): void {
@@ -1293,6 +1324,7 @@ export class DoorSimulation implements RoomSimulation {
       this.crowdActors[i].actor.rebuildVisual(this.maxAniso);
     }
     this.knockHandOffset = null; // re-measure the new capture's hand
+    this.rebuildPlaques(assets);
   }
 
   update(
@@ -1637,6 +1669,8 @@ export class DoorSimulation implements RoomSimulation {
   }
 
   dispose(): void {
+    this.plaqueKit?.dispose();
+    this.plaqueKit = null;
     this.disposables.forEach((d) => d.dispose());
     this.disposables = [];
     this.clones = [];

@@ -4,17 +4,7 @@ import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
 import { ManActor } from '../engine/characterRig';
-import {
-  getSharedMasonryStoneTextures,
-  createEyelidSkinTextures,
-} from '../engine/proceduralTextures';
-import {
-  createRetroMaterials,
-  addChromeJewelryCables,
-  addFrostedPinkPanel,
-  addLedStrip,
-  addRealAlbumPlaques,
-} from '../engine/roomDetails';
+import { createEyelidSkinTextures } from '../engine/proceduralTextures';
 
 /**
  * Scene 1 — THE EYE ROOM.
@@ -75,18 +65,13 @@ function makeRand(seed: number): () => number {
 // ---------------------------------------------------------------------------
 
 const KIND_BASE: Record<EyeKind, Omit<EyeSpec, 'kind' | 'gazeYaw' | 'gazePitch'>> = {
-  // Wide dome, lids parted to a heavy-lidded almond.
-  almond: { radiusX: 0.8, radiusY: 0.5, radiusZ: 0.5, tilt: 0.03, upperOpen: 1.15, lowerOpen: 0.5 },
-  // Flattened dome, lids barely parted: a glossy cut in the wall.
-  slit: { radiusX: 0.82, radiusY: 0.36, radiusZ: 0.42, tilt: -0.04, upperOpen: 0.82, lowerOpen: 0.22 },
-  // Near ball, lids rolled well back, the most white showing.
-  round: { radiusX: 0.6, radiusY: 0.6, radiusZ: 0.58, tilt: 0, upperOpen: 1.45, lowerOpen: 0.68 },
-  // Vertical alien oval, taller than it is wide, wide open.
-  tall: { radiusX: 0.54, radiusY: 0.7, radiusZ: 0.54, tilt: 0.05, upperOpen: 1.35, lowerOpen: 0.62 },
-  // Big, canted a little, upper lid hanging lower than its neighbours'.
-  asymmetric: { radiusX: 0.76, radiusY: 0.54, radiusZ: 0.5, tilt: -0.13, upperOpen: 1.22, lowerOpen: 0.46 },
-  // Canted hard in the wall.
-  tilted: { radiusX: 0.78, radiusY: 0.48, radiusZ: 0.48, tilt: 0.28, upperOpen: 1.18, lowerOpen: 0.52 },
+  // Wide open domes with barely-visible retracted lids
+  almond: { radiusX: 0.8, radiusY: 0.52, radiusZ: 0.5, tilt: 0.03, upperOpen: 1.48, lowerOpen: 0.78 },
+  slit: { radiusX: 0.82, radiusY: 0.42, radiusZ: 0.44, tilt: -0.04, upperOpen: 1.24, lowerOpen: 0.58 },
+  round: { radiusX: 0.62, radiusY: 0.62, radiusZ: 0.58, tilt: 0, upperOpen: 1.62, lowerOpen: 0.88 },
+  tall: { radiusX: 0.56, radiusY: 0.7, radiusZ: 0.54, tilt: 0.05, upperOpen: 1.54, lowerOpen: 0.84 },
+  asymmetric: { radiusX: 0.76, radiusY: 0.56, radiusZ: 0.5, tilt: -0.13, upperOpen: 1.46, lowerOpen: 0.72 },
+  tilted: { radiusX: 0.78, radiusY: 0.5, radiusZ: 0.48, tilt: 0.28, upperOpen: 1.44, lowerOpen: 0.74 },
 };
 
 /** Jitter a kind per eye so no two domes, tilts or openings match. */
@@ -351,84 +336,42 @@ type V3 = [number, number, number];
 interface EyeShot { t0: number; t1: number; posA: V3; posB: V3; lookA: V3; lookB: V3; mmA: number; mmB: number }
 
 const EYE_SHOTS: EyeShot[] = [
-  // Low wide dolly-in, rising
-  { t0: 0, t1: 9, posA: [0, 0.85, 8.2], posB: [-1.2, 1.35, 6.6], lookA: [0, 2.3, -1.5], lookB: [0, 2.2, -1.2], mmA: 22, mmB: 27 },
-  // Full lateral track across the wall
-  { t0: 9, t1: 18, posA: [-2.9, 1.6, 6.0], posB: [2.6, 1.7, 5.6], lookA: [-0.3, 2.1, -1], lookB: [0.2, 2.1, -1], mmA: 28, mmB: 32 },
-  // Front arc back the other way, settling near-frontal wide
-  { t0: 18, t1: 27, posA: [2.4, 2.2, 6.4], posB: [-2.0, 1.45, 6.0], lookA: [0, 2.15, -1.2], lookB: [0, 2.15, -1.2], mmA: 25, mmB: 29 },
-  // Low-to-high crane push on the idle man
-  { t0: 27, t1: 36, posA: [-1.7, 0.65, 5.2], posB: [1.0, 2.6, 4.2], lookA: [0, 1.7, 0.2], lookB: [0, 1.9, -0.4], mmA: 30, mmB: 38 },
-  // Push-in on the left tall dome
-  { t0: 36, t1: 46, posA: [-0.9, 2.2, 2.6], posB: [-1.55, 2.65, 0.55], lookA: [-2.1, 2.56, -1.68], lookB: [-2.1, 2.56, -1.68], mmA: 34, mmB: 42 },
-  // Pullback to the full wall, sweeping down
-  { t0: 46, t1: 55, posA: [1.8, 3.0, 3.4], posB: [-1.4, 1.6, 7.4], lookA: [0, 2.4, -1.5], lookB: [0, 2.4, -1.5], mmA: 30, mmB: 22 },
-  // Arc around him, three-quarter to three-quarter, never behind
-  { t0: 55, t1: 64, posA: [-2.7, 1.5, 4.6], posB: [2.7, 1.6, 4.4], lookA: [0, 1.45, 1.0], lookB: [0, 1.45, 1.0], mmA: 36, mmB: 42 },
-  // Rise and push to the centre dome over his shoulder
-  { t0: 64, t1: 73, posA: [1.4, 2.0, 4.8], posB: [0.75, 3.0, 2.0], lookA: [0, 2.5, -1], lookB: [0, 2.85, -1.68], mmA: 35, mmB: 55 },
-  // 1:18 — the big one: low left, fast arc in and up, every eye locked
-  { t0: 73, t1: 83, posA: [-3.0, 0.7, 6.8], posB: [2.2, 2.3, 4.7], lookA: [0, 2.2, -1], lookB: [0, 2.2, -1], mmA: 24, mmB: 34 },
-  // High pullback track
-  { t0: 83, t1: 92, posA: [2.4, 3.2, 4.6], posB: [-2.4, 2.0, 7.2], lookA: [0, 2.3, -1.4], lookB: [0, 2.3, -1.4], mmA: 32, mmB: 23 },
-  // Push-in on the high almond
-  { t0: 92, t1: 102, posA: [1.0, 3.2, 2.8], posB: [1.7, 4.0, 0.7], lookA: [2.13, 4.16, -1.68], lookB: [2.13, 4.16, -1.68], mmA: 36, mmB: 48 },
-  // Low lateral track
-  { t0: 102, t1: 112, posA: [2.9, 0.8, 5.8], posB: [-2.8, 1.1, 5.4], lookA: [0, 2.0, -1], lookB: [0, 2.0, -1], mmA: 27, mmB: 31 },
-  // Medium arc on him, reverse direction
-  { t0: 112, t1: 122, posA: [2.4, 1.7, 4.2], posB: [-2.4, 1.5, 4.6], lookA: [0, 1.5, 0.8], lookB: [0, 1.5, 0.8], mmA: 40, mmB: 36 },
-  // Crane down to a wide
-  { t0: 122, t1: 132, posA: [-1.2, 3.6, 6.8], posB: [1.6, 1.0, 6.0], lookA: [0, 2.2, -1.3], lookB: [0, 2.1, -1.3], mmA: 23, mmB: 28 },
-  // Push-in on the low tall dome
-  { t0: 132, t1: 142, posA: [0.8, 1.4, 2.8], posB: [1.75, 1.05, 0.6], lookA: [2.27, 0.94, -1.68], lookB: [2.27, 0.94, -1.68], mmA: 36, mmB: 46 },
-  // Pullback track to the full wall
-  { t0: 142, t1: 152, posA: [-2.0, 1.2, 3.6], posB: [2.2, 1.9, 7.0], lookA: [0, 2.2, -1.4], lookB: [0, 2.3, -1.4], mmA: 34, mmB: 24 },
-  // Long front arc while he stands still
-  { t0: 152, t1: 163, posA: [-2.8, 1.9, 5.0], posB: [2.8, 1.3, 4.8], lookA: [0, 1.6, 0.5], lookB: [0, 1.6, 0.5], mmA: 32, mmB: 38 },
-  // Dolly in from the full wall to man + centre dome
-  { t0: 163, t1: 173, posA: [0, 1.2, 7.2], posB: [-0.7, 2.4, 3.6], lookA: [0, 2.2, -1], lookB: [0, 2.6, -1.4], mmA: 24, mmB: 42 },
-  // High lateral sweep
-  { t0: 173, t1: 183, posA: [3.0, 3.4, 6.2], posB: [-3.0, 2.6, 5.8], lookA: [0, 2.2, -1.3], lookB: [0, 2.2, -1.3], mmA: 26, mmB: 30 },
-  // Low reveal, rising out
-  { t0: 183, t1: 193, posA: [-2.2, 0.6, 4.8], posB: [1.2, 2.0, 5.6], lookA: [0, 2.0, -0.8], lookB: [0, 2.1, -1], mmA: 30, mmB: 26 },
-  // Surge arc in
-  { t0: 193, t1: 204, posA: [2.6, 0.9, 6.6], posB: [-1.6, 2.0, 4.8], lookA: [0, 2.1, -1], lookB: [0, 2.1, -1], mmA: 25, mmB: 36 },
-  // Last dome close-up, the high round
-  { t0: 204, t1: 214, posA: [-0.6, 3.4, 2.6], posB: [-1.5, 4.05, 0.7], lookA: [-2.03, 4.14, -1.68], lookB: [-2.03, 4.14, -1.68], mmA: 36, mmB: 46 },
-  // Final pullback: wall closes, centre eye reopens in the silence
-  { t0: 214, t1: 228, posA: [1.4, 2.6, 3.8], posB: [0, 1.6, 7.6], lookA: [0, 2.4, -1.5], lookB: [0, 2.4, -1.5], mmA: 38, mmB: 24 },
+  // Slow, dark, hypnotic corridor glides showing the big back eye wall + outward-slanting bigger side eyes + Lotty
+  { t0: 0, t1: 12, posA: [0, 1.35, 7.6], posB: [-0.9, 1.55, 6.2], lookA: [0, 1.9, -1.2], lookB: [0, 1.85, -1.0], mmA: 24, mmB: 27 },
+  { t0: 12, t1: 25, posA: [-1.8, 1.65, 5.8], posB: [1.8, 1.7, 5.6], lookA: [0, 1.85, -1.0], lookB: [0, 1.85, -1.0], mmA: 26, mmB: 28 },
+  { t0: 25, t1: 38, posA: [1.6, 1.9, 5.4], posB: [-1.4, 1.45, 4.4], lookA: [0, 1.75, -0.4], lookB: [0, 1.65, 0.2], mmA: 28, mmB: 34 },
+  { t0: 38, t1: 52, posA: [-1.3, 1.35, 4.4], posB: [0.85, 1.85, 3.8], lookA: [0, 1.55, 0.6], lookB: [0, 1.65, 0.4], mmA: 34, mmB: 38 },
+  { t0: 52, t1: 65, posA: [1.1, 1.95, 4.0], posB: [-1.2, 1.75, 6.8], lookA: [0, 2.0, -1.2], lookB: [0, 2.05, -1.2], mmA: 30, mmB: 24 },
+  { t0: 65, t1: 79, posA: [-2.1, 1.25, 6.6], posB: [2.0, 2.05, 5.4], lookA: [0, 1.95, -0.9], lookB: [0, 1.95, -0.9], mmA: 24, mmB: 30 },
+  { t0: 79, t1: 93, posA: [2.0, 2.1, 5.4], posB: [-1.9, 1.6, 6.8], lookA: [0, 2.0, -1.1], lookB: [0, 2.0, -1.1], mmA: 28, mmB: 24 },
+  { t0: 93, t1: 108, posA: [-1.5, 1.5, 6.4], posB: [1.4, 1.55, 4.6], lookA: [0, 1.65, 0.3], lookB: [0, 1.65, 0.3], mmA: 28, mmB: 36 },
+  { t0: 108, t1: 124, posA: [1.4, 1.55, 4.6], posB: [-1.1, 2.15, 6.4], lookA: [0, 1.95, -1.0], lookB: [0, 2.0, -1.0], mmA: 34, mmB: 25 },
+  { t0: 124, t1: 142, posA: [-1.1, 2.15, 6.4], posB: [1.3, 1.35, 5.8], lookA: [0, 1.95, -1.0], lookB: [0, 1.85, -0.8], mmA: 25, mmB: 28 },
+  { t0: 142, t1: 162, posA: [1.3, 1.35, 5.8], posB: [-1.6, 1.75, 4.8], lookA: [0, 1.7, 0.2], lookB: [0, 1.75, -0.4], mmA: 28, mmB: 34 },
+  { t0: 162, t1: 182, posA: [-1.6, 1.75, 4.8], posB: [1.5, 1.9, 6.6], lookA: [0, 1.9, -1.0], lookB: [0, 1.95, -1.2], mmA: 32, mmB: 24 },
+  { t0: 182, t1: 204, posA: [1.5, 1.9, 6.6], posB: [-1.1, 1.45, 5.2], lookA: [0, 1.9, -1.0], lookB: [0, 1.8, -0.6], mmA: 24, mmB: 32 },
+  { t0: 204, t1: 228, posA: [-1.1, 1.45, 5.2], posB: [0, 1.6, 7.2], lookA: [0, 1.8, -0.8], lookB: [0, 2.0, -1.3], mmA: 32, mmB: 24 },
 ];
 
-// One-take: the same geography as one continuous move — no cuts, every leg
-// routed in front of the man or offset to one side of him.
+// One-take: slow continuous dark sweep through the slanted eye corridor
 const EYE_ONE_TAKE: { t: number; pos: V3; look: V3; mm: number }[] = [
-  { t: 0, pos: [0, 0.85, 8.2], look: [0, 2.3, -1.5], mm: 22 },
-  { t: 12, pos: [-2.8, 1.6, 6.0], look: [-0.2, 2.1, -1], mm: 28 },
-  { t: 24, pos: [2.4, 1.8, 5.8], look: [0, 2.1, -1], mm: 30 },
-  { t: 36, pos: [1.0, 2.6, 4.0], look: [0, 1.8, 0.2], mm: 38 },
-  { t: 46, pos: [-1.2, 2.5, 2.4], look: [-2.1, 2.56, -1.68], mm: 38 },
-  { t: 53, pos: [-1.55, 2.65, 0.7], look: [-2.1, 2.56, -1.68], mm: 44 },
-  { t: 65, pos: [-1.4, 1.6, 7.0], look: [0, 2.3, -1.4], mm: 23 },
-  { t: 76, pos: [-2.8, 0.8, 6.4], look: [0, 2.2, -1], mm: 25 },
-  { t: 84, pos: [2.0, 2.2, 4.8], look: [0, 2.2, -1], mm: 34 },
-  { t: 96, pos: [1.7, 3.8, 1.2], look: [2.13, 4.16, -1.68], mm: 46 },
-  { t: 108, pos: [2.4, 1.2, 6.8], look: [0, 2.1, -1.3], mm: 24 },
-  { t: 120, pos: [-2.6, 1.7, 4.8], look: [0, 1.6, 0.5], mm: 36 },
-  { t: 134, pos: [-1.0, 3.4, 6.6], look: [0, 2.2, -1.3], mm: 25 },
-  { t: 146, pos: [1.6, 1.2, 3.2], look: [2.27, 0.94, -1.68], mm: 38 },
-  { t: 152, pos: [1.75, 1.05, 0.8], look: [2.27, 0.94, -1.68], mm: 46 },
-  { t: 164, pos: [2.2, 1.9, 7.0], look: [0, 2.3, -1.4], mm: 24 },
-  { t: 178, pos: [-2.8, 2.8, 5.6], look: [0, 2.1, -1], mm: 29 },
-  { t: 192, pos: [-1.5, 0.7, 5.0], look: [0, 2.0, -0.8], mm: 30 },
-  { t: 202, pos: [1.6, 2.0, 4.8], look: [0, 2.1, -1], mm: 36 },
-  { t: 214, pos: [0.7, 2.9, 2.4], look: [0, 2.85, -1.68], mm: 50 },
-  { t: 228, pos: [0, 1.6, 7.6], look: [0, 2.4, -1.5], mm: 24 },
+  { t: 0, pos: [0, 1.35, 7.6], look: [0, 1.9, -1.2], mm: 24 },
+  { t: 18, pos: [-1.9, 1.65, 6.0], look: [0, 1.85, -1.0], mm: 26 },
+  { t: 36, pos: [1.7, 1.8, 5.4], look: [0, 1.75, -0.4], mm: 29 },
+  { t: 54, pos: [-1.2, 1.45, 4.2], look: [0, 1.6, 0.5], mm: 36 },
+  { t: 74, pos: [1.9, 1.95, 5.8], look: [0, 1.95, -1.0], mm: 26 },
+  { t: 96, pos: [-1.8, 1.7, 6.4], look: [0, 1.95, -1.0], mm: 26 },
+  { t: 120, pos: [1.3, 1.4, 4.6], look: [0, 1.65, 0.3], mm: 34 },
+  { t: 146, pos: [-1.3, 2.1, 6.4], look: [0, 1.95, -1.0], mm: 25 },
+  { t: 174, pos: [1.5, 1.8, 6.2], look: [0, 1.9, -1.0], mm: 27 },
+  { t: 202, pos: [-1.0, 1.45, 5.2], look: [0, 1.8, -0.7], mm: 31 },
+  { t: 228, pos: [0, 1.6, 7.2], look: [0, 2.0, -1.3], mm: 24 },
 ];
 
-/** Mostly eased, part linear: the camera is always travelling, never parked at a shot's ends. */
+/** Smooth continuous slow travel. */
 function travel(u: number): number {
   const c = clamp01(u);
-  return 0.35 * c + 0.65 * c * c * (3 - 2 * c);
+  return c * c * (3 - 2 * c);
 }
 
 export class EyeRoomSimulation implements RoomSimulation {
@@ -438,12 +381,8 @@ export class EyeRoomSimulation implements RoomSimulation {
   private camera!: THREE.PerspectiveCamera;
   private eyes: EyeUnit[] = [];
   private man!: ManActor;
-  private rainMesh!: THREE.InstancedMesh;
-  private rainDummy = new THREE.Object3D();
-  private rainSeeds: { x: number; y: number; z: number; speed: number }[] = [];
-  private dustMesh!: THREE.Points;
-  private keyLight!: THREE.DirectionalLight;
-  private rimLight!: THREE.DirectionalLight;
+  private heroSpot!: THREE.SpotLight;
+  private eyeGrazeLight!: THREE.DirectionalLight;
   private maxAniso = 1;
   private disposables: { dispose(): void }[] = [];
 
@@ -458,159 +397,82 @@ export class EyeRoomSimulation implements RoomSimulation {
   ): void {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
-    scene.background = new THREE.Color(0x070612);
-    scene.fog = new THREE.FogExp2(0x070612, 0.036);
+    scene.background = new THREE.Color(0x000000);
+    scene.fog = new THREE.FogExp2(0x000000, 0.045);
 
-    const retroKit = createRetroMaterials(this.maxAniso);
-    this.disposables.push(retroKit);
-
-    // Readable gallery lighting — reveals eyelid skin texture, sclera & iris with zero catchlight reflections
-    const hemi = new THREE.HemisphereLight(0x8a7ea6, 0x161224, 0.72);
+    // Extremely faint ambient/graze so textured eyeballs barely catch light out of pure pitch blackness
+    const hemi = new THREE.HemisphereLight(0x3a324d, 0x000000, 0.14);
     scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xf3ece4, 1.08);
-    this.keyLight.position.set(1.8, 4.6, 6.2);
-    this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
-    this.keyLight.shadow.bias = -0.0005;
-    scene.add(this.keyLight);
+    this.eyeGrazeLight = new THREE.DirectionalLight(0xc8bedc, 0.24);
+    this.eyeGrazeLight.position.set(0.5, 3.8, 4.5);
+    scene.add(this.eyeGrazeLight);
 
-    this.rimLight = new THREE.DirectionalLight(0xc298e8, 0.58);
-    this.rimLight.position.set(-1.6, 4.2, -0.6);
-    scene.add(this.rimLight);
+    // Dedicated tight hero spotlight illuminating ONLY Lotty in the pitch-black abyss
+    this.heroSpot = new THREE.SpotLight(0xf6f0ea, 4.8, 5.2, 0.34, 0.78, 1.8);
+    this.heroSpot.position.set(0.55, 3.65, 2.75);
+    this.heroSpot.target.position.set(0, 1.05, 1.25);
+    scene.add(this.heroSpot);
+    scene.add(this.heroSpot.target);
 
-    const softWallFill = new THREE.DirectionalLight(0x9a8fb8, 0.45);
-    softWallFill.position.set(0, 2.2, 5.5);
-    scene.add(softWallFill);
+    // Pure pitch-black abyss surfaces (ZERO visible separation between wall, floor, and ceiling)
+    const voidMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    const wallGeo = new THREE.PlaneGeometry(34, 18);
+    const backWall = new THREE.Mesh(wallGeo, voidMat);
+    backWall.position.set(0, 3.2, -1.85);
+    scene.add(backWall);
 
-    // Deep plum-navy masonry eye wall & wet obsidian-iridescent floor
-    const wallGeo = new THREE.PlaneGeometry(24, 14);
-    const masonry = getSharedMasonryStoneTextures(this.maxAniso);
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1529,
-      map: masonry.map,
-      roughnessMap: masonry.roughnessMap,
-      bumpMap: masonry.bumpMap,
-      bumpScale: 0.02,
-      roughness: 0.85,
-      metalness: 0.04,
-      envMapIntensity: 0,
-    });
-    const wall = new THREE.Mesh(wallGeo, wallMat);
-    wall.position.set(0, 3.2, -1.72);
-    wall.receiveShadow = true;
-    scene.add(wall);
+    const floorGeo = new THREE.PlaneGeometry(34, 28);
+    const floor = new THREE.Mesh(floorGeo, voidMat);
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
 
-    const sideGeo = new THREE.PlaneGeometry(16, 14);
-    const leftWall = new THREE.Mesh(sideGeo, wallMat);
-    leftWall.rotation.y = Math.PI / 2;
-    leftWall.position.set(-6.5, 3.2, 2.5);
-    scene.add(leftWall);
-
-    const rightWall = new THREE.Mesh(sideGeo, wallMat);
-    rightWall.rotation.y = -Math.PI / 2;
-    rightWall.position.set(6.5, 3.2, 2.5);
-    scene.add(rightWall);
-
-    const ceilMat = new THREE.MeshLambertMaterial({ color: 0x070610 });
-    const ceiling = new THREE.Mesh(wallGeo, ceilMat);
+    const ceiling = new THREE.Mesh(floorGeo, voidMat);
     ceiling.rotation.x = Math.PI / 2;
-    ceiling.position.set(0, 7.2, 2.5);
+    ceiling.position.set(0, 8.0, 2.5);
     scene.add(ceiling);
 
-    const floorGeo = new THREE.PlaneGeometry(24, 18);
-    const floor = new THREE.Mesh(floorGeo, retroKit.wetBlackTileMat);
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
-    scene.add(floor);
-    this.disposables.push(wallGeo, wallMat, ceilMat, sideGeo, floorGeo);
+    // Left and right pitch-black slanting walls flaring outward toward camera (+Z)
+    const sideGeo = new THREE.PlaneGeometry(18, 14);
+    const sideSkew = 0.29; // flares outward from +-5.1 at z=-1.75 to +-7.9 at z=+7.5
+    const leftWall = new THREE.Mesh(sideGeo, voidMat);
+    leftWall.rotation.y = Math.PI / 2 - sideSkew;
+    leftWall.position.set(-6.5, 3.2, 2.8);
+    scene.add(leftWall);
 
-    // Foreground architectural pilasters + retrofuturist gold trim, pink frosted panels & plaques
-    const colGeo = new THREE.BoxGeometry(0.45, 7, 0.45);
-    const colMat = new THREE.MeshStandardMaterial({
-      color: 0x100e1c,
-      roughnessMap: masonry.roughnessMap,
-      roughness: 0.72,
-      metalness: 0.16,
-    });
-    [-3.65, 3.65].forEach((cx, idx) => {
-      const col = new THREE.Mesh(colGeo, colMat);
-      col.position.set(cx, 3.5, 3.85);
-      col.castShadow = true;
-      scene.add(col);
-      addLedStrip(scene, 0.022, 6.2, 0.022, cx + (cx < 0 ? 0.23 : -0.23), 3.3, 3.65, idx === 0 ? 0xff3ea5 : 0x9b54ff);
-    });
-    const ribGeo = new THREE.BoxGeometry(0.24, 8, 0.14);
-    [-5.55, 5.55].forEach((rx) => {
-      const rib = new THREE.Mesh(ribGeo, retroKit.brushedGoldMat);
-      rib.position.set(rx, 3.5, -1.68);
-      scene.add(rib);
-    });
-    addFrostedPinkPanel(scene, retroKit, -6.42, 2.5, 1.2, Math.PI / 2, 1.8, 3.2);
-    addFrostedPinkPanel(scene, retroKit, 6.42, 2.5, 1.2, -Math.PI / 2, 1.8, 3.2);
-    addRealAlbumPlaques(scene, [
-      { x: -6.42, y: 2.4, z: 3.4, ry: Math.PI / 2, size: 0.8 },
-      { x: 6.42, y: 2.4, z: 3.4, ry: -Math.PI / 2, size: 0.8 },
-    ], assets, retroKit);
-    addChromeJewelryCables(
-      scene,
-      [
-        new THREE.Vector3(-5.55, 5.8, -1.4),
-        new THREE.Vector3(-4.4, 5.1, 1.2),
-        new THREE.Vector3(-3.65, 4.9, 3.8),
-      ],
-      0.022,
-      retroKit.chromeMat,
-      retroKit.brushedGoldMat,
-    );
-    addChromeJewelryCables(
-      scene,
-      [
-        new THREE.Vector3(5.55, 5.8, -1.4),
-        new THREE.Vector3(4.4, 5.1, 1.2),
-        new THREE.Vector3(3.65, 4.9, 3.8),
-      ],
-      0.022,
-      retroKit.chromeMat,
-      retroKit.brushedGoldMat,
-    );
-    this.disposables.push(colGeo, colMat, ribGeo);
+    const rightWall = new THREE.Mesh(sideGeo, voidMat);
+    rightWall.rotation.y = -Math.PI / 2 + sideSkew;
+    rightWall.position.set(6.5, 3.2, 2.8);
+    scene.add(rightWall);
 
-    // --- The wall of eyes: ZERO glint lights, ZERO clearcoat, ZERO reflections, ZERO eyelashes ---
+    this.disposables.push(voidMat, wallGeo, sideGeo, floorGeo);
+
+    // --- Eyes ONLY: crisp organic sclera & iris textures, barely lit, barely eyelids ---
     const eyeMats: THREE.MeshStandardMaterial[] = [];
     for (let i = 0; i < 3; i++) {
       const tex = createOrganicEyeTexture(4001 + i * 7919, this.maxAniso);
       const mat = new THREE.MeshStandardMaterial({
         map: tex,
-        roughness: 0.82,
+        roughness: 0.88,
         metalness: 0.0,
         envMapIntensity: 0.0,
+        emissiveMap: tex,
+        emissive: new THREE.Color(0x282436),
+        emissiveIntensity: 0.24,
       });
       eyeMats.push(mat);
       this.disposables.push(tex, mat);
     }
 
-    // UV-mapped natural creased skin textures for upper & lower eyelids
+    // Minimal pitch-dark rim eyelids so lids stay barely perceptible against the abyss
     const lidTex = createEyelidSkinTextures(this.maxAniso);
     this.disposables.push(lidTex.map, lidTex.bumpMap, lidTex.roughnessMap);
     const lidMat = new THREE.MeshStandardMaterial({
-      color: 0xa68d80,
+      color: 0x09080c,
       map: lidTex.map,
       bumpMap: lidTex.bumpMap,
-      bumpScale: 0.024,
-      roughnessMap: lidTex.roughnessMap,
-      roughness: 0.82,
-      metalness: 0.0,
-      envMapIntensity: 0.0,
-      side: THREE.DoubleSide,
-    });
-    const lowerLidMat = new THREE.MeshStandardMaterial({
-      color: 0x917a6e,
-      map: lidTex.map,
-      bumpMap: lidTex.bumpMap,
-      bumpScale: 0.018,
-      roughnessMap: lidTex.roughnessMap,
-      roughness: 0.85,
+      bumpScale: 0.01,
+      roughness: 0.96,
       metalness: 0.0,
       envMapIntensity: 0.0,
       side: THREE.DoubleSide,
@@ -618,12 +480,59 @@ export class EyeRoomSimulation implements RoomSimulation {
     const eyeballGeo = buildEyeballGeometry();
     const upperLidGeo = buildLidCapGeometry(1);
     const lowerLidGeo = buildLidCapGeometry(-1);
-    this.disposables.push(lidMat, lowerLidMat, eyeballGeo, upperLidGeo, lowerLidGeo);
+    this.disposables.push(lidMat, eyeballGeo, upperLidGeo, lowerLidGeo);
 
-    // Tighter crowded wall grid: 5 rows x 7 columns
+    const spawnEye = (
+      x: number,
+      y: number,
+      z: number,
+      spec: EyeSpec,
+      idx: number,
+      isCenterEye: boolean,
+      wallYaw: number,
+      sizeScale: number,
+    ) => {
+      const scaledSpec: EyeSpec = {
+        ...spec,
+        radiusX: spec.radiusX * sizeScale,
+        radiusY: spec.radiusY * sizeScale,
+        radiusZ: spec.radiusZ * sizeScale,
+      };
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+      group.rotation.order = 'YXZ';
+      group.rotation.y = wallYaw;
+      group.rotation.z = scaledSpec.tilt;
+      group.scale.set(scaledSpec.radiusX, scaledSpec.radiusY, scaledSpec.radiusZ);
+
+      const eyeball = new THREE.Mesh(eyeballGeo, eyeMats[idx % eyeMats.length]);
+      group.add(eyeball);
+
+      const upperLid = new THREE.Mesh(upperLidGeo, lidMat);
+      group.add(upperLid);
+
+      const lowerLid = new THREE.Mesh(lowerLidGeo, lidMat);
+      group.add(lowerLid);
+
+      scene.add(group);
+      this.eyes.push({
+        group,
+        eyeball,
+        upperLid,
+        lowerLid,
+        spec: scaledSpec,
+        basePos: new THREE.Vector3(x, y, z),
+        phaseOffset: hash01(idx * 7 + 1) * Math.PI * 2,
+        barBlinkAmt: hash01(idx * 11 + 4) > 0.5 ? 0.16 + hash01(idx * 17) * 0.2 : 0,
+        isCenterEye,
+        staresFixed: !isCenterEye && hash01(idx * 23 + 9) > 0.62,
+      });
+    };
+
+    // 1. Big back eye wall behind Lotty (5 rows x 7 columns)
     const cols = 7;
-    const spacingX = 1.46;
-    const rowY = [0.68, 1.88, 3.08, 4.28, 5.45];
+    const spacingX = 1.48;
+    const rowY = [0.65, 1.88, 3.1, 4.32, 5.52];
     const rowOffsetX = [0.14, -0.1, 0.08, -0.12, 0.06];
 
     for (let r = 0; r < WALL_PATTERN.length; r++) {
@@ -633,95 +542,49 @@ export class EyeRoomSimulation implements RoomSimulation {
         const spec: EyeSpec = isCenterEye
           ? {
               kind: 'tall', radiusX: 0.66, radiusY: 0.72, radiusZ: 0.62,
-              tilt: 0.02, upperOpen: 1.38, lowerOpen: 0.64, gazeYaw: 0, gazePitch: 0,
+              tilt: 0.02, upperOpen: 1.56, lowerOpen: 0.86, gazeYaw: 0, gazePitch: 0,
             }
           : specFor(WALL_PATTERN[r][c], idx);
 
         const x = isCenterEye
           ? 0
-          : (c - (cols - 1) / 2) * spacingX + rowOffsetX[r] + (hash01(idx + 3) - 0.5) * 0.1;
-        const y = isCenterEye ? 2.85 : rowY[r] + (hash01(idx + 17) - 0.5) * 0.08;
-        const z = -1.68;
-
-        const group = new THREE.Group();
-        group.position.set(x, y, z);
-        group.rotation.z = spec.tilt;
-        group.scale.set(spec.radiusX, spec.radiusY, spec.radiusZ);
-
-        const eyeball = new THREE.Mesh(eyeballGeo, eyeMats[idx % eyeMats.length]);
-        eyeball.castShadow = true;
-        group.add(eyeball);
-
-        const upperLid = new THREE.Mesh(upperLidGeo, lidMat);
-        group.add(upperLid);
-
-        const lowerLid = new THREE.Mesh(lowerLidGeo, lowerLidMat);
-        group.add(lowerLid);
-
-        scene.add(group);
-        this.eyes.push({
-          group,
-          eyeball,
-          upperLid,
-          lowerLid,
-          spec,
-          basePos: new THREE.Vector3(x, y, z),
-          phaseOffset: hash01(idx * 7 + 1) * Math.PI * 2,
-          barBlinkAmt: hash01(idx * 11 + 4) > 0.5 ? 0.25 + hash01(idx * 17) * 0.3 : 0,
-          isCenterEye,
-          staresFixed: !isCenterEye && hash01(idx * 23 + 9) > 0.62,
-        });
+          : (c - (cols - 1) / 2) * spacingX + rowOffsetX[r] + (hash01(idx + 3) - 0.5) * 0.12;
+        const y = isCenterEye ? 2.85 : rowY[r] + (hash01(idx + 17) - 0.5) * 0.1;
+        spawnEye(x, y, -1.78, spec, idx, isCenterEye, 0, 1.0);
       }
     }
 
-    // Man facing 3/4 toward the camera (never his back!)
+    // 2. Left & Right slanting walls flaring out toward camera — eyes everywhere,
+    // scaling progressively from big at the back to BIGGER coming toward us!
+    const sideColsZ = [-0.65, 0.65, 2.05, 3.55, 5.15];
+    const sideRowsY = [0.75, 2.05, 3.4, 4.85];
+    let sideIdx = 100;
+    for (const side of [-1, 1]) {
+      const wallYaw = side < 0 ? Math.PI / 2 - sideSkew : -Math.PI / 2 + sideSkew;
+      for (let c = 0; c < sideColsZ.length; c++) {
+        const z = sideColsZ[c];
+        // u goes 0 (back) -> 1 (closest to camera), scaling eyes 1.08 -> 2.18!
+        const u = (z + 1.75) / 7.5;
+        const wallX = side * (5.0 + u * 2.8);
+        const scaleGrow = THREE.MathUtils.lerp(1.06, 2.18, clamp01(u));
+        for (let r = 0; r < sideRowsY.length; r++) {
+          sideIdx++;
+          const kind = WALL_PATTERN[(r + c) % WALL_PATTERN.length][(c + r * 2) % 7];
+          const spec = specFor(kind, sideIdx);
+          const y = sideRowsY[r] * THREE.MathUtils.lerp(0.95, 1.15, clamp01(u)) + (hash01(sideIdx + 5) - 0.5) * 0.18;
+          spawnEye(wallX, y, z, spec, sideIdx, false, wallYaw, scaleGrow);
+        }
+      }
+    }
+
+    // Man illuminated cleanly in pitch blackness facing 3/4 toward camera
     this.man = new ManActor(assets, this.maxAniso);
     this.man.root.position.set(0, 0, 1.25);
     this.man.root.rotation.y = 0.22;
     scene.add(this.man.root);
 
-    // Quiet impossible detail: sparse condensation drops rising slowly upward off the dark floor
-    const dropGeo = new THREE.CylinderGeometry(0.004, 0.004, 0.08, 6);
-    const dropMat = new THREE.MeshBasicMaterial({
-      color: 0x9aa4b2,
-      transparent: true,
-      opacity: 0.13,
-    });
-    this.rainMesh = new THREE.InstancedMesh(dropGeo, dropMat, 90);
-    for (let i = 0; i < 90; i++) {
-      this.rainSeeds.push({
-        x: (hash01(i * 3) - 0.5) * 8.5,
-        y: hash01(i * 7 + 1) * 5.2,
-        z: -1.1 + hash01(i * 11 + 2) * 5.2,
-        speed: 0.22 + hash01(i * 19) * 0.35,
-      });
-    }
-    scene.add(this.rainMesh);
-    this.disposables.push(dropGeo, dropMat);
-
-    // Atmospheric dust motes
-    const dCount = 140;
-    const dPos = new Float32Array(dCount * 3);
-    for (let i = 0; i < dCount; i++) {
-      dPos[i * 3] = (hash01(i * 5 + 1) - 0.5) * 7.5;
-      dPos[i * 3 + 1] = 0.3 + hash01(i * 9 + 2) * 4.5;
-      dPos[i * 3 + 2] = -1.2 + hash01(i * 13 + 3) * 6.0;
-    }
-    const dGeo = new THREE.BufferGeometry();
-    dGeo.setAttribute('position', new THREE.BufferAttribute(dPos, 3));
-    const dMat = new THREE.PointsMaterial({
-      color: 0xc2c8d4,
-      size: 0.022,
-      transparent: true,
-      opacity: 0.18,
-      depthWrite: false,
-    });
-    this.dustMesh = new THREE.Points(dGeo, dMat);
-    scene.add(this.dustMesh);
-    this.disposables.push(dGeo, dMat);
-
-    camera.position.set(0, 1.68, 6.8);
-    camera.lookAt(0, 2.4, -1.65);
+    camera.position.set(0, 1.35, 7.6);
+    camera.lookAt(0, 1.9, -1.2);
   }
 
   onAssetsChanged(_assets: AssetStore): void {
@@ -778,48 +641,22 @@ export class EyeRoomSimulation implements RoomSimulation {
       );
       mm = THREE.MathUtils.lerp(s2.mmA, s2.mmB, e);
     }
-    if (!song.isSilence) {
-      const amp = 0.012 + 0.02 * song.intensity;
-      this._camPos.x += Math.sin(t * 1.7) * amp + Math.sin(t * 0.53) * amp * 1.4;
-      this._camPos.y += Math.cos(t * 1.31 + 1.2) * amp * 0.8;
-      this._lookTarget.x += Math.sin(t * 1.13 - 0.7) * 0.014;
-      this._lookTarget.y += Math.cos(t * 1.57 - 0.5) * 0.009;
-    }
     this.camera.position.copy(this._camPos);
     this.camera.lookAt(this._lookTarget);
-    if (!song.isSilence) this.camera.rotation.z += Math.sin(t * 0.9) * 0.004;
     const fov = focalMmToFovDeg(mm);
     if (Math.abs(this.camera.fov - fov) > 0.01) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
 
-    // 2. Sharp, always. The wall and the man never go soft.
+    // 2. Sharp, always.
     this.blurAmount = 0;
 
-    // 3. Light creep on key/rim
-    const lightCreep = song.isSilence ? 0 : Math.sin(t * 0.55) * 0.14;
-    this.keyLight.position.x = 1.8 + lightCreep * 2.4;
-    this.keyLight.intensity = 0.88 * (1 - song.valleyFactor * 0.35 + song.beatPulse * 0.18);
-    this.rimLight.intensity = 0.66 * (0.85 + song.climaxFactor * 0.55);
+    // 3. Faint grazing light on eyes, Lotty crisp in isolated spotlight
+    this.eyeGrazeLight.intensity = 0.22 * (1 - song.valleyFactor * 0.25);
+    this.heroSpot.intensity = 4.6 + song.climaxFactor * 0.65;
 
-    // 4. Upward rising droplets & drifting dust motes (freeze in silence)
     const activeCamPos = this.camera.position;
-    const flowScale = song.isSilence ? 0 : 0.45 + song.intensity * 1.1;
-    for (let i = 0; i < this.rainSeeds.length; i++) {
-      const rs = this.rainSeeds[i];
-      const y = (rs.y + t * rs.speed * (song.isSilence ? 0 : 0.75 + song.intensity)) % 5.4;
-      this.rainDummy.position.set(rs.x, y, rs.z);
-      this.rainDummy.scale.set(1, 0.7 + flowScale * 0.5, 1);
-      this.rainDummy.updateMatrix();
-      this.rainMesh.setMatrixAt(i, this.rainDummy.matrix);
-    }
-    this.rainMesh.instanceMatrix.needsUpdate = true;
-
-    if (!song.isSilence) {
-      this.dustMesh.rotation.y = t * 0.025;
-      this.dustMesh.position.y = Math.sin(t * 0.4) * 0.08;
-    }
 
     // 5. Eyes learning the beat, every one wide open and locked on the
     //    camera at 1:18, valley patch closing, final centre reopen.
@@ -925,7 +762,7 @@ export class EyeRoomSimulation implements RoomSimulation {
         jawDeg: 0,
         shoulderBounce: 0,
         gestureMode: 'none',
-        brightness: 0.66,
+        brightness: 1.05,
         clipKind: 'standingIdle',
         stripHorizontalRootMotion: true,
       },
@@ -936,7 +773,7 @@ export class EyeRoomSimulation implements RoomSimulation {
       globalBlur: 0,
       focusDistance: activeCamPos.distanceTo(this._lookTarget),
       aperture: 0,
-      exposure: 0.94,
+      exposure: 0.84,
       cameraOverride: true,
     };
   }

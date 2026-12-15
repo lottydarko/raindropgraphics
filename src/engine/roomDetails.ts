@@ -1465,44 +1465,86 @@ export function addRealAlbumPlaques(
   const backingMat =
     kit?.smokedGlassMat ??
     new THREE.MeshStandardMaterial({ color: 0x161228, roughness: 0.25, metalness: 0.35 });
-  const covers = assets.albumCovers;
+  const matBoardMat = new THREE.MeshStandardMaterial({
+    color: 0x100c1e,
+    roughness: 0.85,
+    metalness: 0.06,
+  });
+  const glassPaneMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf4ecff,
+    roughness: 0.06,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0.16,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    reflectivity: 0.95,
+    depthWrite: false,
+  });
 
+  // Deduplicate identical covers (by name / image src) so adjacent plaques never mirror duplicate art
+  const rawCovers = assets.albumCovers;
+  const uniqueCovers: typeof rawCovers = [];
+  const seenKeys = new Set<string>();
+  for (const c of rawCovers) {
+    const imgSrc = c.image?.src ?? '';
+    const key = (c.filename || c.key || imgSrc || String(c.texture.uuid)).toLowerCase().trim();
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      uniqueCovers.push(c);
+    }
+  }
+  const covers = uniqueCovers.length > 0 ? uniqueCovers : rawCovers;
+
+  let prevCoverIdx = -1;
   placements.forEach((p, idx) => {
     const s = p.size ?? 0.68;
     const plaque = new THREE.Group();
     plaque.position.set(p.x, p.y, p.z);
     plaque.rotation.y = p.ry;
 
-    // Gold perimeter frame & smoked glass mat
-    addScaledBox(plaque, frameMat, s + 0.08, s + 0.08, 0.032, 0, 0, 0, true);
-    addScaledBox(plaque, backingMat, s + 0.02, s + 0.02, 0.036, 0, 0, 0.005);
+    // Gold perimeter frame, recessed smoked glass shadowbox & dark inner matboard
+    addScaledBox(plaque, frameMat, s + 0.09, s + 0.09, 0.036, 0, 0, 0, true);
+    addScaledBox(plaque, backingMat, s + 0.025, s + 0.025, 0.038, 0, 0, 0.005);
+    addScaledBox(plaque, matBoardMat, s - 0.015, s - 0.015, 0.041, 0, 0, 0.006);
 
     if (covers.length > 0) {
-      const cover = covers[idx % covers.length];
+      let cIdx = idx % covers.length;
+      if (covers.length > 1 && cIdx === prevCoverIdx) {
+        cIdx = (cIdx + 1) % covers.length;
+      }
+      prevCoverIdx = cIdx;
+      const cover = covers[cIdx];
       const artMat = new THREE.MeshStandardMaterial({
         map: cover.texture,
-        roughness: 0.35,
-        metalness: 0.05,
+        roughness: 0.32,
+        metalness: 0.04,
       });
-      const art = new THREE.Mesh(new THREE.PlaneGeometry(s - 0.04, s - 0.04), artMat);
-      art.position.z = 0.026;
+      const art = new THREE.Mesh(new THREE.PlaneGeometry(s - 0.08, s - 0.08), artMat);
+      art.position.z = 0.028;
       plaque.add(art);
     } else {
       // Minimalist metallic record disc relief inside empty plaque frame (no invented cover/text)
       const discMat = new THREE.MeshStandardMaterial({
         color: 0x111322,
-        metalness: 0.72,
-        roughness: 0.18,
+        metalness: 0.78,
+        roughness: 0.16,
       });
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.34, s * 0.34, 0.012, 24), discMat);
       disc.rotation.x = Math.PI / 2;
-      disc.position.z = 0.026;
+      disc.position.z = 0.028;
       plaque.add(disc);
       const centerRing = new THREE.Mesh(new THREE.CylinderGeometry(s * 0.11, s * 0.11, 0.016, 16), frameMat);
       centerRing.rotation.x = Math.PI / 2;
-      centerRing.position.z = 0.027;
+      centerRing.position.z = 0.029;
       plaque.add(centerRing);
     }
+
+    // Physical protective glass front reflection pane
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(s + 0.01, s + 0.01), glassPaneMat);
+    glass.position.z = 0.033;
+    plaque.add(glass);
+
     group.add(plaque);
   });
 

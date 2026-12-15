@@ -22,7 +22,6 @@ import {
   addAcousticBassTrapPillar,
   addAirVent,
   addBaseboardBox,
-  addChromeJewelryCables,
   addElectricalOutlet,
   addFlightCaseCluster,
   addFrostedPinkPanel,
@@ -339,7 +338,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       this.towers.push({ group: t.group, baseY: 0, phase: i * 1.7 }),
     );
 
-    this.buildAmpRacksAndCables(towerGroups);
+    this.buildAmpRacks(towerGroups.length);
 
     // --- One small real Lotty, dead center
     this.man = new ManActor(assets, this.maxAniso);
@@ -954,7 +953,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       addLedStrip(this.extraGroup, 26, 0.032, 0.036, 0, 9.39, tz, tz < 0 ? 0xff3ea5 : 0x9b4dff, 0, 0, 0, false);
     }
 
-    // Retrofuturist acoustic lounge furniture, smoked glass dividers, frosted pink panels, chrome jewelry cables, plaques & butterflies
+    // Retrofuturist acoustic lounge furniture, smoked glass dividers, frosted pink panels, plaques & butterflies (ZERO cables in Speaker Room)
     addFrostedPinkPanel(this.extraGroup, retroKit, -16.86, 4.2, 1.5, Math.PI / 2, 2.8, 3.8);
     addFrostedPinkPanel(this.extraGroup, retroKit, 16.86, 4.2, 1.5, -Math.PI / 2, 2.8, 3.8);
     addSmokedGlassPartition(this.extraGroup, retroKit, -8.8, 1.4, 2.2, 0.45, 2.6, 2.6);
@@ -967,19 +966,6 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       { x: -9.5, y: 3.6, z: -10.35, ry: 0, size: 1.05 },
       { x: 9.5, y: 3.6, z: -10.35, ry: 0, size: 1.05 },
     ], this.assetsRef, retroKit);
-    addChromeJewelryCables(
-      this.extraGroup,
-      [
-        new THREE.Vector3(-4.7, 1.2, -6.5),
-        new THREE.Vector3(-3.0, 0.35, -3.2),
-        new THREE.Vector3(0.0, 0.08, 2.6),
-        new THREE.Vector3(3.0, 0.35, -3.2),
-        new THREE.Vector3(4.7, 1.2, -6.5),
-      ],
-      0.024,
-      retroKit.chromeMat,
-      retroKit.brushedGoldMat,
-    );
     this.butterflies = addHologramButterflies(this.extraGroup, 18, [0, 3.0, 1.2], [7.8, 2.2, 5.2], 1515);
 
     for (const sx of [-1, 1]) {
@@ -1055,14 +1041,16 @@ export class SpeakerRoomSimulation implements RoomSimulation {
 
     const warmPoolMat = new THREE.MeshBasicMaterial({
       map: getSharedSoftGlowTexture(),
-      color: 0xff9b38,
+      color: 0xb642ff,
       transparent: true,
       opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    for (const x of [-4.8, 0, 4.8]) {
-      const wp = new THREE.Mesh(this.geos.plane, warmPoolMat);
+    for (const [x, col] of [[-4.8, 0xff3ea5], [0, 0x9b4dff], [4.8, 0xff3ea5]] as const) {
+      const m = warmPoolMat.clone();
+      m.color.setHex(col);
+      const wp = new THREE.Mesh(this.geos.plane, m);
       wp.rotation.x = -Math.PI / 2;
       wp.scale.set(6.4, 5.2, 1);
       wp.position.set(x, 0.01, -3.4);
@@ -1071,10 +1059,10 @@ export class SpeakerRoomSimulation implements RoomSimulation {
   }
 
   private buildLights(): void {
-    this.hemi = new THREE.HemisphereLight(0xffb868, 0x161412, 0.42);
+    this.hemi = new THREE.HemisphereLight(0x9a6bff, 0x120c24, 0.56);
     this.root.add(this.hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xffa94d, 1.95);
+    this.keyLight = new THREE.DirectionalLight(0xf3ecff, 1.85);
     this.keyLight.position.set(-10, 12, 8);
     this.keyLight.castShadow = !this.software;
     this.keyLight.shadow.mapSize.set(this.software ? 1024 : 2048, this.software ? 1024 : 2048);
@@ -1089,27 +1077,25 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     this.root.add(this.keyLight);
     this.root.add(this.keyLight.target);
 
-    const fill = new THREE.DirectionalLight(0xff922e, 0.48);
+    const fill = new THREE.DirectionalLight(0xff4ac6, 0.65);
     fill.position.set(11, 7, 6);
     this.root.add(fill);
 
-    // Center warm amber overhead accent so Lotty reads crisply in the dark charcoal hall
-    const heroLight = new THREE.PointLight(0xffbe74, 16, 12, 1.8);
+    // Crisp cool-pink overhead accent so Lotty reads cleanly in the dark navy-violet hall
+    const heroLight = new THREE.PointLight(0xffdff6, 15, 12, 1.8);
     heroLight.position.set(0, 4.4, 1.6);
     this.root.add(heroLight);
 
-    // Low warm amber bounce off the charcoal floor in front of the speaker wall
-    for (const x of [-5.5, 5.5]) {
-      const p = new THREE.PointLight(0xff9636, 18, 15, 2);
-      p.position.set(x, 0.75, -3.4);
+    // Chromatic violet & deep pink floor bounce in front of the speaker wall
+    for (const [x, col] of [[-5.5, 0xff3ca8], [5.5, 0x8f44ff]] as const) {
+      const p = new THREE.PointLight(col, 16, 16, 2);
+      p.position.set(x, 0.85, -3.4);
       this.root.add(p);
     }
   }
 
   // -------------------------------------------------------------------------
-  private buildAmpRacksAndCables(
-    towers: { group: THREE.Group; back: boolean }[],
-  ): void {
+  private buildAmpRacks(_towerCount: number): void {
     const rackTex = canvasTexture(256, 256, (ctx, w, h) => {
       const rand = seededRand(1520);
       ctx.fillStyle = '#191a1c';
@@ -1197,65 +1183,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       this.root.add(rackSh);
       rackTops.push(new THREE.Vector3(s * 4.7, 0.1, -6.9));
     }
-
-    // Cables: out of each tower's low back corner, down, then snaking across
-    // the concrete to the nearest rack. Two runs per back tower, one each
-    // for the side/rear towers (theirs run off toward the walls).
-    const rand = seededRand(1530);
-    const addCable = (pts: THREE.Vector3[], radius: number) => {
-      const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.35);
-      const geo = new THREE.TubeGeometry(curve, this.software ? 28 : 48, radius, 7, false);
-      const mesh = new THREE.Mesh(geo, this.mats.cable);
-      mesh.castShadow = !this.software;
-      mesh.receiveShadow = true;
-      this.root.add(mesh);
-    };
-
-    for (const { group, back } of towers) {
-      group.updateMatrixWorld(true);
-      const runs = back ? 2 : 1;
-      for (let r = 0; r < runs; r++) {
-        const side = r === 0 ? -1 : 1;
-        const start = group.localToWorld(
-          new THREE.Vector3(side * (CAB_W / 2 - 0.12), 0.85 + r * 0.5, -CAB_D / 2 + 0.06),
-        );
-        const drop = group.localToWorld(
-          new THREE.Vector3(side * (CAB_W / 2 + 0.22), 0.05, -CAB_D / 2 - 0.15),
-        );
-        const end = back
-          ? rackTops[group.position.x < 0 ? 0 : 1].clone()
-          : new THREE.Vector3(
-              Math.sign(group.position.x) * 15.5, 0.05, group.position.z + (rand() - 0.5) * 3,
-            );
-        end.x += (rand() - 0.5) * 0.5;
-        end.z += (rand() - 0.5) * 0.3;
-        const pts = [start, start.clone().lerp(drop, 0.45).setY(0.42), drop];
-        // Lazy S-curves along the floor, never a straight CG line
-        const steps = 4;
-        for (let i = 1; i < steps; i++) {
-          const u = i / steps;
-          const p = drop.clone().lerp(end, u);
-          const sway = Math.sin(u * Math.PI * (1.4 + rand())) * (0.35 + rand() * 0.5);
-          p.x += sway * 0.6;
-          p.z += sway;
-          p.y = 0.035 + rand() * 0.02;
-          pts.push(p);
-        }
-        pts.push(end.setY(0.06));
-        addCable(pts, 0.026 + rand() * 0.01);
-      }
-    }
-
-    // One thick feeder crossing the floor in front of him — foreground
-    // leading line for the low dolly shots, kept clear of his feet.
-    addCable([
-      new THREE.Vector3(-11.2, 0.05, 1.8),
-      new THREE.Vector3(-6.5, 0.04, 3.1),
-      new THREE.Vector3(-2.4, 0.04, 2.2),
-      new THREE.Vector3(1.8, 0.04, 3.4),
-      new THREE.Vector3(6.2, 0.04, 2.4),
-      new THREE.Vector3(11.2, 0.05, 1.6),
-    ], 0.034);
+    // Zero floor/tower/rack cables in Speaker Room.
   }
 
   // -------------------------------------------------------------------------
@@ -1596,22 +1524,22 @@ export class SpeakerRoomSimulation implements RoomSimulation {
 
   private oneTakeCamera(song: SongState): THREE.Vector3 {
     const t = song.time;
-    // Smooth unbroken cinema dolly-crane slightly above eye level, moving steadily in & out
-    const inOut = Math.sin(t * 0.22) * 2.4;
+    // Smooth unbroken cinema dolly-crane slightly above eye level, moving steadily in & out (zero bounce)
+    const inOut = Math.sin(t * 0.21) * 2.5;
     const radius =
       9.4 -
       smoothstep(8, 70, t) * 2.6 +
       inOut +
-      song.valleyFactor * 2.2 +
-      song.outroFactor * 2.6;
-    const angle = Math.sin(t * 0.085) * 0.58;
+      song.valleyFactor * 2.1 +
+      song.outroFactor * 2.5;
+    const angle = Math.sin(t * 0.082) * 0.56;
     this.camera.position.set(
       Math.sin(angle) * radius,
-      2.05 + Math.sin(t * 0.16) * 0.28 + song.valleyFactor * 0.22,
+      2.06 + Math.sin(t * 0.14) * 0.22 + song.valleyFactor * 0.18,
       Math.cos(angle) * radius,
     );
-    const look = new THREE.Vector3(0, 1.72, -1.2);
-    return this.finishCamera(look, 0, 26 + song.climaxFactor * 4);
+    _v3.set(0, 1.7, -1.15);
+    return this.finishCamera(_v3, 0, 26 + song.climaxFactor * 4);
   }
 
   // -------------------------------------------------------------------------

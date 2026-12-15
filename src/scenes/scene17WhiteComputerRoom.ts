@@ -13,6 +13,17 @@ import {
   drawMaxHeadroomHijack,
   drawRainOnGlass,
 } from './scene17CrtLibrary';
+import {
+  RetroMaterialKit,
+  addChromeJewelryCables,
+  addFrostedPinkPanel,
+  addLedStrip,
+  addRealAlbumPlaques,
+  addServerTelemetryRack,
+  addSmokedGlassPartition,
+  addWallTelemetryScreen,
+  createRetroMaterials,
+} from '../engine/roomDetails';
 
 /**
  * 17. WHITE COMPUTER ROOM — Lotty, in his own words across one night:
@@ -713,40 +724,40 @@ class DynamicTube {
 // cord side, 180 = across the table into his face), zooming in
 // instances to the computer and the dude, always returning smoothly.
 const KEYS: readonly (readonly number[])[] = [
-  [0, -130, 5.6, 3.4, 0, 0.95, 0.35, 22],
-  [10, -48, 3.95, 2.35, 0, 0.95, 0.35, 26],          // high wide
-  [17, 6, 4.2, 1.9, 0, 1.0, 0.6, 28],              // behind the chair
+  [0, -130, 4.35, 3.1, 0, 0.95, 0.35, 22],
+  [10, -48, 3.85, 2.35, 0, 0.95, 0.35, 25],          // high wide inside sphere
+  [17, 6, 4.05, 1.9, 0, 1.0, 0.6, 28],              // behind the chair
   [24, 58, 3.0, 1.7, 0.1, 1.02, 0.3, 34],
   [29, 88, 2.55, 1.45, 0, 1.0, 0.55, 44],          // profile: cord, chair
-  [35, 126, 2.8, 1.75, 0, 0.95, 0.9, 46],        // straps
+  [35, 126, 2.8, 1.75, 0, 0.95, 0.9, 44],          // straps
   [41, 166, 3.1, 2.5, 0, 1.0, 0.5, 30],
-  [47, 192, 2.95, 2.0, 0, 1.16, 1.05, 70],          // face across the table
+  [47, 192, 2.95, 2.0, 0, 1.16, 1.05, 68],         // face across the table
   [54, 234, 3.4, 2.9, 0, 0.95, 0.35, 26],
   [61, 284, 2.8, 1.7, 0, 1.05, 0.2, 36],
-  [67, 322, 2.0, 1.38, 0, 1.1, 0.16, 72],          // the one screen
+  [67, 322, 2.0, 1.38, 0, 1.1, 0.16, 70],          // the one screen
   [71, 348, 3.2, 2.2, 0, 1.02, 0.5, 30],
-  [75, 382, 3.9, 3.4, 0, 0.95, 0.35, 23],          // climb…
-  [78.5, 418, 2.6, 1.15, 0.1, 1.02, 0.45, 24],     // …1:18 low spiral in
+  [75, 382, 3.85, 3.35, 0, 0.95, 0.35, 23],        // climb inside sphere
+  [78.5, 418, 2.6, 1.15, 0.1, 1.02, 0.45, 24],     // 1:18 low spiral in
   [83, 462, 3.2, 2.5, 0, 0.98, 0.4, 27],
-  [91, 524, 4.0, 3.7, 0, 0.9, 0.35, 23],           // overhead, butterflies
+  [91, 524, 3.9, 3.55, 0, 0.9, 0.35, 23],          // overhead, butterflies
   [99, 584, 3.2, 2.2, 0, 1.0, 0.4, 30],
   [106, 638, 2.6, 1.6, 0, 1.05, 0.3, 40],
-  [112, 680, 2.05, 1.42, 0, 1.1, 0.16, 68],        // Monarch windows
+  [112, 680, 2.05, 1.42, 0, 1.1, 0.16, 66],        // Monarch windows
   [119, 726, 3.4, 2.0, 0, 1.02, 0.6, 30],
   [126, 774, 2.65, 1.6, 0.05, 1.14, 1.02, 54],     // cord close
-  [134, 830, 3.6, 3.2, 0, 0.95, 0.4, 25],
+  [134, 830, 3.6, 3.15, 0, 0.95, 0.4, 25],
   [143, 890, 3.0, 2.2, 0, 1.0, 0.5, 32],
-  [150, 924, 2.9, 1.95, 0, 1.14, 1.02, 66],        // valley face
+  [150, 924, 2.9, 1.95, 0, 1.14, 1.02, 64],        // valley face
   [158, 978, 3.6, 3.1, 0, 0.95, 0.35, 25],
   [167, 1038, 2.2, 1.45, 0, 1.1, 0.16, 64],        // screen again, quieter
-  [175, 1090, 3.8, 2.6, 0, 0.98, 0.45, 27],
+  [175, 1090, 3.75, 2.6, 0, 0.98, 0.45, 27],
   [183, 1150, 2.7, 1.7, 0, 1.0, 0.55, 38],
   [190, 1204, 3.5, 3.0, 0, 0.95, 0.4, 25],
   [195, 1248, 2.85, 2.0, 0, 1.08, 0.8, 42],        // surge push
   [200, 1294, 3.2, 1.6, 0, 1.0, 0.4, 30],
-  [208, 1354, 3.8, 3.3, 0, 0.95, 0.35, 24],
-  [217, 1410, 4.2, 2.7, 0, 0.97, 0.4, 25],
-  [227.8, 1462, 4.9, 3.0, 0, 0.98, 0.45, 23],      // settle, still moving
+  [208, 1354, 3.8, 3.25, 0, 0.95, 0.35, 24],
+  [217, 1410, 4.1, 2.7, 0, 0.97, 0.4, 25],
+  [227.8, 1462, 4.3, 2.95, 0, 0.98, 0.45, 23],     // settle inside sphere
 ];
 const col = (i: number) => KEYS.map((k) => [k[0], k[i]] as const);
 
@@ -907,13 +918,17 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
   private forearmStraps: THREE.Group[] = [];
   private shinStraps: THREE.Group[] = [];
   private butterflies: Butterfly[] = [];
+  private extraGroup = new THREE.Group();
+  private labPlaquesGroup: THREE.Group | null = null;
+  private retroKit: RetroMaterialKit | null = null;
+  private labAccentLights: { light: THREE.PointLight; baseInt: number }[] = [];
   private maxAniso = 1;
   private disposables: { dispose(): void }[] = [];
   private _v = new THREE.Vector3();
   private _v2 = new THREE.Vector3();
   private _v3 = new THREE.Vector3();
-  private _bgRed = new THREE.Color(0x160203);
-  private _bgBlack = new THREE.Color(0x000000);
+  private _bgRed = new THREE.Color(0x130628);
+  private _bgBlack = new THREE.Color(0x060313);
   private _look = new THREE.Vector3();
   private _nape = new THREE.Vector3(0, 1.16, 1.2);
   private _headPos = new THREE.Vector3(0, 1.16, 1.1);
@@ -944,16 +959,21 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     this.currentFlashSource = null;
     this.currentFlashOpacity = 0;
     this.currentRecursiveOpacity = 0;
+    this.labAccentLights = [];
+    this.extraGroup.clear();
+    this.labPlaquesGroup = null;
+    this.retroKit?.dispose();
+    this.retroKit = createRetroMaterials(this.maxAniso);
+    scene.add(this.extraGroup);
 
-    scene.background = new THREE.Color(0x160203);
-    this.fogRef = new THREE.FogExp2(0x140203, 0.032);
+    scene.background = new THREE.Color(0x130628);
+    this.fogRef = new THREE.FogExp2(0x110624, 0.026);
     scene.fog = this.fogRef;
 
-    // Deep crimson ambient + key/fill at start; smoothly fades to zero by 1:18 (78s)
-    // so the room becomes pitch black and the CRT screen becomes the sole light source.
-    this.hemi = new THREE.HemisphereLight(0x88151d, 0x200305, 0.56);
+    // Deep purple/navy lab illumination that dims gently at 78s while keeping retrofuturist pink/violet lab depth readable
+    this.hemi = new THREE.HemisphereLight(0xa364ff, 0x160a2e, 0.72);
     scene.add(this.hemi);
-    this.keyLight = new THREE.DirectionalLight(0xc2353d, 0.92);
+    this.keyLight = new THREE.DirectionalLight(0xe6d8ff, 1.05);
     this.keyLight.position.set(3.2, 5.5, 2.4);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -961,9 +981,21 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     this.keyLight.shadow.camera.top = 4; this.keyLight.shadow.camera.bottom = -4;
     this.keyLight.shadow.bias = -0.0004;
     scene.add(this.keyLight);
-    this.fillLight = new THREE.DirectionalLight(0x6c0f15, 0.34);
+    this.fillLight = new THREE.DirectionalLight(0xff42b4, 0.52);
     this.fillLight.position.set(-3.5, 3.5, -2);
     scene.add(this.fillLight);
+
+    for (const [lx, ly, lz, lcol, lint] of [
+      [-4.9, 2.8, -3.6, 0xff3ea8, 4.2],
+      [4.9, 2.8, -3.6, 0x9b4dff, 4.2],
+      [-5.1, 2.5, 3.8, 0xa848ff, 3.6],
+      [5.1, 2.5, 3.8, 0xff46bc, 3.6],
+    ] as const) {
+      const pl = new THREE.PointLight(lcol, lint, 11, 1.7);
+      pl.position.set(lx, ly, lz);
+      scene.add(pl);
+      this.labAccentLights.push({ light: pl, baseInt: lint });
+    }
 
     // Live screen-positioned illumination aimed at the patient and swirling monarchs
     this.screenSpot = new THREE.SpotLight(0x7fb4ff, 2.4, 4.6, 1.02, 0.82, 1.45);
@@ -1018,72 +1050,156 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
       x: number, y: number, z: number, r = 0) =>
       add(parent, r > 0 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), m, x, y, z);
 
-    // Dark red room surfaces & dark crimson-oxblood furniture (no white room, no gray wash)
-    const redRoom = mat(0x52090f, 0.86);
-    trackFade(redRoom, 0x0b0203, 0.14, 0.015);
-    const redGloss = mat(0x46070c, 0.34);
-    trackFade(redGloss, 0x100204, 0.18, 0.025);
-    const redSoft = mat(0x3a060a, 0.95);
-    trackFade(redSoft, 0x050102, 0.12, 0.0);
+    // Deep navy-violet & oxblood architectural room surfaces (never dead black empty void)
+    const redRoom = mat(0x281244, 0.78);
+    trackFade(redRoom, 0x110722, 0.35, 0.14);
+    const redGloss = mat(0x21103a, 0.28);
+    trackFade(redGloss, 0x140a28, 0.45, 0.18);
+    const redSoft = mat(0x1a0b2e, 0.9);
+    trackFade(redSoft, 0x0b0516, 0.2, 0.08);
     const bezelMat = mat(0xc4c4be, 0.38);
-    trackEnv(bezelMat, 0.18);
-    const chrome = mat(0x52565e, 0.28, { metalness: 0.85 });
-    trackEnv(chrome, 0.2);
+    trackEnv(bezelMat, 0.22);
+    const chrome = mat(0x727888, 0.22, { metalness: 0.9 });
+    trackEnv(chrome, 0.45);
 
-    // ---- the dark red room: curved walls, dark crimson tiled floor, ceiling, cove & rings
-    // Walls, floor, ceiling, and cove themselves deepen to pitch black (0x000000) by 1:18 (78s).
+    // ---- Textured Japanese retrofuturist lab: iridescent tiled floor, architectural wall ribs, frosted pink & smoked glass bays
     const floorTex = canvasTex(512, 512, (c) => {
-      c.fillStyle = '#5c0c13'; c.fillRect(0, 0, 512, 512);
+      c.fillStyle = '#180d30'; c.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 2600; i++) {
-        c.fillStyle = i % 2 ? 'rgba(30,2,5,.32)' : 'rgba(130,24,32,.26)';
+        c.fillStyle = i % 3 === 0 ? 'rgba(255,66,184,.18)' : i % 2 ? 'rgba(130,68,255,.2)' : 'rgba(24,14,48,.34)';
         c.fillRect((i * 137) % 512, (i * 251) % 512, 2, 2);
       }
-      c.strokeStyle = 'rgba(28,3,6,.85)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(164,88,255,.35)'; c.lineWidth = 2;
       c.strokeRect(1, 1, 510, 510);
       c.beginPath(); c.moveTo(256, 0); c.lineTo(256, 512); c.stroke();
       c.beginPath(); c.moveTo(0, 256); c.lineTo(512, 256); c.stroke();
     }, true);
-    floorTex.repeat.set(7, 7);
+    floorTex.repeat.set(8, 8);
     D.push(floorTex);
-    const floorMat = mat(0xc4202a, 0.36, { map: floorTex });
-    trackFade(floorMat, 0x000000, 0.2, 0);
+    const floorMat = mat(0x6440a8, 0.22, { map: floorTex, metalness: 0.28 });
+    trackFade(floorMat, 0x2a1850, 0.48, 0.24);
     const floor = add(scene, new THREE.CircleGeometry(7.2, 64), floorMat, 0, 0, 0.35);
     floor.rotation.x = -Math.PI / 2;
     floor.castShadow = false;
 
     const wallTex = canvasTex(512, 256, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0, '#6a0d15'); g.addColorStop(0.76, '#48070d'); g.addColorStop(1, '#260306');
+      g.addColorStop(0, '#1e0e40'); g.addColorStop(0.65, '#140930'); g.addColorStop(1, '#090418');
       c.fillStyle = g; c.fillRect(0, 0, 512, 256);
-      c.strokeStyle = 'rgba(26,3,5,.82)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(255,70,192,.28)'; c.lineWidth = 2;
       c.beginPath(); c.moveTo(1, 0); c.lineTo(1, 256); c.stroke();
-      c.beginPath(); c.moveTo(0, 200); c.lineTo(512, 200); c.stroke();
+      c.strokeStyle = 'rgba(130,72,255,.32)';
+      c.beginPath(); c.moveTo(0, 196); c.lineTo(512, 196); c.stroke();
+      c.fillStyle = 'rgba(255,70,192,.14)';
+      c.fillRect(14, 24, 484, 6);
     }, true);
-    wallTex.repeat.set(14, 1);
+    wallTex.repeat.set(16, 1);
     D.push(wallTex);
-    const wallMat = mat(0xc8222c, 0.92, { map: wallTex, side: THREE.BackSide });
-    trackFade(wallMat, 0x000000, 0.14, 0);
+    const wallMat = mat(0x52348c, 0.72, { map: wallTex, side: THREE.BackSide });
+    trackFade(wallMat, 0x261448, 0.28, 0.14);
     const wall = add(scene, new THREE.CylinderGeometry(7.2, 7.2, 5.2, 72, 1, true), wallMat, 0, 2.6, 0.35);
     wall.castShadow = false;
 
-    const coveMat = mat(0x3a0509, 0.96);
-    trackFade(coveMat, 0x000000, 0.1, 0);
+    const coveMat = mat(0x1a0b36, 0.78);
+    trackFade(coveMat, 0x0c051c, 0.24, 0.12);
     const cove = add(scene, new THREE.TorusGeometry(7.05, 0.16, 10, 72), coveMat, 0, 0.02, 0.35);
     cove.rotation.x = Math.PI / 2;
     cove.castShadow = false;
 
-    const ceilingMat = mat(0x3f060a, 0.96);
-    trackFade(ceilingMat, 0x000000, 0.1, 0);
+    const ceilingMat = mat(0x160a2e, 0.82);
+    trackFade(ceilingMat, 0x0a0418, 0.2, 0.08);
     const ceiling = add(scene, new THREE.CircleGeometry(7.2, 64), ceilingMat, 0, 5.2, 0.35);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.castShadow = false;
 
-    const lampMat = mat(0x52090e, 0.45, { emissive: 0x720c14, emissiveIntensity: 0.72 });
-    trackFade(lampMat, 0x000000, 0.08, 0, 0.72);
-    for (const [r, tube] of [[1.5, 0.045], [2.9, 0.035], [4.6, 0.03]] as const) {
+    const lampMat = mat(0x461c6e, 0.35, { emissive: 0xb642ff, emissiveIntensity: 0.95 });
+    trackFade(lampMat, 0x220c42, 0.24, 0.12, 0.42);
+    for (const [r, tube] of [[1.5, 0.042], [2.9, 0.032], [4.6, 0.028]] as const) {
       const ring = add(scene, new THREE.TorusGeometry(r, tube, 8, 72), lampMat, 0, 5.14, 0.35);
       ring.rotation.x = Math.PI / 2;
       ring.castShadow = false;
+    }
+
+    // Perimeter computer-lab equipment ring (strictly outside max 4.45m camera orbit, visible inside 5.85m dome)
+    if (this.retroKit) {
+      const kit = this.retroKit;
+      // Frosted pink backlit panels & smoked glass partitions in alternating radial bays
+      const bayAngles = [0.42, 1.32, 2.18, 3.05, 3.92, 4.82, 5.68];
+      bayAngles.forEach((ang, idx) => {
+        const rx = Math.sin(ang) * 6.72;
+        const rz = 0.35 + Math.cos(ang) * 6.72;
+        const faceYaw = ang + Math.PI;
+        if (idx % 2 === 0) {
+          addFrostedPinkPanel(this.extraGroup, kit, rx, 2.35, rz, faceYaw, 1.55, 2.8);
+        } else {
+          addSmokedGlassPartition(this.extraGroup, kit, rx, 1.8, rz, faceYaw, 1.9, 3.2);
+        }
+      });
+
+      // Server telemetry racks & secondary Monarch/lab wall displays
+      for (const ang of [0.85, 2.62, 4.38, 5.25]) {
+        const sx = Math.sin(ang) * 6.05;
+        const sz = 0.35 + Math.cos(ang) * 6.05;
+        addServerTelemetryRack(
+          this.extraGroup,
+          sx,
+          0,
+          sz,
+          ang + Math.PI,
+          0xff3ea8,
+          0x9b4dff,
+          0.95,
+          2.55,
+          0.72,
+        );
+      }
+      for (const [ang, colA, colB] of [
+        [1.72, '#ff45b4', '#9b4dff'],
+        [3.48, '#ffd24d', '#ff45b4'],
+        [6.02, '#9b4dff', '#52e0ff'],
+      ] as const) {
+        const tx = Math.sin(ang) * 6.85;
+        const tz = 0.35 + Math.cos(ang) * 6.85;
+        addWallTelemetryScreen(this.extraGroup, tx, 2.55, tz, ang + Math.PI, 1.85, 1.05, colA, colB);
+      }
+
+      // Chrome jewelry cables draped overhead around the outer lab ceiling perimeter
+      for (let ci = 0; ci < 6; ci++) {
+        const a0 = (ci / 6) * Math.PI * 2 + 0.15;
+        const a1 = a0 + 0.72;
+        const am = (a0 + a1) * 0.5;
+        addChromeJewelryCables(
+          this.extraGroup,
+          [
+            new THREE.Vector3(Math.sin(a0) * 6.4, 4.65, 0.35 + Math.cos(a0) * 6.4),
+            new THREE.Vector3(Math.sin(am) * 5.7, 3.85 + (ci % 2) * 0.25, 0.35 + Math.cos(am) * 5.7),
+            new THREE.Vector3(Math.sin(a1) * 6.4, 4.72, 0.35 + Math.cos(a1) * 6.4),
+          ],
+          0.022,
+          kit.chromeMat,
+          kit.brushedGoldMat,
+        );
+      }
+
+      // LED floor perimeter ring accent
+      for (let li = 0; li < 8; li++) {
+        const ang = (li / 8) * Math.PI * 2;
+        addLedStrip(
+          this.extraGroup,
+          2.2,
+          0.028,
+          0.032,
+          Math.sin(ang) * 6.9,
+          0.16,
+          0.35 + Math.cos(ang) * 6.9,
+          li % 2 === 0 ? 0xff3ea5 : 0x9b4dff,
+          0,
+          ang + Math.PI,
+          0,
+          false,
+        );
+      }
+      this.rebuildLabPlaques(assets);
     }
 
     const shadowTex = createContactShadowTexture();
@@ -1678,12 +1794,31 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     }
   }
 
+  private rebuildLabPlaques(assets: AssetStore): void {
+    if (!this.retroKit) return;
+    if (this.labPlaquesGroup) {
+      this.extraGroup.remove(this.labPlaquesGroup);
+    }
+    this.labPlaquesGroup = addRealAlbumPlaques(
+      this.extraGroup,
+      [
+        { x: Math.sin(0.05) * 6.95, y: 2.3, z: 0.35 + Math.cos(0.05) * 6.95, ry: Math.PI, size: 0.88 },
+        { x: Math.sin(2.92) * 6.95, y: 2.3, z: 0.35 + Math.cos(2.92) * 6.95, ry: 0.22, size: 0.88 },
+        { x: Math.sin(-1.12) * 6.95, y: 2.3, z: 0.35 + Math.cos(-1.12) * 6.95, ry: 2.02, size: 0.88 },
+        { x: Math.sin(1.12) * 6.95, y: 2.3, z: 0.35 + Math.cos(1.12) * 6.95, ry: -2.02, size: 0.88 },
+      ],
+      assets,
+      this.retroKit,
+    );
+  }
+
   onAssetsChanged(assets: AssetStore): void {
     this.videoMat.map = assets.videoTexture ?? this.fallbackTex;
     this.videoMat.needsUpdate = true;
     this.lotty.rebuildVisual(this.maxAniso);
     this.attachedSplat = null;
     this.attachSplatModifier();
+    this.rebuildLabPlaques(assets);
   }
 
   update(song: SongState, dt: number, assets: AssetStore, cameraMode: CameraMode = 'sequence'): LensSettings {
@@ -1694,38 +1829,41 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
       this.videoMat.needsUpdate = true;
     }
 
-    // Room deepens smoothly from dark red (0s) through the rise until pitch black by 1:18 (78s)
+    // Room deepens from rich nocturnal purple/crimson (0s) into moody navy-violet lab (78s), keeping retrofuturist lab depth visible
     const darkFactor = smoothstep(4, 78, t);
-    const roomLit = 1 - darkFactor;
+    const roomLit = lerp(1, 0.44, darkFactor);
 
     if (this.sceneRef.background instanceof THREE.Color) {
       this.sceneRef.background.copy(this._bgRed).lerp(this._bgBlack, darkFactor);
     }
     this.fogRef.color.copy(this._bgRed).lerp(this._bgBlack, darkFactor);
-    this.fogRef.density = lerp(0.03, 0.055, darkFactor);
+    this.fogRef.density = lerp(0.022, 0.032, darkFactor);
 
-    this.hemi.intensity = 0.56 * roomLit;
-    this.keyLight.intensity = 0.92 * roomLit;
-    this.fillLight.intensity = 0.34 * roomLit;
+    this.hemi.intensity = 0.76 * roomLit;
+    this.keyLight.intensity = 1.12 * roomLit;
+    this.fillLight.intensity = 0.56 * lerp(1, 0.55, darkFactor);
+    for (const al of this.labAccentLights) {
+      al.light.intensity = al.baseInt * lerp(1, 0.56, darkFactor);
+    }
 
     for (const r of this.roomFadeMats) {
       r.mat.color.copy(r.startColor).lerp(r.endColor, darkFactor);
       r.mat.envMapIntensity = lerp(r.startEnv, r.endEnv, darkFactor);
       if (r.startEmissive && r.startEmissiveInt !== undefined) {
-        r.mat.emissive.copy(r.startEmissive).lerp(this._bgBlack, darkFactor);
-        r.mat.emissiveIntensity = r.startEmissiveInt * roomLit;
+        r.mat.emissive.copy(r.startEmissive).lerp(this._bgBlack, darkFactor * 0.65);
+        r.mat.emissiveIntensity = r.startEmissiveInt * lerp(1, 0.45, darkFactor);
       }
     }
     for (const e of this.envScaledMats) {
-      e.mat.envMapIntensity = lerp(e.baseEnv, e.baseEnv * 0.14, darkFactor);
+      e.mat.envMapIntensity = lerp(e.baseEnv, e.baseEnv * 0.35, darkFactor);
     }
     for (const s of this.shadowMats) {
-      s.mat.opacity = s.baseOp * roomLit;
+      s.mat.opacity = s.baseOp * lerp(1, 0.45, darkFactor);
     }
-    this.wingMat.envMapIntensity = 0.12 * roomLit;
-    this.bodyMat.envMapIntensity = 0.08 * roomLit;
-    this.bondiMat.envMapIntensity = lerp(0.35, 0.06, darkFactor);
-    this.hoseOuterMat.envMapIntensity = lerp(0.25, 0.04, darkFactor);
+    this.wingMat.envMapIntensity = 0.14 * roomLit;
+    this.bodyMat.envMapIntensity = 0.1 * roomLit;
+    this.bondiMat.envMapIntensity = lerp(0.38, 0.14, darkFactor);
+    this.hoseOuterMat.envMapIntensity = lerp(0.28, 0.12, darkFactor);
     this.hoseCoreMat.emissiveIntensity = 0.5 + song.climaxFactor * 0.35 + song.beatPulse * 0.2;
 
     const climax = song.climaxFactor;
@@ -1798,15 +1936,17 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     this.splatUniforms.uSpinePos.value.copy(this._spinePos);
     this.splatUniforms.uPelvisPos.value.copy(this._pelvisPos);
 
-    // ---- the robotic arm
+    // ---- the robotic arm (strictly inside the 5.85m holographic sphere with him)
     const a = THREE.MathUtils.degToRad(angleTrack(t, col(1)));
     let radius = track(t, col(2));
     const height = track(t, col(3));
     this._look.set(track(t, col(4)), track(t, col(5)), track(t, col(6)));
     let mm = track(t, col(7));
     if (cameraMode === 'one-take') {
-      radius += 0.32;
-      mm = lerp(mm, 30, 0.38);
+      radius = Math.min(4.45, radius + 0.25);
+      mm = lerp(mm, 29, 0.35);
+    } else {
+      radius = Math.min(4.45, radius);
     }
     this.camera.position.set(
       Math.sin(a) * radius,
@@ -2300,6 +2440,9 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     this.attachedSplat = null;
     this.hoseOuter.dispose();
     this.hoseCore.dispose();
+    this.retroKit?.dispose();
+    this.retroKit = null;
+    this.extraGroup.clear();
     this.disposables.forEach((d) => d.dispose());
     this.disposables = [];
   }

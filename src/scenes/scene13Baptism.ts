@@ -152,12 +152,12 @@ const POOL_FRAG = `
   }
 `;
 
-// Smooth camera dip-into-blood windows (after blood turn at t=52s)
+// Slow, gradual camera dip-into-blood windows (after blood turn at t=52s)
 const BLOOD_DIP_WINDOWS: readonly [number, number][] = [
-  [58.0, 62.5],
-  [84.5, 89.0],
-  [135.0, 139.5],
-  [194.5, 198.8],
+  [56.5, 64.5],
+  [84.0, 92.0],
+  [134.0, 142.0],
+  [193.5, 201.5],
 ];
 
 export class BaptismSimulation implements RoomSimulation {
@@ -491,22 +491,21 @@ export class BaptismSimulation implements RoomSimulation {
     scene.add(this.supineOuter);
     this.applyBloodSplatModifier();
 
-    // Continuous top-down + mind-bending robotic crane work around the crimson basin
+    // Continuous top-down robotic crane over the basin (gradual arcs + smooth inversions)
     this.crane = new RoboticCrane(
       [0, 0.4, 5.4],
       [
-        { t: 0, pos: [-2.1, 3.4, 2.8], look: [0, 0.14, 0], mm: 26, rollDeg: 0 },
-        { t: 16, pos: [0.2, 4.3, 0.6], look: [0, 0.14, 0], mm: 28, rollDeg: 18 },
-        { t: 32, pos: [2.2, 3.6, 1.8], look: [0, 0.14, 0], mm: 30, rollDeg: 35 },
-        { t: 48, pos: [0.0, 4.5, 0.35], look: [0, 0.15, 0], mm: 27, rollDeg: 0 },
-        { t: 54, pos: [-0.9, 3.8, 0.85], look: [0, 0.16, 0], mm: 29, rollDeg: -22 },
-        { t: 74, pos: [0.15, 4.6, 0.4], look: [0, 0.18, 0], mm: 26, rollDeg: 180 },
-        { t: 96, pos: [-1.8, 3.9, 1.2], look: [0, 0.16, 0], mm: 28, rollDeg: 90 },
-        { t: 120, pos: [1.6, 4.2, 0.8], look: [0, 0.16, 0], mm: 30, rollDeg: 0 },
-        { t: 148, pos: [-0.25, 4.4, 0.45], look: [0, 0.16, 0], mm: 28, rollDeg: -90 },
-        { t: 176, pos: [1.4, 3.7, 1.5], look: [0, 0.16, 0], mm: 29, rollDeg: -180 },
-        { t: 200, pos: [0.0, 4.5, 0.5], look: [0, 0.15, 0], mm: 26, rollDeg: 0 },
-        { t: 228, pos: [-1.4, 4.1, 2.4], look: [0, 0.14, 0], mm: 24, rollDeg: 0 },
+        { t: 0, pos: [-1.4, 3.85, 1.9], look: [0, 0.22, 0], mm: 27, rollDeg: 0 },
+        { t: 18, pos: [0.15, 4.45, 0.65], look: [0, 0.22, 0], mm: 28, rollDeg: 14 },
+        { t: 36, pos: [1.55, 4.05, 1.35], look: [0, 0.22, 0], mm: 29, rollDeg: 28 },
+        { t: 52, pos: [0.0, 4.55, 0.42], look: [0, 0.23, 0], mm: 27, rollDeg: 0 },
+        { t: 74, pos: [0.12, 4.6, 0.45], look: [0, 0.24, 0], mm: 27, rollDeg: 180 },
+        { t: 98, pos: [-1.35, 4.1, 1.05], look: [0, 0.24, 0], mm: 28, rollDeg: 90 },
+        { t: 122, pos: [1.25, 4.3, 0.85], look: [0, 0.24, 0], mm: 29, rollDeg: 0 },
+        { t: 150, pos: [-0.22, 4.5, 0.48], look: [0, 0.24, 0], mm: 28, rollDeg: -90 },
+        { t: 178, pos: [1.15, 3.95, 1.25], look: [0, 0.24, 0], mm: 29, rollDeg: -180 },
+        { t: 204, pos: [0.0, 4.5, 0.52], look: [0, 0.23, 0], mm: 27, rollDeg: 0 },
+        { t: 228, pos: [-1.1, 4.2, 1.8], look: [0, 0.22, 0], mm: 25, rollDeg: 0 },
       ],
       { limits: { minReach: 2.2, maxReach: 9.2, maxLiftDeg: 86, maxSwingDeg: 115 } },
     );
@@ -563,20 +562,20 @@ export class BaptismSimulation implements RoomSimulation {
     this.bloodMixUniform.value = bloodTurn;
     this.bloodYUniform.value = 0.16;
 
-    // Possessed opisthotonus arch pose floating & bobbing IN and OUT of the blood!
-    const bob = song.isSilence ? 0 : Math.sin(t * 1.45) * 0.068 + song.beatPulse * 0.025;
-    const archSurge = song.climaxFactor * 0.055 + song.surgeFactor * 0.035;
-    this.supineOuter.position.set(0, 0.10 + bob + archSurge, 0);
+    // Calm suspended possessed hover — always visible, slow and weightless, zero head banging
+    const slowHover = song.isSilence ? 0 : Math.sin(t * 0.34) * 0.018;
+    const archSurge = song.climaxFactor * 0.025 + song.surgeFactor * 0.015;
+    this.supineOuter.position.set(0, 0.22 + slowHover + archSurge, 0);
 
-    const wakeEyes = smoothstep(51.5, 53.5, t);
-    const archDeg = 22 + bloodTurn * 10 + song.climaxFactor * 9 + Math.sin(t * 1.45) * 3;
+    const wakeEyes = smoothstep(51.5, 54.0, t);
+    const archDeg = 26 + bloodTurn * 5 + song.climaxFactor * 3;
     this.man.setPose(
       {
         supineAmount: 0,
         spineArchDeg: archDeg,
-        headPitchDeg: -14 - bloodTurn * 4,
+        headPitchDeg: -15,
         eyeClosed: 1 - wakeEyes * 0.85,
-        breath: song.isSilence ? 0 : 0.35 + song.beatPulse * 0.45,
+        breath: song.isSilence ? 0 : 0.2 + Math.sin(t * 0.45) * 0.08,
         clipKind: 'none',
       },
       song.isSilence ? 0 : dt,
@@ -585,48 +584,47 @@ export class BaptismSimulation implements RoomSimulation {
     this.poolMat.uniforms.uTime.value = t;
     this.poolMat.uniforms.uRipple.value = song.isSilence
       ? 0.25
-      : clamp01((0.38 + song.intensity * 0.65) * (1 - song.valleyFactor * 0.78));
+      : clamp01((0.35 + song.intensity * 0.5) * (1 - song.valleyFactor * 0.72));
     this.poolMat.uniforms.uBlood.value = bloodTurn;
     this.poolMat.uniforms.uCamPos.value.copy(this.camera.position);
-    this.bloodBounce.intensity = bloodTurn * (1.25 + song.beatPulse * 0.4);
+    this.bloodBounce.intensity = bloodTurn * (1.25 + song.beatPulse * 0.25);
 
     for (let i = 0; i < this.candleFlames.length; i++) {
       const cf = this.candleFlames[i];
-      cf.mesh.rotation.z = song.isSilence ? 0 : Math.sin(t * 7.4 + cf.phase) * 0.08;
-      cf.light.intensity = 0.55 + (song.isSilence ? 0 : Math.sin(t * 6.5 + cf.phase) * 0.1);
+      cf.mesh.rotation.z = song.isSilence ? 0 : Math.sin(t * 4.5 + cf.phase) * 0.06;
+      cf.light.intensity = 0.55 + (song.isSilence ? 0 : Math.sin(t * 4.0 + cf.phase) * 0.07);
     }
     this.butterflies.update(t, song.beatPulse);
 
-    // Continuous top-down robotic crane + periodic dips INTO the blood + trailing blood drip off lens!
+    // Continuous top-down robotic crane + slow dip down into the blood and slow emergence with sparse lens drips
     const state = this.crane.evaluate(t, this._camPos, this._camLook);
     let mm = state.mm;
     let rollDeg = state.rollDeg;
     if (cameraMode === 'one-take') {
-      // Smooth continuous overhead glide even tighter over the pool
-      this._camPos.y = Math.max(this._camPos.y, 3.6);
+      this._camPos.y = Math.max(this._camPos.y, 3.85);
     }
 
-    // Calculate blood dip blend & drip residue fading over 6s after each dip
     let dipBlend = 0;
     let bloodDrip = 0;
     for (const [w0, w1] of BLOOD_DIP_WINDOWS) {
-      const enter = smoothstep(w0, w0 + 1.1, t);
-      const exit = 1 - smoothstep(w1 - 1.1, w1, t);
+      const enter = smoothstep(w0, w0 + 2.7, t);
+      const exit = 1 - smoothstep(w1 - 2.9, w1, t);
       dipBlend = Math.max(dipBlend, enter * exit);
-      if (t >= w0 + 0.6 && t <= w1 + 6.5) {
-        const afterExit = t < w1 ? 1.0 : 1 - smoothstep(w1 - 0.3, w1 + 6.5, t);
-        bloodDrip = Math.max(bloodDrip, afterExit * 0.94);
+      if (t >= w0 + 1.4 && t <= w1 + 7.5) {
+        const dripGrow = smoothstep(w0 + 1.4, w0 + 3.4, t);
+        const afterExit = t < w1 - 0.5 ? 1.0 : 1 - smoothstep(w1 - 0.5, w1 + 7.5, t);
+        bloodDrip = Math.max(bloodDrip, dripGrow * afterExit * 0.78);
       }
     }
 
     if (dipBlend > 0.001) {
-      // Plunge right down to the blood meniscus beside his arched chest & face
-      this._dipPos.set(Math.sin(t * 0.7) * 0.65, 0.125 + Math.sin(t * 2.1) * 0.018, 0.72);
-      this._dipLook.set(-0.22, 0.24, 0.0);
+      // Slowly skim down to the crimson meniscus with Lotty clearly framed above the surface
+      this._dipPos.set(Math.sin(t * 0.22) * 0.42, 0.24, 0.92);
+      this._dipLook.set(-0.18, 0.28, 0.0);
       this._camPos.lerp(this._dipPos, dipBlend);
       this._camLook.lerp(this._dipLook, dipBlend);
-      mm = THREE.MathUtils.lerp(mm, 34, dipBlend);
-      rollDeg = THREE.MathUtils.lerp(rollDeg, Math.sin(t * 1.1) * 6, dipBlend);
+      mm = THREE.MathUtils.lerp(mm, 31, dipBlend);
+      rollDeg = THREE.MathUtils.lerp(rollDeg, 0, dipBlend);
     }
 
     this.camera.position.copy(this._camPos);
@@ -640,8 +638,8 @@ export class BaptismSimulation implements RoomSimulation {
     return {
       cameraOverride: true,
       focusDistance: this.camera.position.distanceTo(this.supineOuter.position),
-      aperture: 0.14,
-      exposure: 1.06,
+      aperture: 0.12,
+      exposure: 1.08,
       bloodDrip,
     };
   }

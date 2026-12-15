@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import {
   VSplatLoader,
   SplatClipLoader,
@@ -68,6 +70,15 @@ export interface MonarchStill {
   texture: THREE.Texture;
 }
 
+export interface LoadedGlbModel {
+  key: string;
+  filename: string;
+  scene: THREE.Group;
+  animations: THREE.AnimationClip[];
+}
+
+export type BrandTextureKey = 'empire' | 'hollywoodPack' | 'lottydarko';
+
 const BUNDLED_MONARCH_STILLS: readonly { key: string; url: string }[] = [
   { key: 'acdc-bw.jpg', url: '/assets/aistudio/acdc-bw_c9fb241c.jpg' },
   { key: 'buy-a-lotty-infomercial-bw.jpg', url: '/assets/aistudio/buy-a-lotty-infomercial-bw_42d7c682.jpg' },
@@ -93,6 +104,11 @@ export interface AssetStatus {
   perfModelName: string | null;
   scientistNames: [string | null, string | null, string | null];
   lottyModelName: string | null;
+  crowdGlbCount: number;
+  crowdGlbNames: string[];
+  baddieGlbCount: number;
+  baddieGlbNames: string[];
+  brandTextureNames: Record<BrandTextureKey, string | null>;
   clipsLoaded: ClipKey[];
   roomName: string | null;
   roomType: 'fallback-gothic' | 'spz';
@@ -412,6 +428,9 @@ export class AssetStore {
   public jawSamples: JawFrameSample[] | null = null;
   public monarchStills: MonarchStill[] = [];
   public albumCovers: MonarchStill[] = [];
+  public crowdGlbs: LoadedGlbModel[] = [];
+  public baddieGlbs: LoadedGlbModel[] = [];
+  public brandTextures: Partial<Record<BrandTextureKey, THREE.Texture>> = {};
   private monarchUrls: string[] = [];
 
   public status: AssetStatus = {
@@ -420,6 +439,11 @@ export class AssetStore {
     perfModelName: null,
     scientistNames: [null, null, null],
     lottyModelName: null,
+    crowdGlbCount: 0,
+    crowdGlbNames: [],
+    baddieGlbCount: 0,
+    baddieGlbNames: [],
+    brandTextureNames: { empire: null, hollywoodPack: null, lottydarko: null },
     clipsLoaded: [],
     roomName: null,
     roomType: 'fallback-gothic',
@@ -687,6 +711,7 @@ export class AssetStore {
   public async loadAutoSortedFiles(
     files: FileList | File[],
     persist = true,
+    zipDepth = 0,
   ): Promise<void> {
     const list = Array.from(files);
     if (list.length === 0) return;
@@ -694,45 +719,229 @@ export class AssetStore {
     const animQueue: File[] = [];
     const imageQueue: File[] = [];
     const albumQueue: File[] = [];
+    const crowdGlbQueue: File[] = [];
+    const baddieGlbQueue: File[] = [];
     const errors: string[] = [];
     for (const file of list) {
       try {
-      const lower = file.name.toLowerCase();
-      const ext = lower.split('.').pop() ?? '';
-      if (ext === 'spz') await this.loadRoomFile(file, persist);
-      else if (ext === 'vsplat') {
-        const slot=classifyVsplatName(file.name);
-        if (slot==='scientist0') await this.loadScientistModelFile(file,0,persist);
-        else if (slot==='scientist1') await this.loadScientistModelFile(file,1,persist);
-        else if (slot==='scientist2') await this.loadScientistModelFile(file,2,persist);
-        else if (slot==='performance') await this.loadModelFile(file,'performance',persist);
-        else await this.loadModelFile(file,'hero',persist);
-      } else if (ext === 'glb' || ext === 'gltf') {
-        if (lower.includes('character') || lower.includes('fallback-model')) await this.loadModelFile(file,'hero',persist);
-        else animQueue.push(file);
-      } else if (ext === 'json') await this.loadJawJsonFile(file,persist);
-      else if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(lower)) {
-        if (/(album|cover|plaque|vinyl|lp|sleeve)/.test(lower) && !lower.includes('-bw')) {
-          albumQueue.push(file);
-        } else {
-          imageQueue.push(file);
+        const lower = file.name.toLowerCase();
+        const ext = lower.split('.').pop() ?? '';
+        if (ext === 'zip' && zipDepth === 0) {
+          await this.loadZipArchive(file, persist);
+        } else if (ext === 'spz') {
+          await this.loadRoomFile(file, persist);
+        } else if (ext === 'vsplat') {
+          const slot = classifyVsplatName(file.name);
+          if (slot === 'scientist0') await this.loadScientistModelFile(file, 0, persist);
+          else if (slot === 'scientist1') await this.loadScientistModelFile(file, 1, persist);
+          else if (slot === 'scientist2') await this.loadScientistModelFile(file, 2, persist);
+          else if (slot === 'performance') await this.loadModelFile(file, 'performance', persist);
+          else await this.loadModelFile(file, 'hero', persist);
+        } else if (ext === 'glb' || ext === 'gltf') {
+          if (lower.includes('baddie')) {
+            baddieGlbQueue.push(file);
+          } else if (/(crowd|audience|person|pedestrian|fan|rider|player|people)/.test(lower)) {
+            crowdGlbQueue.push(file);
+          } else if (classifyAnimationClipName(file.name)) {
+            animQueue.push(file);
+          } else if (lower.includes('character') || lower.includes('fallback-model')) {
+            await this.loadModelFile(file, 'hero', persist);
+          } else {
+            // Unclassified GLB (e.g. a real Meshy model inside a drop): probe for Mesh geometry first
+            const handledAsMesh = await this.tryLoadUnclassifiedPersonGlb(file, persist);
+            if (!handledAsMesh) animQueue.push(file);
+          }
+        } else if (ext === 'json') {
+          await this.loadJawJsonFile(file, persist);
+        } else if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(lower)) {
+          if (!lower.includes('-bw') && /(empire|hollywood[-_ ]?sunshine|cigarette|pack|lottydarko)/.test(lower)) {
+            await this.loadBrandTextureFile(file, persist);
+          } else if (/(album|cover|plaque|vinyl|lp|sleeve)/.test(lower) && !lower.includes('-bw')) {
+            albumQueue.push(file);
+          } else {
+            imageQueue.push(file);
+          }
+        } else if (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(lower)) {
+          if (lower.includes('vocal') || lower.includes('stem') || lower.includes('acapella')) {
+            await this.loadVocalStemFile(file, persist);
+          } else {
+            await this.loadMediaFile(file, persist);
+          }
+        } else if (file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(lower)) {
+          await this.loadMediaFile(file, persist);
         }
-      } else if (file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|aac)$/i.test(lower)) {
-        if (lower.includes('vocal')||lower.includes('stem')||lower.includes('acapella')) await this.loadVocalStemFile(file,persist);
-        else await this.loadMediaFile(file,persist);
-      } else if (file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(lower)) await this.loadMediaFile(file,persist);
-      } catch(err) { errors.push(`${file.name}: ${err instanceof Error?err.message:String(err)}`); }
+      } catch (err) {
+        errors.push(`${file.name}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (baddieGlbQueue.length > 0) {
+      for (const f of baddieGlbQueue) {
+        try { await this.loadPersonGlbFile(f, 'baddie', persist); } catch (err) { errors.push(err instanceof Error ? err.message : String(err)); }
+      }
+    }
+    if (crowdGlbQueue.length > 0) {
+      for (const f of crowdGlbQueue) {
+        try { await this.loadPersonGlbFile(f, 'crowd', persist); } catch (err) { errors.push(err instanceof Error ? err.message : String(err)); }
+      }
     }
     if (animQueue.length > 0) {
-      try { await this.loadAnimationFiles(animQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
+      try { await this.loadAnimationFiles(animQueue, persist); } catch (err) { errors.push(err instanceof Error ? err.message : String(err)); }
     }
     if (imageQueue.length > 0) {
-      try { await this.loadMonarchImageFiles(imageQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
+      try { await this.loadMonarchImageFiles(imageQueue, persist); } catch (err) { errors.push(err instanceof Error ? err.message : String(err)); }
     }
     if (albumQueue.length > 0) {
-      try { await this.loadAlbumCoverFiles(albumQueue, persist); } catch(err){ errors.push(err instanceof Error?err.message:String(err)); }
+      try { await this.loadAlbumCoverFiles(albumQueue, persist); } catch (err) { errors.push(err instanceof Error ? err.message : String(err)); }
     }
-    if(errors.length) this.status.notice=`Loaded with ${errors.length} skipped file(s): ${errors.join(' | ')}`;
+    if (errors.length) this.status.notice = `Loaded with ${errors.length} skipped file(s): ${errors.join(' | ')}`;
+    this.emit();
+  }
+
+  public async loadZipArchive(file: File, persist = true): Promise<void> {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const entries = unzipSync(buf);
+    const extracted: File[] = [];
+    for (const [rawPath, bytes] of Object.entries(entries)) {
+      if (!bytes || bytes.byteLength === 0) continue;
+      if (rawPath.endsWith('/') || rawPath.includes('__MACOSX') || rawPath.split('/').pop()?.startsWith('._')) {
+        continue;
+      }
+      const baseName = rawPath.split('/').pop() || rawPath;
+      const lower = baseName.toLowerCase();
+      if (!/\.(glb|gltf|vsplat|spz|jpg|jpeg|png|webp|mp3|wav|m4a|mp4|mov|webm|json)$/i.test(lower)) {
+        continue;
+      }
+      const mime = lower.endsWith('.glb')
+        ? 'model/gltf-binary'
+        : lower.endsWith('.png')
+          ? 'image/png'
+          : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+            ? 'image/jpeg'
+            : lower.endsWith('.webp')
+              ? 'image/webp'
+              : 'application/octet-stream';
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      extracted.push(new File([copy.buffer], baseName, { type: mime }));
+    }
+    if (extracted.length > 0) {
+      await this.loadAutoSortedFiles(extracted, persist, 1);
+      this.status.notice = `Extracted ${extracted.length} asset(s) from ${file.name}`;
+      this.emit();
+    }
+  }
+
+  private normalizeLoadedGlbRoot(root: THREE.Group, targetHeight = 1.72): THREE.Group {
+    root.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(root);
+    if (!box.isEmpty()) {
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      const h = Math.max(0.05, size.y);
+      const scale = targetHeight / h;
+      root.scale.multiplyScalar(scale);
+      root.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(root);
+      const scaledCenter = new THREE.Vector3();
+      scaledBox.getCenter(scaledCenter);
+      root.position.x -= scaledCenter.x;
+      root.position.z -= scaledCenter.z;
+      root.position.y -= scaledBox.min.y;
+    }
+    const wrapper = new THREE.Group();
+    wrapper.add(root);
+    return wrapper;
+  }
+
+  private async tryLoadUnclassifiedPersonGlb(file: File, persist: boolean): Promise<boolean> {
+    const buf = await file.arrayBuffer();
+    try {
+      const loader = new GLTFLoader();
+      const gltf = await loader.parseAsync(buf, '');
+      let hasMesh = false;
+      gltf.scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) hasMesh = true;
+      });
+      if (!hasMesh) return false;
+      const role: 'crowd' | 'baddie' = file.name.toLowerCase().includes('baddie') ? 'baddie' : 'crowd';
+      this.storeLoadedPersonGlb(file.name, gltf.scene, gltf.animations, role);
+      if (persist) {
+        await saveStoredAsset(`${role}-glb:${file.name}`, file.name, file.type || 'model/gltf-binary', buf);
+        this.status.hasSavedCache = true;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private storeLoadedPersonGlb(
+    filename: string,
+    scene: THREE.Group,
+    animations: THREE.AnimationClip[],
+    role: 'crowd' | 'baddie',
+  ): void {
+    const normalized = this.normalizeLoadedGlbRoot(scene, 1.72);
+    const key = filename.toLowerCase();
+    const list = role === 'baddie' ? this.baddieGlbs : this.crowdGlbs;
+    const entry: LoadedGlbModel = { key, filename, scene: normalized, animations };
+    const idx = list.findIndex((m) => m.key === key);
+    if (idx >= 0) list[idx] = entry;
+    else list.push(entry);
+
+    list.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }));
+    if (role === 'baddie') {
+      this.status.baddieGlbCount = list.length;
+      this.status.baddieGlbNames = list.map((m) => m.filename);
+    } else {
+      this.status.crowdGlbCount = list.length;
+      this.status.crowdGlbNames = list.map((m) => m.filename);
+    }
+  }
+
+  public async loadPersonGlbFile(file: File, role: 'crowd' | 'baddie', persist = true): Promise<void> {
+    const buf = await file.arrayBuffer();
+    const loader = new GLTFLoader();
+    const gltf = await loader.parseAsync(buf, '');
+    this.storeLoadedPersonGlb(file.name, gltf.scene, gltf.animations, role);
+    if (persist) {
+      await saveStoredAsset(`${role}-glb:${file.name}`, file.name, file.type || 'model/gltf-binary', buf);
+      this.status.hasSavedCache = true;
+    }
+    this.emit();
+  }
+
+  public async loadBrandTextureFile(file: File, persist = true): Promise<void> {
+    const buf = await file.arrayBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'image/png' }));
+    const img = await this.loadImageElement(url);
+    if (!img) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+    this.monarchUrls.push(url);
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+
+    const lower = file.name.toLowerCase();
+    const key: BrandTextureKey = lower.includes('empire')
+      ? 'empire'
+      : lower.includes('lottydarko')
+        ? 'lottydarko'
+        : 'hollywoodPack';
+
+    this.brandTextures[key]?.dispose();
+    this.brandTextures[key] = tex;
+    this.status.brandTextureNames = { ...this.status.brandTextureNames, [key]: file.name };
+    if (persist) {
+      await saveStoredAsset(`brand:${key}:${file.name}`, file.name, file.type || 'image/png', buf);
+      this.status.hasSavedCache = true;
+    }
     this.emit();
   }
 
@@ -1019,6 +1228,10 @@ export class AssetStore {
     this.monarchStills = [];
     this.albumCovers.forEach((s) => s.texture.dispose());
     this.albumCovers = [];
+    Object.values(this.brandTextures).forEach((t) => t?.dispose());
+    this.brandTextures = {};
+    this.crowdGlbs = [];
+    this.baddieGlbs = [];
     this.monarchUrls.forEach((u) => URL.revokeObjectURL(u));
     this.monarchUrls = [];
   }

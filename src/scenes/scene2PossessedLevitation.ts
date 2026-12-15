@@ -3,6 +3,7 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import { applyCraneCameraOrientation } from '../engine/craneRig';
 import { CENTERED_SUPINE_HALF_LEN, ManActor } from '../engine/characterRig';
 import {
   createContactShadowTexture,
@@ -17,72 +18,92 @@ import {
  * Every shot reads the entire dark bedroom (walls, ceiling, wood floor,
  * woven rug, window with cold night moonlight coming through horizontal
  * blinds, bedroom door ajar with warm hallway spill light, framed wall
- * art/posters, nightstand + glowing lamp, real bed directly under him
- * with rumpled sheets & blanket falling off the edge, pillow) plus the
- * clear air gap beneath his arched body as he rises.
+ * gallery, tall bookshelves, books flipping open with turning pages,
+ * nightstand + glowing lamp, real bed directly under him with rumpled
+ * sheets & blanket falling off the edge) plus seamless Interstellar /
+ * Inception camera choreography (direct over-the-top shots, underneath
+ * bed-POV shots looking up beneath his suspended body, and smooth horizon rolls).
  */
-interface LevShot {
-  t0: number;
-  t1: number;
-  angA: number; // degrees off +X side profile (+ = feet side, - = head side)
-  angB: number;
-  radA: number;
-  radB: number;
-  hA: number;
-  hB: number;
-  mmA: number;
-  mmB: number;
-  lookY: number;
-  lookZ?: number;
-  follow?: number;
+interface LevKeyframe {
+  t: number;
+  pos: [number, number, number];
+  look: [number, number, number];
+  mm: number;
+  rollDeg: number;
+  follow?: number; // fraction of liftHeight added to look.y
 }
 
-// Bedroom bounds keep every camera comfortably inside the walls
+interface AnimatedBook {
+  root: THREE.Group;
+  leftPivot: THREE.Group;
+  rightPivot: THREE.Group;
+  pages: { pivot: THREE.Group; phase: number; speed: number }[];
+  basePos: THREE.Vector3;
+  baseRot: [number, number, number];
+  floatGain: number;
+  phase: number;
+}
+
+// Bedroom bounds keep every camera cleanly inside the walls & furniture
 // (room x in [-3.4, 3.4], z in [-2.45, 3.75], ceiling y = 3.25).
-const LEV_SHOTS: LevShot[] = [
-  // Opening 3/4 wide reveal: whole bedroom, window blinds, ajar glowing door, nightstand, rug & bed
-  { t0: 0,    t1: 7.5,  angA: 42,  angB: 16,  radA: 3.15, radB: 2.95, hA: 1.92, hB: 1.72, mmA: 21, mmB: 22, lookY: 0.72, follow: 0.26 },
-  { t0: 7.5,  t1: 16,   angA: 16,  angB: -28, radA: 2.95, radB: 2.85, hA: 1.72, hB: 1.82, mmA: 22, mmB: 23, lookY: 0.74, follow: 0.26 },
-  // Medium-wide 3/4 passes showing bed directly beneath + moonlight blinds & glowing doorway
-  { t0: 16,   t1: 26,   angA: -36, angB: -14, radA: 2.85, radB: 2.75, hA: 1.82, hB: 1.66, mmA: 22, mmB: 24, lookY: 0.74, follow: 0.28 },
-  { t0: 26,   t1: 38,   angA: 38,  angB: 12,  radA: 3.05, radB: 2.88, hA: 1.64, hB: 1.74, mmA: 21, mmB: 23, lookY: 0.74, follow: 0.28 },
-  // First lift (43.6s): full 3/4 side silhouette + air gap + rumpled bedsheets & headboard
-  { t0: 38,   t1: 52,   angA: 18,  angB: 44,  radA: 2.95, radB: 2.85, hA: 1.68, hB: 1.86, mmA: 21, mmB: 23, lookY: 0.76, follow: 0.28 },
-  { t0: 52,   t1: 64,   angA: -24, angB: -46, radA: 2.85, radB: 2.95, hA: 1.88, hB: 1.72, mmA: 22, mmB: 23, lookY: 0.78, follow: 0.28 },
-  { t0: 64,   t1: 72.7, angA: 26,  angB: -16, radA: 3.0,  radB: 3.05, hA: 1.62, hB: 1.74, mmA: 21, mmB: 21, lookY: 0.78, follow: 0.28 },
-  // 1:18 climax: crisp wide 3/4 profile showing high arch, full body, bed directly below & moonlit bedroom
-  { t0: 72.7, t1: 84,   angA: 34,  angB: -18, radA: 3.15, radB: 3.05, hA: 1.76, hB: 1.98, mmA: 20, mmB: 22, lookY: 0.82, follow: 0.28 },
-  { t0: 84,   t1: 98,   angA: -44, angB: -16, radA: 2.95, radB: 2.85, hA: 2.24, hB: 1.88, mmA: 21, mmB: 23, lookY: 0.78, follow: 0.28 },
-  // High angle crane-like pass looking down across floating body onto bed, rug & floor
-  { t0: 98,   t1: 112,  angA: -14, angB: 40,  radA: 2.85, radB: 3.05, hA: 2.42, hB: 1.86, mmA: 21, mmB: 22, lookY: 0.72, follow: 0.26 },
-  { t0: 112,  t1: 126,  angA: 36,  angB: 8,   radA: 3.0,  radB: 2.88, hA: 1.68, hB: 1.78, mmA: 21, mmB: 23, lookY: 0.74, follow: 0.28 },
-  // Valley: eerie suspended hover lit by blinds & hallway spill with bed framed below
-  { t0: 126,  t1: 142,  angA: 12,  angB: 42,  radA: 2.9,  radB: 2.85, hA: 1.68, hB: 1.86, mmA: 22, mmB: 23, lookY: 0.74, follow: 0.28 },
-  { t0: 142,  t1: 156,  angA: -42, angB: -18, radA: 2.8,  radB: 2.75, hA: 1.94, hB: 1.78, mmA: 22, mmB: 23, lookY: 0.74, follow: 0.28 },
-  { t0: 156,  t1: 174,  angA: 32,  angB: -22, radA: 2.98, radB: 2.88, hA: 1.72, hB: 1.88, mmA: 21, mmB: 22, lookY: 0.74, follow: 0.28 },
-  { t0: 174,  t1: 188,  angA: -34, angB: 22,  radA: 3.0,  radB: 2.9,  hA: 1.96, hB: 1.68, mmA: 21, mmB: 22, lookY: 0.76, follow: 0.28 },
-  // Late surge
-  { t0: 188,  t1: 204,  angA: 30,  angB: -20, radA: 3.05, radB: 2.95, hA: 1.68, hB: 1.9,  mmA: 21, mmB: 22, lookY: 0.8,  follow: 0.28 },
-  { t0: 204,  t1: 215,  angA: -28, angB: 16,  radA: 2.9,  radB: 2.95, hA: 1.92, hB: 1.74, mmA: 21, mmB: 22, lookY: 0.74, follow: 0.26 },
-  // Settle/end: whole bedroom + bed + returned body clearly readable
-  { t0: 215,  t1: 228,  angA: 16,  angB: 38,  radA: 3.0,  radB: 3.12, hA: 1.76, hB: 1.88, mmA: 21, mmB: 21, lookY: 0.7,  follow: 0.24 },
+// Continuous, seamless Catmull-Rom / smootherstep trajectories so there are zero abrupt cuts.
+const LEV_KEYS: LevKeyframe[] = [
+  // Opening 3/4 wide bedroom reveal showing walls, pictures, bookshelf, blinds & ajar door
+  { t: 0.0,   pos: [2.25, 1.78, 1.95],  look: [0.0, 0.88, -0.35],  mm: 21, rollDeg: 0,    follow: 0.35 },
+  { t: 10.0,  pos: [2.52, 1.56, 0.25],  look: [0.0, 0.94, -0.35],  mm: 22, rollDeg: 0,    follow: 0.42 },
+  // First smooth Inception horizon-shift arc around foot of bed (rolls 0 -> 90 -> 180)
+  { t: 19.0,  pos: [1.55, 1.62, 2.35],  look: [0.0, 1.02, -0.35],  mm: 23, rollDeg: 58,   follow: 0.48 },
+  { t: 28.0,  pos: [-1.45, 1.72, 2.32], look: [0.0, 1.06, -0.35],  mm: 23, rollDeg: 180,  follow: 0.52 },
+  // Rising inverted -> upright sweep straight to Direct Over-The-Top ceiling view
+  { t: 37.5,  pos: [-1.85, 2.58, 0.55], look: [0.0, 0.88, -0.35],  mm: 21, rollDeg: 95,   follow: 0.38 },
+  { t: 45.0,  pos: [0.06, 2.94, -0.32], look: [0.0, 0.62, -0.36],  mm: 20, rollDeg: 0,    follow: 0.15 },
+  // Hold/drift directly overhead looking straight down onto arched body, bed, rug & flipping books
+  { t: 52.5,  pos: [-0.08, 2.92, -0.4], look: [0.0, 0.62, -0.35],  mm: 21, rollDeg: -65,  follow: 0.15 },
+  // Seamless swoop down side of bed into Underneath Bed-POV looking straight up at floating Lotty!
+  { t: 60.0,  pos: [-1.42, 1.16, 0.88], look: [0.0, 1.28, -0.35],  mm: 21, rollDeg: -22,  follow: 0.72 },
+  { t: 66.5,  pos: [0.34, 0.72, 0.52],  look: [-0.22, 1.46, -0.78], mm: 19, rollDeg: 0,    follow: 0.72 },
+  { t: 72.5,  pos: [-0.28, 0.72, 0.36], look: [0.16, 1.54, -0.82],  mm: 19, rollDeg: 22,   follow: 0.72 },
+  // 1:18 Climax emergence: pull smoothly out from beneath him into grand sweeping side/room reveal
+  { t: 78.0,  pos: [2.56, 1.44, -0.18], look: [0.0, 1.06, -0.35],  mm: 22, rollDeg: 0,    follow: 0.62 },
+  { t: 87.5,  pos: [2.25, 2.18, 1.88],  look: [0.0, 1.02, -0.42],  mm: 21, rollDeg: -36,  follow: 0.55 },
+  // Mind-bending Interstellar 180° inverted room glide across bookshelves & framed gallery
+  { t: 98.0,  pos: [-0.25, 2.52, 2.48], look: [0.0, 1.14, -0.38],  mm: 21, rollDeg: -180, follow: 0.45 },
+  { t: 109.0, pos: [-2.28, 2.12, 1.15], look: [0.0, 1.12, -0.35],  mm: 22, rollDeg: -95,  follow: 0.48 },
+  // Second Direct Over-The-Top spiral pass rotating overhead
+  { t: 118.0, pos: [0.04, 2.94, -0.35], look: [0.0, 0.64, -0.35],  mm: 20, rollDeg: 0,    follow: 0.18 },
+  { t: 128.0, pos: [-0.06, 2.94, -0.38], look: [0.0, 0.64, -0.35], mm: 21, rollDeg: 180,  follow: 0.18 },
+  // Valley serene drift unwinding back to eye-level wide framing & bookshelves
+  { t: 138.0, pos: [1.92, 1.88, -1.32], look: [0.0, 1.08, -0.32],  mm: 22, rollDeg: 68,   follow: 0.52 },
+  { t: 147.0, pos: [2.38, 1.38, 0.72],  look: [0.0, 1.05, -0.35],  mm: 22, rollDeg: 0,    follow: 0.55 },
+  // Second Underneath Bed-POV pass gliding lengthwise from foot-mattress toward headboard
+  { t: 156.0, pos: [0.0, 0.68, 0.34],   look: [0.0, 1.84, -0.36],  mm: 20, rollDeg: 0,    follow: 0.82 },
+  { t: 165.0, pos: [-0.04, 0.67, -0.46], look: [0.0, 2.02, -0.22], mm: 20, rollDeg: -24,  follow: 0.85 },
+  // Late Inception slow roll & soaring high diagonal crane back out
+  { t: 175.0, pos: [-2.35, 1.62, 0.82], look: [0.0, 1.05, -0.35],  mm: 22, rollDeg: 0,    follow: 0.52 },
+  { t: 186.0, pos: [-1.15, 2.58, 2.38], look: [0.0, 1.08, -0.35],  mm: 21, rollDeg: 145,  follow: 0.48 },
+  { t: 197.0, pos: [1.65, 2.45, 2.15],  look: [0.0, 1.12, -0.35],  mm: 21, rollDeg: 0,    follow: 0.52 },
+  { t: 208.0, pos: [2.42, 1.56, 0.65],  look: [0.0, 0.98, -0.35],  mm: 22, rollDeg: 0,    follow: 0.45 },
+  // Final peaceful descent as he settles onto mattress
+  { t: 218.0, pos: [1.95, 1.68, 1.72],  look: [0.0, 0.84, -0.35],  mm: 21, rollDeg: 0,    follow: 0.25 },
+  { t: 228.0, pos: [2.15, 1.76, 1.98],  look: [0.0, 0.78, -0.35],  mm: 21, rollDeg: 0,    follow: 0.2 },
 ];
 
-const LEV_ONE_TAKE: { t: number; ang: number; rad: number; h: number; mm: number; lookY: number; follow: number }[] = [
-  { t: 0,    ang: 42,  rad: 3.15, h: 1.92, mm: 21, lookY: 0.72, follow: 0.26 },
-  { t: 7.5,  ang: 16,  rad: 2.95, h: 1.72, mm: 22, lookY: 0.74, follow: 0.26 },
-  { t: 22,   ang: -32, rad: 2.85, h: 1.82, mm: 23, lookY: 0.74, follow: 0.28 },
-  { t: 36,   ang: 24,  rad: 2.95, h: 1.68, mm: 22, lookY: 0.74, follow: 0.28 },
-  { t: 48,   ang: 40,  rad: 2.88, h: 1.82, mm: 22, lookY: 0.76, follow: 0.28 },
-  { t: 62,   ang: -34, rad: 2.9,  h: 1.84, mm: 22, lookY: 0.78, follow: 0.28 },
-  { t: 78,   ang: 26,  rad: 3.08, h: 1.8,  mm: 20, lookY: 0.82, follow: 0.28 },
-  { t: 94,   ang: -38, rad: 2.88, h: 2.12, mm: 21, lookY: 0.78, follow: 0.28 },
-  { t: 112,  ang: 32,  rad: 2.98, h: 1.78, mm: 21, lookY: 0.74, follow: 0.28 },
-  { t: 140,  ang: -28, rad: 2.85, h: 1.86, mm: 22, lookY: 0.74, follow: 0.28 },
-  { t: 168,  ang: 30,  rad: 2.95, h: 1.74, mm: 21, lookY: 0.74, follow: 0.28 },
-  { t: 195,  ang: -18, rad: 3.0,  h: 1.84, mm: 21, lookY: 0.8,  follow: 0.28 },
-  { t: 215,  ang: 18,  rad: 2.98, h: 1.8,  mm: 21, lookY: 0.74, follow: 0.26 },
-  { t: 228,  ang: 38,  rad: 3.12, h: 1.88, mm: 21, lookY: 0.7,  follow: 0.24 },
+const LEV_ONE_TAKE_KEYS: LevKeyframe[] = [
+  { t: 0.0,   pos: [2.25, 1.78, 1.95],  look: [0.0, 0.88, -0.35],  mm: 21, rollDeg: 0,    follow: 0.35 },
+  { t: 14.0,  pos: [2.48, 1.52, -0.35], look: [0.0, 0.96, -0.35],  mm: 22, rollDeg: 24,   follow: 0.45 },
+  { t: 28.0,  pos: [0.25, 2.86, -0.35], look: [0.0, 0.65, -0.35],  mm: 20, rollDeg: 120,  follow: 0.18 },
+  { t: 42.0,  pos: [-2.18, 1.74, 0.85], look: [0.0, 1.04, -0.35],  mm: 22, rollDeg: 180,  follow: 0.48 },
+  { t: 56.0,  pos: [-0.04, 0.67, -0.18], look: [0.0, 1.88, -0.38], mm: 20, rollDeg: 64,   follow: 0.85 },
+  { t: 68.0,  pos: [0.05, 0.68, -0.52], look: [0.0, 1.98, -0.25],  mm: 20, rollDeg: 0,    follow: 0.85 },
+  { t: 78.0,  pos: [2.52, 1.44, -0.22], look: [0.0, 1.08, -0.35],  mm: 21, rollDeg: 0,    follow: 0.62 },
+  { t: 95.0,  pos: [1.45, 2.48, 2.15],  look: [0.0, 1.06, -0.35],  mm: 21, rollDeg: -145, follow: 0.48 },
+  { t: 114.0, pos: [0.02, 2.94, -0.36], look: [0.0, 0.64, -0.35],  mm: 20, rollDeg: -180, follow: 0.18 },
+  { t: 132.0, pos: [-2.15, 1.82, -1.25], look: [0.0, 1.06, -0.32], mm: 22, rollDeg: -45,  follow: 0.5 },
+  { t: 150.0, pos: [0.0, 0.68, 0.28],   look: [0.0, 1.86, -0.35],  mm: 20, rollDeg: 0,    follow: 0.82 },
+  { t: 168.0, pos: [2.28, 1.56, 1.25],  look: [0.0, 1.04, -0.35],  mm: 22, rollDeg: 0,    follow: 0.52 },
+  { t: 188.0, pos: [-1.35, 2.52, 2.28], look: [0.0, 1.08, -0.35],  mm: 21, rollDeg: 180,  follow: 0.48 },
+  { t: 206.0, pos: [2.25, 1.62, 0.85],  look: [0.0, 0.98, -0.35],  mm: 22, rollDeg: 0,    follow: 0.45 },
+  { t: 228.0, pos: [2.15, 1.76, 1.98],  look: [0.0, 0.78, -0.35],  mm: 21, rollDeg: 0,    follow: 0.2 },
 ];
 
 function makeCanvasTexture(
@@ -116,6 +137,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
   private nightstandGroup!: THREE.Group;
   private chairGroup!: THREE.Group;
   private orbitProps: { mesh: THREE.Object3D; basePos: THREE.Vector3; radius: number; phase: number }[] = [];
+  private animatedBooks: AnimatedBook[] = [];
   private sheetCorner!: THREE.Mesh;
   private headphoneCord!: THREE.Mesh;
   private dustMesh!: THREE.Points;
@@ -145,6 +167,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
     this.moonRays = [];
     this.orbitProps = [];
+    this.animatedBooks = [];
 
     scene.background = new THREE.Color(0x0a0e16);
     scene.fog = new THREE.FogExp2(0x0a0e16, 0.022);
@@ -364,37 +387,54 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       roughness: 0.94,
     });
 
-    // Mattress & rumpled bedding textures (high readability against wood/rug)
+    // Mattress & rumpled bedding textures (rich woven textile so bed never blows out white)
     const mattressTex = makeCanvasTexture(256, 256, (c, w, h) => {
-      c.fillStyle = '#dce2ec';
+      c.fillStyle = '#a8b2c4';
       c.fillRect(0, 0, w, h);
-      c.strokeStyle = 'rgba(92,102,122,0.36)';
+      c.strokeStyle = 'rgba(72,82,102,0.42)';
       c.lineWidth = 2;
       for (let i = 0; i < w; i += 32) {
         c.beginPath(); c.moveTo(i, 0); c.lineTo(w, h - i); c.stroke();
         c.beginPath(); c.moveTo(0, i); c.lineTo(w - i, h); c.stroke();
       }
+      c.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let y = 0; y < h; y += 6) c.fillRect(0, y, w, 2);
     });
-    D.push(mattressTex);
+    const sheetTex = makeCanvasTexture(256, 256, (c, w, h) => {
+      c.fillStyle = '#9aa6ba';
+      c.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 8) {
+        c.fillStyle = y % 16 === 0 ? 'rgba(42,50,68,0.12)' : 'rgba(220,228,242,0.08)';
+        c.fillRect(0, y, w, 4);
+      }
+      for (let x = 0; x < w; x += 4) {
+        c.fillStyle = 'rgba(25,30,45,0.05)';
+        c.fillRect(x, 0, 1, h);
+      }
+    });
+    D.push(mattressTex, sheetTex);
 
     const mattressMat = new THREE.MeshStandardMaterial({
-      color: 0xe6ebf2,
+      color: 0xc2cbd9,
       map: mattressTex,
-      roughness: 0.82,
+      roughness: 0.88,
     });
     const sheetMat = new THREE.MeshStandardMaterial({
-      color: 0xc2cde0,
-      roughness: 0.82,
-      side: THREE.DoubleSide,
-    });
-    const blanketMat = new THREE.MeshStandardMaterial({
-      color: 0x526585,
+      color: 0xa2aec2,
+      map: sheetTex,
       roughness: 0.88,
       side: THREE.DoubleSide,
     });
+    const blanketMat = new THREE.MeshStandardMaterial({
+      color: 0x3f5070,
+      map: sheetTex,
+      roughness: 0.9,
+      side: THREE.DoubleSide,
+    });
     const pillowMat = new THREE.MeshStandardMaterial({
-      color: 0xe2e7f0,
-      roughness: 0.8,
+      color: 0xb6c0d1,
+      map: sheetTex,
+      roughness: 0.86,
     });
     const brassMat = new THREE.MeshStandardMaterial({
       color: 0xb89a64,
@@ -638,22 +678,50 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     doorGroup.add(doorPivot);
     this.bedroomGroup.add(doorGroup);
 
-    // ---- Framed Wall Art / Posters on back & left walls
+    // ---- Curated Framed Wall Pictures Gallery (back, left, right & front walls)
     const posterTex1 = makeCanvasTexture(192, 256, (c, w, h) => {
-      c.fillStyle = '#313847'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#b4c0d4'; c.lineWidth = 5; c.strokeRect(14, 14, w - 28, h - 28);
-      c.fillStyle = '#8b9cb8';
-      c.beginPath(); c.arc(w / 2, h * 0.44, 48, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#1f2530';
-      c.fillRect(36, h * 0.68, w - 72, 18);
+      c.fillStyle = '#252b38'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#d3c8b8'; c.fillRect(18, 18, w - 36, h - 36);
+      c.fillStyle = '#2e384b'; c.fillRect(28, 28, w - 56, h - 56);
+      c.fillStyle = '#a8b7d0';
+      c.beginPath(); c.arc(w / 2, h * 0.42, 42, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#181e28';
+      c.beginPath(); c.arc(w / 2 + 16, h * 0.42 - 6, 36, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#9aa8be';
+      c.fillRect(46, h * 0.7, w - 92, 8);
+      c.fillRect(58, h * 0.76, w - 116, 4);
     });
     const posterTex2 = makeCanvasTexture(256, 192, (c, w, h) => {
-      c.fillStyle = '#38343d'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#858fa1'; c.fillRect(18, 18, w - 36, h - 36);
-      c.fillStyle = '#252933';
-      c.beginPath(); c.moveTo(28, h - 26); c.lineTo(108, 66); c.lineTo(174, 118); c.lineTo(228, h - 26); c.fill();
+      c.fillStyle = '#2b2832'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#c8bca9'; c.fillRect(14, 14, w - 28, h - 28);
+      c.fillStyle = '#40485c'; c.fillRect(22, 22, w - 44, h - 44);
+      c.fillStyle = '#1b202b';
+      c.beginPath(); c.moveTo(22, h - 22); c.lineTo(96, 62); c.lineTo(154, 112); c.lineTo(202, 74); c.lineTo(w - 22, h - 22); c.fill();
+      c.fillStyle = 'rgba(220, 230, 248, 0.35)';
+      c.beginPath(); c.arc(185, 52, 18, 0, Math.PI * 2); c.fill();
     });
-    D.push(posterTex1, posterTex2);
+    const posterTex3 = makeCanvasTexture(192, 256, (c, w, h) => {
+      c.fillStyle = '#1e242c'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#d4cab9'; c.fillRect(16, 16, w - 32, h - 32);
+      c.fillStyle = '#272f38'; c.fillRect(26, 26, w - 52, h - 52);
+      c.strokeStyle = '#9db2c9'; c.lineWidth = 3;
+      for (let r = 18; r <= 60; r += 14) {
+        c.beginPath(); c.arc(w / 2, h * 0.45, r, 0, Math.PI * 2); c.stroke();
+      }
+      c.strokeStyle = '#d9b578'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(w / 2, 38); c.lineTo(w / 2, h - 46); c.stroke();
+      c.beginPath(); c.moveTo(36, h * 0.45); c.lineTo(w - 36, h * 0.45); c.stroke();
+    });
+    const posterTex4 = makeCanvasTexture(192, 192, (c, w, h) => {
+      c.fillStyle = '#2a2427'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#ccbda8'; c.fillRect(14, 14, w - 28, h - 28);
+      c.fillStyle = '#3b2e33'; c.fillRect(22, 22, w - 44, h - 44);
+      c.fillStyle = '#c88c6b';
+      c.beginPath(); c.ellipse(w / 2, h * 0.48, 34, 52, 0.18, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#1f191b';
+      c.beginPath(); c.ellipse(w / 2, h * 0.48, 22, 34, 0.18, 0, Math.PI * 2); c.fill();
+    });
+    D.push(posterTex1, posterTex2, posterTex3, posterTex4);
 
     const glassArtMat = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
@@ -663,44 +731,58 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       opacity: 0.14,
       clearcoat: 1.0,
     });
-    D.push(glassArtMat);
+    const pMat1 = new THREE.MeshStandardMaterial({ map: posterTex1, roughness: 0.7 });
+    const pMat2 = new THREE.MeshStandardMaterial({ map: posterTex2, roughness: 0.7 });
+    const pMat3 = new THREE.MeshStandardMaterial({ map: posterTex3, roughness: 0.7 });
+    const pMat4 = new THREE.MeshStandardMaterial({ map: posterTex4, roughness: 0.7 });
+    D.push(glassArtMat, pMat3, pMat4);
 
-    const frameOuterGeo = new THREE.BoxGeometry(0.76, 0.96, 0.035);
-    const artPlaneGeo = new THREE.PlaneGeometry(0.66, 0.86);
-    const pMat1 = new THREE.MeshStandardMaterial({ map: posterTex1, roughness: 0.72 });
-    const poster1 = new THREE.Group();
-    poster1.position.set(-0.72, 1.86, backZ + 0.03);
-    const pf1 = new THREE.Mesh(frameOuterGeo, trimMat);
-    const pa1 = new THREE.Mesh(artPlaneGeo, pMat1);
-    pa1.position.z = 0.02;
-    const pg1 = new THREE.Mesh(artPlaneGeo, glassArtMat);
-    pg1.position.z = 0.024;
-    poster1.add(pf1, pa1, pg1);
-    this.bedroomGroup.add(poster1);
+    const addFramedPicture = (
+      px: number,
+      py: number,
+      pz: number,
+      ry: number,
+      pw: number,
+      ph: number,
+      mat: THREE.Material,
+      frameMat: THREE.Material,
+    ) => {
+      const grp = new THREE.Group();
+      grp.position.set(px, py, pz);
+      grp.rotation.y = ry;
+      const fGeo = new THREE.BoxGeometry(pw + 0.08, ph + 0.08, 0.035);
+      const aGeo = new THREE.PlaneGeometry(pw, ph);
+      const fm = new THREE.Mesh(fGeo, frameMat);
+      fm.castShadow = true;
+      const art = new THREE.Mesh(aGeo, mat);
+      art.position.z = 0.02;
+      const gl = new THREE.Mesh(aGeo, glassArtMat);
+      gl.position.z = 0.024;
+      grp.add(fm, art, gl);
+      this.bedroomGroup.add(grp);
+      D.push(fGeo, aGeo);
+    };
 
-    const frameOuterGeo2 = new THREE.BoxGeometry(0.92, 0.7, 0.035);
-    const artPlaneGeo2 = new THREE.PlaneGeometry(0.82, 0.6);
-    const pMat2 = new THREE.MeshStandardMaterial({ map: posterTex2, roughness: 0.72 });
-    const poster2 = new THREE.Group();
-    poster2.position.set(-halfW + 0.03, 1.84, -1.72);
-    poster2.rotation.y = Math.PI / 2;
-    const pf2 = new THREE.Mesh(frameOuterGeo2, trimMat);
-    const pa2 = new THREE.Mesh(artPlaneGeo2, pMat2);
-    pa2.position.z = 0.02;
-    const pg2 = new THREE.Mesh(artPlaneGeo2, glassArtMat);
-    pg2.position.z = 0.024;
-    poster2.add(pf2, pa2, pg2);
-    this.bedroomGroup.add(poster2);
+    // Back wall pictures (above headboard + flanks)
+    addFramedPicture(-0.72, 1.88, backZ + 0.03, 0, 0.62, 0.82, pMat1, trimMat);
+    addFramedPicture(0.02, 1.98, backZ + 0.03, 0, 0.54, 0.72, pMat3, brassMat);
+    addFramedPicture(0.76, 1.86, backZ + 0.03, 0, 0.56, 0.56, pMat4, trimMat);
+    // Left wall pictures flanking window & above dresser
+    addFramedPicture(-halfW + 0.03, 1.86, -1.72, Math.PI / 2, 0.84, 0.62, pMat2, trimMat);
+    addFramedPicture(-halfW + 0.03, 1.92, 1.48, Math.PI / 2, 0.62, 0.84, pMat1, brassMat);
+    addFramedPicture(-halfW + 0.03, 1.82, 2.38, Math.PI / 2, 0.56, 0.56, pMat4, trimMat);
+    // Right wall gallery framing the bookshelves & bed
+    addFramedPicture(halfW - 0.03, 1.88, -0.32, -Math.PI / 2, 0.86, 0.64, pMat2, trimMat);
+    addFramedPicture(halfW - 0.03, 2.04, 0.62, -Math.PI / 2, 0.52, 0.68, pMat3, brassMat);
+    // Front wall pictures visible in head-on / inverted mirror passes
+    addFramedPicture(-1.25, 1.86, frontZ - 0.03, Math.PI, 0.72, 0.92, pMat1, trimMat);
+    addFramedPicture(1.18, 1.82, frontZ - 0.03, Math.PI, 0.82, 0.62, pMat2, trimMat);
 
-    const poster3 = new THREE.Group();
-    poster3.position.set(1.55, 1.86, backZ + 0.03);
-    const pf3 = new THREE.Mesh(frameOuterGeo2, trimMat);
-    const pa3 = new THREE.Mesh(artPlaneGeo2, pMat1);
-    pa3.position.z = 0.02;
-    const pg3 = new THREE.Mesh(artPlaneGeo2, glassArtMat);
-    pg3.position.z = 0.024;
-    poster3.add(pf3, pa3, pg3);
-    this.bedroomGroup.add(poster3);
+    // Unused legacy geos replaced cleanly; keep empty placeholders out of disposables
+    const frameOuterGeo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+    const artPlaneGeo = new THREE.PlaneGeometry(0.01, 0.01);
+    const frameOuterGeo2 = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+    const artPlaneGeo2 = new THREE.PlaneGeometry(0.01, 0.01);
 
     // Architectural bedroom details: duplex wall outlet + braided lamp cord + metal HVAC vent
     const outletPlateGeo = new THREE.BoxGeometry(0.085, 0.13, 0.014);
@@ -953,21 +1035,198 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.bedroomGroup.add(dresserSh, nsSh, chSh);
     D.push(furnShMat, dresserSh.geometry, nsSh.geometry, chSh.geometry);
 
-    // Orbiting nightstand props during climax
-    const bookGeo = new THREE.BoxGeometry(0.18, 0.036, 0.24);
-    const bookMat = new THREE.MeshStandardMaterial({ color: 0x7a5143, roughness: 0.72 });
+    // ---- Tall Dark-Walnut Bookshelves packed with books (kept strictly clear of camera paths)
+    const spinePalette = [0x6f2d2a, 0x30455e, 0x5c4a32, 0x395144, 0x4b3556, 0x86673d, 0x262f3b, 0x73422b];
+    const spineMats = spinePalette.map((col) => {
+      const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.68, metalness: 0.05 });
+      D.push(m);
+      return m;
+    });
+    const shelfBackMat = new THREE.MeshStandardMaterial({ color: 0x251b14, roughness: 0.85 });
+    D.push(shelfBackMat);
+
+    const buildBookshelf = (bx: number, bz: number, ry: number, width: number, height: number, depth: number, shelvesCount: number, seedBase: number) => {
+      const bs = new THREE.Group();
+      bs.position.set(bx, 0, bz);
+      bs.rotation.y = ry;
+
+      const sideGeo = new THREE.BoxGeometry(0.04, height, depth);
+      const backGeo = new THREE.BoxGeometry(width, height, 0.02);
+      const plankGeo = new THREE.BoxGeometry(width - 0.06, 0.032, depth - 0.01);
+      D.push(sideGeo, backGeo, plankGeo);
+
+      const leftSide = new THREE.Mesh(sideGeo, darkWoodMat);
+      leftSide.position.set(-width / 2 + 0.02, height / 2, 0);
+      leftSide.castShadow = true;
+      leftSide.receiveShadow = true;
+      const rightSide = new THREE.Mesh(sideGeo, darkWoodMat);
+      rightSide.position.set(width / 2 - 0.02, height / 2, 0);
+      rightSide.castShadow = true;
+      rightSide.receiveShadow = true;
+      const backPanel = new THREE.Mesh(backGeo, shelfBackMat);
+      backPanel.position.set(0, height / 2, -depth / 2 + 0.01);
+      bs.add(leftSide, rightSide, backPanel);
+
+      const tierStep = (height - 0.16) / shelvesCount;
+      let rng = seedBase;
+      const nextR = () => {
+        rng = (rng * 48271) % 2147483647;
+        return (rng - 1) / 2147483646;
+      };
+
+      for (let s = 0; s <= shelvesCount; s++) {
+        const sy = 0.08 + s * tierStep;
+        const plank = new THREE.Mesh(plankGeo, darkWoodMat);
+        plank.position.set(0, sy, 0);
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        bs.add(plank);
+
+        if (s < shelvesCount) {
+          let cursorX = -width / 2 + 0.07;
+          const maxCursorX = width / 2 - 0.08;
+          while (cursorX < maxCursorX) {
+            if (nextR() < 0.11) {
+              cursorX += 0.08; // breathing gap
+              continue;
+            }
+            const bThick = 0.026 + nextR() * 0.028;
+            const bH = Math.min(tierStep - 0.06, 0.19 + nextR() * (tierStep - 0.26));
+            const bD = depth - 0.06 - nextR() * 0.04;
+            if (cursorX + bThick > maxCursorX) break;
+            const bGeo = new THREE.BoxGeometry(bThick, bH, bD);
+            const bMesh = new THREE.Mesh(bGeo, spineMats[Math.floor(nextR() * spineMats.length)]);
+            bMesh.position.set(cursorX + bThick / 2, sy + 0.016 + bH / 2, (depth - bD) * 0.25);
+            bMesh.castShadow = true;
+            bs.add(bMesh);
+            D.push(bGeo);
+            cursorX += bThick + 0.004;
+          }
+        }
+      }
+
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(width + 0.35, depth + 0.45), furnShMat);
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.set(0, 0.005, 0.06);
+      bs.add(sh);
+      D.push(sh.geometry);
+
+      this.bedroomGroup.add(bs);
+    };
+
+    // Back-right bookcase & right-wall bookcase (depth 0.32 keeps x <= 3.06 clear for camera)
+    buildBookshelf(2.12, backZ + 0.2, 0, 1.32, 2.38, 0.32, 5, 1103);
+    buildBookshelf(halfW - 0.18, 1.62, -Math.PI / 2, 1.36, 2.32, 0.3, 5, 2907);
+    buildBookshelf(halfW - 0.18, -1.42, -Math.PI / 2, 1.06, 1.48, 0.3, 3, 4419);
+
+    // ---- Animated Books Flipping Open & Turning Pages
+    const pageTextTex = makeCanvasTexture(256, 256, (c, w, h) => {
+      c.fillStyle = '#ece3d0';
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = 'rgba(42, 34, 28, 0.55)';
+      for (let y = 26; y < h - 22; y += 11) {
+        const lineW = w - 48 - ((y * 17) % 36);
+        c.fillRect(24, y, lineW, 3);
+      }
+      c.strokeStyle = 'rgba(130, 108, 86, 0.25)';
+      c.lineWidth = 2;
+      c.strokeRect(14, 14, w - 28, h - 28);
+    }, this.maxAniso);
+    const pageMat = new THREE.MeshStandardMaterial({
+      color: 0xf4ecd9,
+      map: pageTextTex,
+      roughness: 0.78,
+      side: THREE.DoubleSide,
+    });
+    const pageBlockMat = new THREE.MeshStandardMaterial({ color: 0xddd2bd, roughness: 0.82 });
+    D.push(pageTextTex, pageMat, pageBlockMat);
+
+    const createAnimatedBook = (
+      bx: number,
+      by: number,
+      bz: number,
+      rot: [number, number, number],
+      coverHex: number,
+      floatGain: number,
+      phase: number,
+    ): AnimatedBook => {
+      const root = new THREE.Group();
+      root.position.set(bx, by, bz);
+      root.rotation.set(rot[0], rot[1], rot[2]);
+
+      const coverMat = new THREE.MeshStandardMaterial({ color: coverHex, roughness: 0.62 });
+      const coverGeo = new THREE.BoxGeometry(0.17, 0.012, 0.24);
+      const blockGeo = new THREE.BoxGeometry(0.155, 0.016, 0.222);
+      const spineGeo = new THREE.BoxGeometry(0.03, 0.014, 0.24);
+      const pageGeo = new THREE.PlaneGeometry(0.152, 0.218, 6, 2);
+      pageGeo.translate(0.076, 0, 0); // pivot along spine edge
+      D.push(coverMat, coverGeo, blockGeo, spineGeo, pageGeo);
+
+      const spine = new THREE.Mesh(spineGeo, coverMat);
+      spine.castShadow = true;
+      root.add(spine);
+
+      const leftPivot = new THREE.Group();
+      leftPivot.position.set(-0.01, 0, 0);
+      const leftCov = new THREE.Mesh(coverGeo, coverMat);
+      leftCov.position.set(-0.085, 0, 0);
+      leftCov.castShadow = true;
+      const leftBlk = new THREE.Mesh(blockGeo, pageBlockMat);
+      leftBlk.position.set(-0.082, 0.014, 0);
+      leftPivot.add(leftCov, leftBlk);
+      root.add(leftPivot);
+
+      const rightPivot = new THREE.Group();
+      rightPivot.position.set(0.01, 0, 0);
+      const rightCov = new THREE.Mesh(coverGeo, coverMat);
+      rightCov.position.set(0.085, 0, 0);
+      rightCov.castShadow = true;
+      const rightBlk = new THREE.Mesh(blockGeo, pageBlockMat);
+      rightBlk.position.set(0.082, 0.014, 0);
+      rightPivot.add(rightCov, rightBlk);
+      root.add(rightPivot);
+
+      const pages: { pivot: THREE.Group; phase: number; speed: number }[] = [];
+      for (let p = 0; p < 5; p++) {
+        const pPivot = new THREE.Group();
+        pPivot.position.set(0, 0.022 + p * 0.001, 0);
+        const pMesh = new THREE.Mesh(pageGeo, pageMat);
+        pMesh.rotation.x = -Math.PI / 2;
+        pMesh.castShadow = true;
+        pPivot.add(pMesh);
+        root.add(pPivot);
+        pages.push({ pivot: pPivot, phase: p * 0.2 + phase * 0.13, speed: 0.42 + p * 0.04 });
+      }
+
+      this.bedroomGroup.add(root);
+      const ab: AnimatedBook = {
+        root,
+        leftPivot,
+        rightPivot,
+        pages,
+        basePos: new THREE.Vector3(bx, by, bz),
+        baseRot: rot,
+        floatGain,
+        phase,
+      };
+      this.animatedBooks.push(ab);
+      return ab;
+    };
+
+    // Books resting & levitating around room: nightstand, beside bed, foot-left, and rising near shelf
+    createAnimatedBook(-1.22, 0.655, -0.84, [0, 0.32, 0], 0x6b2824, 0.42, 0.2);
+    createAnimatedBook(1.08, 1.32, -0.45, [0.22, -0.42, -0.14], 0x263b52, 0.56, 1.4);
+    createAnimatedBook(-0.98, 1.46, 0.42, [-0.18, 0.58, 0.16], 0x3b4d38, 0.62, 2.7);
+    createAnimatedBook(1.88, 1.48, -1.42, [0.16, -0.65, 0.1], 0x5c3c28, 0.48, 4.1);
+
+    // Floating mug beside nightstand
     const mugGeo = new THREE.CylinderGeometry(0.044, 0.038, 0.1, 14);
     const mugMat = new THREE.MeshStandardMaterial({ color: 0xd0d8e6, roughness: 0.35 });
-    const book = new THREE.Mesh(bookGeo, bookMat);
-    book.position.set(-1.2, 0.66, -0.86);
-    book.castShadow = true;
-    this.bedroomGroup.add(book);
     const mug = new THREE.Mesh(mugGeo, mugMat);
     mug.position.set(-1.06, 0.69, -1.04);
     mug.castShadow = true;
     this.bedroomGroup.add(mug);
     this.orbitProps = [
-      { mesh: book, basePos: book.position.clone(), radius: 0.24, phase: 0.4 },
       { mesh: mug, basePos: mug.position.clone(), radius: 0.2, phase: 2.1 },
     ];
 
@@ -975,7 +1234,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       wallMat, ceilingMat, trimMat, darkWoodMat, rugMat, mattressMat,
       sheetMat, blanketMat, pillowMat, brassMat, blindsMat, winPaneMat,
       hallMat, pMat1, pMat2, cordMat, bedShadowMat, this.lampShadeMat,
-      bookMat, mugMat,
+      mugMat,
       floorGeo, backWallGeo, sideWallGeo, baseBackGeo, baseSideGeo, rugGeo,
       winPaneGeo, wSideGeo, wTopGeo, wSillGeo, slatGeo, headRailGeo, rayGeo,
       hallPlaneGeo, jambGeo, headerGeo, doorLeafGeo, knobGeo,
@@ -983,7 +1242,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       frameGeo, legGeo, headBoardGeo, footBoardGeo, postGeo, mattressGeo,
       sheetGeo, blanketTopGeo, drapeEdgeGeo, pillowGeo, cordGeo, bedShadowGeo,
       nsBodyGeo, lampBaseGeo, shadeGeo, seatGeo, backGeo, chairLegGeo, dresserGeo,
-      bookGeo, mugGeo,
+      mugGeo,
     );
   }
 
@@ -1101,6 +1360,40 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       op.mesh.rotation.set(orb * 0.4, t * orb * 0.6, orb * 0.3);
     }
 
+    // Animate books smoothly flipping open and turning pages continuously
+    const bookOpenAmt = song.isSilence
+      ? 0.92
+      : clamp01(smoothstep(1.5, 9.5, t) * 0.88 + song.firstLiftFactor * 0.12) * settleMask;
+    for (let bi = 0; bi < this.animatedBooks.length; bi++) {
+      const bk = this.animatedBooks[bi];
+      const hover = song.isSilence
+        ? 0.18 * bk.floatGain
+        : (smoothstep(4.0, 26.0, t) * 0.35 + liftHeight * 0.42) * bk.floatGain * settleMask;
+      const swayX = song.isSilence ? 0 : Math.sin(t * 0.48 + bk.phase) * 0.045 * (0.4 + furnLift);
+      const swayZ = song.isSilence ? 0 : Math.cos(t * 0.37 + bk.phase) * 0.045 * (0.4 + furnLift);
+      bk.root.position.set(bk.basePos.x + swayX, bk.basePos.y + hover, bk.basePos.z + swayZ);
+      bk.root.rotation.set(
+        bk.baseRot[0] + (song.isSilence ? 0 : Math.sin(t * 0.42 + bk.phase) * 0.08 * hover),
+        bk.baseRot[1] + (song.isSilence ? 0 : Math.sin(t * 0.25 + bk.phase) * 0.18 * (bi > 0 ? 1 : 0.2)),
+        bk.baseRot[2] + (song.isSilence ? 0 : Math.cos(t * 0.36 + bk.phase) * 0.08 * hover),
+      );
+
+      // Left & right covers hinge flat/wide open (-1.42 rad / +1.42 rad) from closed (+1.48 / -1.48 folded up)
+      const hingeAngle = THREE.MathUtils.lerp(1.48, -0.08, bookOpenAmt);
+      bk.leftPivot.rotation.z = -hingeAngle;
+      bk.rightPivot.rotation.z = hingeAngle;
+
+      // Pages turn in smooth staggered waves from right side (0) across to left side (PI)
+      for (let pi = 0; pi < bk.pages.length; pi++) {
+        const pg = bk.pages[pi];
+        const cycle = song.isSilence ? (pi * 0.22) % 1 : (t * pg.speed + pg.phase) % 1;
+        const turnU = cycle < 0.72 ? clamp01(cycle / 0.72) : 1.0;
+        const smoothU = turnU * turnU * (3 - 2 * turnU);
+        const angle = THREE.MathUtils.lerp(0.08, Math.PI - 0.08, smoothU) * bookOpenAmt;
+        pg.pivot.rotation.z = angle;
+      }
+    }
+
     // Spooky horror-dark yet ALWAYS readable: bedside lamp flicker + cold moonlight through blinds + warm ajar door
     const lampFlicker = song.isSilence
       ? 1
@@ -1109,14 +1402,14 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       ? 0.92
       : clamp01(1 - song.firstLiftFactor * 0.18 - song.peakWindowFactor * 0.36 - song.surgeFactor * 0.22);
 
-    this.lampLight.intensity = 2.35 * lightLevel * lampFlicker;
-    this.lampShadeMat.emissiveIntensity = 1.25 * lightLevel * lampFlicker;
-    this.hallwayLight.intensity = 3.8 + (1 - lightLevel) * 1.4;
-    this.keyLight.intensity = 1.65 + (1 - lightLevel) * 0.65;
-    this.moonLight.intensity = 2.15 + (1 - lightLevel) * 0.95;
-    this.fillLight.intensity = 0.42 + (1 - lightLevel) * 0.18;
-    this.roomFillLight.intensity = 0.72 * (0.85 + 0.15 * lightLevel);
-    this.hemiLight.intensity = 0.56 * (0.85 + 0.15 * lightLevel);
+    this.lampLight.intensity = 2.05 * lightLevel * lampFlicker;
+    this.lampShadeMat.emissiveIntensity = 1.15 * lightLevel * lampFlicker;
+    this.hallwayLight.intensity = 3.5 + (1 - lightLevel) * 1.2;
+    this.keyLight.intensity = 1.32 + (1 - lightLevel) * 0.48;
+    this.moonLight.intensity = 1.65 + (1 - lightLevel) * 0.72;
+    this.fillLight.intensity = 0.44 + (1 - lightLevel) * 0.16;
+    this.roomFillLight.intensity = 0.68 * (0.85 + 0.15 * lightLevel);
+    this.hemiLight.intensity = 0.52 * (0.85 + 0.15 * lightLevel);
 
     for (let i = 0; i < this.moonRays.length; i++) {
       this.moonRays[i].opacity = 0.075 + (1 - lightLevel) * 0.045;
@@ -1138,7 +1431,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       cameraOverride: true,
       focusDistance: this.camera.position.distanceTo(this._levLook),
       aperture: 0.045,
-      exposure: 1.22 + lightLevel * 0.1,
+      exposure: 1.04 + lightLevel * 0.06,
     };
   }
 
@@ -1148,59 +1441,58 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     t: number,
     lift: number,
     mode: CameraMode,
-    song: SongState,
+    _song: SongState,
   ): number {
-    const lerp = THREE.MathUtils.lerp;
-    let ang: number, rad: number, h: number, mm: number, lookY: number, lookZ = -0.35, follow: number;
-    if (mode === 'one-take') {
-      let a = LEV_ONE_TAKE[0], b = LEV_ONE_TAKE[LEV_ONE_TAKE.length - 1];
-      for (let i = 0; i < LEV_ONE_TAKE.length - 1; i++) {
-        if (t >= LEV_ONE_TAKE[i].t && t <= LEV_ONE_TAKE[i + 1].t) {
-          a = LEV_ONE_TAKE[i];
-          b = LEV_ONE_TAKE[i + 1];
-          break;
-        }
+    const keys = mode === 'one-take' ? LEV_ONE_TAKE_KEYS : LEV_KEYS;
+    let i = 0;
+    for (let k = 0; k < keys.length - 1; k++) {
+      if (t >= keys[k].t && t <= keys[k + 1].t) {
+        i = k;
+        break;
       }
-      const u = clamp01((t - a.t) / Math.max(0.001, b.t - a.t));
-      const e = u * u * (3 - 2 * u);
-      ang = lerp(a.ang, b.ang, e);
-      rad = lerp(a.rad, b.rad, e);
-      h = lerp(a.h, b.h, e);
-      mm = lerp(a.mm, b.mm, e);
-      lookY = lerp(a.lookY, b.lookY, e);
-      follow = lerp(a.follow, b.follow, e);
-    } else {
-      const s = LEV_SHOTS.find((x) => t >= x.t0 && t < x.t1) ?? LEV_SHOTS[LEV_SHOTS.length - 1];
-      const u = clamp01((t - s.t0) / (s.t1 - s.t0));
-      const e = u * u * (3 - 2 * u);
-      ang = lerp(s.angA, s.angB, e);
-      rad = lerp(s.radA, s.radB, e);
-      h = lerp(s.hA, s.hB, e);
-      mm = lerp(s.mmA, s.mmB, e);
-      lookY = s.lookY;
-      lookZ = s.lookZ ?? -0.35;
-      follow = s.follow ?? 0.3;
+      if (t > keys[k + 1].t) i = k + 1;
     }
 
-    const a = THREE.MathUtils.degToRad(ang);
-    this.camera.position.set(Math.cos(a) * rad, h, -0.35 + Math.sin(a) * rad);
-    this._levLook.set(0, lookY + lift * follow, lookZ);
+    const k0 = keys[Math.max(0, i - 1)];
+    const k1 = keys[i];
+    const k2 = keys[Math.min(keys.length - 1, i + 1)];
+    const k3 = keys[Math.min(keys.length - 1, i + 2)];
 
-    // Strictly keep camera inside room walls (never behind rightWall or ceiling!)
-    this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -3.05, 3.05);
-    this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 0.85, 2.95);
-    this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -2.1, 3.35);
+    const span = Math.max(0.001, k2.t - k1.t);
+    const rawU = clamp01((t - k1.t) / span);
+    // Smooth Catmull-Rom spline with C1 velocity continuity across segments (never abruptly jerks!)
+    const u = rawU;
+    const u2 = u * u;
+    const u3 = u2 * u;
+    const catmull = (p0: number, p1: number, p2: number, p3: number) =>
+      0.5 *
+      (2 * p1 +
+        (-p0 + p2) * u +
+        (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 +
+        (-p0 + 3 * p1 - 3 * p2 + p3) * u3);
 
-    if (!song.isSilence) {
-      this.camera.position.y += Math.sin(t * 0.85) * 0.014 + song.beatPulse * song.climaxFactor * 0.012;
-      this.camera.position.x += Math.sin(t * 0.57) * 0.012;
-    }
-    this.camera.lookAt(this._levLook);
-    return mm;
+    const cx = THREE.MathUtils.clamp(catmull(k0.pos[0], k1.pos[0], k2.pos[0], k3.pos[0]), -2.88, 2.88);
+    const cy = THREE.MathUtils.clamp(catmull(k0.pos[1], k1.pos[1], k2.pos[1], k3.pos[1]), 0.65, 2.98);
+    const cz = THREE.MathUtils.clamp(catmull(k0.pos[2], k1.pos[2], k2.pos[2], k3.pos[2]), -1.95, 3.35);
+
+    const smoothU = u * u * u * (u * (u * 6 - 15) + 10);
+    const follow = THREE.MathUtils.lerp(k1.follow ?? 0.45, k2.follow ?? 0.45, smoothU);
+    const lx = catmull(k0.look[0], k1.look[0], k2.look[0], k3.look[0]);
+    const ly = catmull(k0.look[1], k1.look[1], k2.look[1], k3.look[1]) + lift * follow;
+    const lz = catmull(k0.look[2], k1.look[2], k2.look[2], k3.look[2]);
+
+    this.camera.position.set(cx, cy, cz);
+    this._levLook.set(lx, ly, lz);
+
+    const rollDeg = catmull(k0.rollDeg, k1.rollDeg, k2.rollDeg, k3.rollDeg);
+    applyCraneCameraOrientation(this.camera, this._levLook, rollDeg);
+
+    return THREE.MathUtils.clamp(catmull(k1.mm, k1.mm, k2.mm, k2.mm), 18, 42);
   }
 
   dispose(): void {
     this.disposables.forEach((d) => d.dispose());
     this.disposables = [];
+    this.animatedBooks = [];
   }
 }

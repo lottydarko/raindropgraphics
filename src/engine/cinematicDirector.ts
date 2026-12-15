@@ -24,6 +24,14 @@ export interface CameraShot {
   crane?: { base: [number, number, number] };
   /** Smooth camera roll range in degrees (supports 0 -> 180 upside-down crane inversions). */
   rollDeg?: [number, number];
+  /** Floating 2nd-person spinning counter-orbit that locks onto partnerA and steals lock onto partnerB as they cross. */
+  partnerCross?: {
+    partnerA: [number, number, number];
+    partnerB: [number, number, number];
+    radius?: number;
+    height?: number;
+    sweepDeg?: number;
+  };
 }
 
 export interface EvaluatedLens {
@@ -171,14 +179,14 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 84, endBar: 96, focalMm: 30, posA: [0.65, 1.45, 3.35], posB: [0.35, 1.45, 3.25], lookA: [0, 0.92, -0.35], lookB: [0, 0.92, -0.35], aperture: 0 },
   ],
 
-  // 3. THE CLONE ROOM — robotic crane (base front-centre, ceiling 3.55 so boom tops ~3.05) reveals the 5x9 grid, cut with eye/low/close dollies; front hemisphere only, walls x=±3.45
+  // 3. THE CLONE ROOM — robotic crane (base front-centre, ceiling 3.55 so boom tops ~3.05) reveals the 5x9 grid, cut with 2nd-person partner-crossover spins & crane inversions
   3: [
     { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2, 3, 5.4], posB: [0, 1.55, 5], lookA: [0, 0.75, -3.2], lookB: [0, 1.35, -2.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // crane down
     { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.3, 1.52, 4.3], posB: [2.2, 1.5, 4], lookA: [0, 1.35, -2.2], lookB: [0, 1.35, -2.2], aperture: 0 }, // eye track
     { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [1.7, 0.75, 4.2], posB: [-1.1, 1.56, 2.7], lookA: [0, 1.45, -0.6], lookB: [0, 1.45, -0.6], aperture: 0.08 }, // low dolly in
-    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.1, 1.58, 2.6], posB: [2, 2.95, 5.2], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // crane up/out
-    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.7, 3.05, 3.6], posB: [-2, 3, 5.4], lookA: [0, 0.75, -3.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // high boom swing
-    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.2, 1.5, 4], posB: [-1.1, 1.56, 2.7], lookA: [0, 1.35, -2.2], lookB: [0, 1.45, -0.6], aperture: 0.1 }, // dolly in
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.1, 1.58, 2.6], posB: [2, 2.95, 5.2], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, rollDeg: [0, 180], aperture: 0 }, // crane up/out + upside down
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.7, 3.05, 3.6], posB: [-2, 3, 5.4], lookA: [0, 0.75, -3.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, rollDeg: [180, 0], aperture: 0 }, // inverted -> upright boom swing
+    { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 42, posA: [2.1, 1.52, 3.4], posB: [-1.4, 1.56, 2.6], lookA: [-0.98, 1.48, -1.35], lookB: [0.98, 1.48, -1.35], partnerCross: { partnerA: [-0.98, 1.48, -1.35], partnerB: [0.98, 1.48, -1.35], radius: 2.35, height: 1.56, sweepDeg: 210 }, aperture: 0.1 }, // 2nd-person spinning partner steal
     { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.7, 0.68, 4.5], posB: [0.7, 3.05, 3.6], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // low-to-high crane
     { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.1, 1.56, 2.7], posB: [1.7, 0.75, 4.2], lookA: [0, 1.45, -0.6], lookB: [0, 1.45, -0.6], aperture: 0.06 }, // build push
     { startBar: 32, endBar: 35, focalMm: 25, focalMmB: 27, posA: [-2, 0.8, 4.4], posB: [1.6, 3.05, 5], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // 1:18 low-to-high boom swing, whole grid
@@ -189,9 +197,9 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.38, 1.62, 1.55], posB: [0.34, 1.62, 1.45], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.5 }, // close slide
     { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.7, 3.05, 3.6], posB: [2, 2.95, 5.2], lookA: [0, 0.75, -3.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // high pull-back
     { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [0.34, 1.62, 1.45], posB: [-0.38, 1.62, 1.55], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.5 }, // close return
-    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.7, 0.68, 4.5], posB: [1.7, 0.75, 4.2], lookA: [0, 1.45, -0.6], lookB: [0, 1.45, -0.6], aperture: 0 }, // low track
-    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.3, 1.52, 4.3], posB: [-2, 3, 5.4], lookA: [0, 1.35, -2.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // crane up
-    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2, 2.95, 5.2], posB: [1.1, 1.58, 2.6], lookA: [0, 0.75, -3.2], lookB: [0, 1.45, -0.6], crane: { base: [0, 0.55, 7.8] }, aperture: 0.06 }, // descend push
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 36, posA: [-1.7, 1.48, 3.4], posB: [1.7, 1.52, 3.1], lookA: [0.98, 1.48, -2.7], lookB: [-0.98, 1.48, -1.35], partnerCross: { partnerA: [0.98, 1.48, -2.7], partnerB: [-0.98, 1.48, -1.35], radius: 2.4, height: 1.52, sweepDeg: -200 }, aperture: 0.06 }, // 2nd-person spinning crossover steal
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.3, 1.52, 4.3], posB: [-2, 3, 5.4], lookA: [0, 1.35, -2.2], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, rollDeg: [0, -180], aperture: 0 }, // crane up inverted
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2, 2.95, 5.2], posB: [1.1, 1.58, 2.6], lookA: [0, 0.75, -3.2], lookB: [0, 1.45, -0.6], crane: { base: [0, 0.55, 7.8] }, rollDeg: [-180, 0], aperture: 0.06 }, // descend push upright
     { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.1, 1.56, 2.7], posB: [2.2, 1.5, 4], lookA: [0, 1.45, -0.6], lookB: [0, 1.35, -2.2], aperture: 0 }, // dolly out
     { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [1.7, 0.75, 4.2], posB: [0.7, 3.05, 3.6], lookA: [0, 1.45, -0.6], lookB: [0, 0.75, -3.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // surge crane
     { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2, 3, 5.4], posB: [0, 1.55, 5], lookA: [0, 0.75, -3.2], lookB: [0, 1.35, -2.2], crane: { base: [0, 0.55, 7.8] }, aperture: 0 }, // final crane down
@@ -199,13 +207,13 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 92, endBar: 96, focalMm: 74, focalMmB: 88, posA: [-0.38, 1.62, 1.6], posB: [-0.08, 1.61, 1.35], lookA: [0, 1.61, 0], lookB: [0, 1.61, 0], aperture: 0.35 },
   ],
 
-  // 4. THE AUTOPSY — high-oblique robotic crane offset from the surgical lamp (dome y3.24, r0.72 at centre: no true top-down), table+watchers read from above; 1:18 rising arc
+  // 4. THE AUTOPSY — high-oblique robotic crane offset from the surgical lamp, upside-down crane swings & watcher-to-patient 2nd-person crossover passes
   4: [
     { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.6, 3.7, 3.4], posB: [0, 1.8, 4.5], lookA: [0, 0.95, -0.4], lookB: [0, 1.1, -0.3], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane down
     { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.4, 1.65, 3.6], posB: [2.4, 1.6, 3.4], lookA: [0, 1.1, -0.3], lookB: [0, 1.1, -0.3], aperture: 0 }, // eye track
     { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [2, 1, 3.1], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0.08 }, // low dolly in
-    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.6, 1.5, 2.2], posB: [2.6, 3.6, 3.2], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane up/out
-    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.9, 3.85, 1.9], posB: [-2.6, 3.7, 3.4], lookA: [0, 0.95, -0.4], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // high boom swing
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.6, 1.5, 2.2], posB: [2.6, 3.6, 3.2], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, rollDeg: [0, 180], aperture: 0 }, // crane up + inverted
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.9, 3.85, 1.9], posB: [-2.6, 3.7, 3.4], lookA: [0, 0.95, -0.4], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, rollDeg: [180, 0], aperture: 0 }, // high boom swing back upright
     { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.4, 1.6, 3.4], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.1, -0.3], lookB: [0, 1.08, 0], aperture: 0.1 }, // dolly in
     { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.9, 0.95, 3.4], posB: [0.9, 3.85, 1.9], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // low-to-high crane
     { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.5, 1.55, 2.4], posB: [2, 1, 3.1], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0.06 }, // build push
@@ -213,27 +221,27 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 35, endBar: 39, focalMm: 25, focalMmB: 29, posA: [2.6, 3.6, 3.2], posB: [0, 1.8, 4.5], lookA: [0, 0.95, -0.4], lookB: [0, 1.1, -0.3], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane descend
     { startBar: 39, endBar: 44, focalMm: 30, focalMmB: 30, posA: [2.4, 1.6, 3.4], posB: [-2.4, 1.65, 3.6], lookA: [0, 1.1, -0.3], lookB: [0, 1.1, -0.3], aperture: 0 }, // reverse track
     { startBar: 44, endBar: 48, focalMm: 24, focalMmB: 28, posA: [-2.6, 3.7, 3.4], posB: [0.9, 3.85, 1.9], lookA: [0, 0.95, -0.4], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // high reveal
-    { startBar: 48, endBar: 52, focalMm: 42, focalMmB: 50, posA: [1.6, 1.5, 2.2], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0.12 }, // medium arc
+    { startBar: 48, endBar: 52, focalMm: 38, focalMmB: 46, posA: [1.6, 1.5, 2.2], posB: [-1.5, 1.55, 2.4], lookA: [-0.95, 1.38, -0.75], lookB: [0.95, 1.38, -0.75], partnerCross: { partnerA: [-0.95, 1.38, -0.75], partnerB: [0.95, 1.38, -0.75], radius: 2.35, height: 1.52, sweepDeg: 185 }, aperture: 0.12 }, // 2nd-person spinning crossover steal
     { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [-0.85, 1.5, 1.3], posB: [-0.35, 1.42, 1.15], lookA: [-0.62, 1.02, 0], lookB: [-0.62, 1.02, 0], aperture: 0.5 }, // close slide
     { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.9, 3.85, 1.9], posB: [2.6, 3.6, 3.2], lookA: [0, 0.95, -0.4], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // high pull-back
     { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [-0.35, 1.42, 1.15], posB: [-0.85, 1.5, 1.3], lookA: [-0.62, 1.02, 0], lookB: [-0.62, 1.02, 0], aperture: 0.5 }, // close return
     { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.9, 0.95, 3.4], posB: [2, 1, 3.1], lookA: [0, 1.08, 0], lookB: [0, 1.08, 0], aperture: 0 }, // low track
-    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.4, 1.65, 3.6], posB: [-2.6, 3.7, 3.4], lookA: [0, 1.1, -0.3], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // crane up
-    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.6, 3.6, 3.2], posB: [1.6, 1.5, 2.2], lookA: [0, 0.95, -0.4], lookB: [0, 1.08, 0], crane: { base: [0, 0.55, 6.2] }, aperture: 0.06 }, // descend push
-    { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.5, 1.55, 2.4], posB: [2.4, 1.6, 3.4], lookA: [0, 1.08, 0], lookB: [0, 1.1, -0.3], aperture: 0 }, // dolly out
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.4, 1.65, 3.6], posB: [-2.6, 3.7, 3.4], lookA: [0, 1.1, -0.3], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, rollDeg: [0, -180], aperture: 0 }, // crane up inverted
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.6, 3.6, 3.2], posB: [1.6, 1.5, 2.2], lookA: [0, 0.95, -0.4], lookB: [0, 1.08, 0], crane: { base: [0, 0.55, 6.2] }, rollDeg: [-180, 0], aperture: 0.06 }, // descend push upright
+    { startBar: 76, endBar: 80, focalMm: 38, focalMmB: 30, posA: [-1.5, 1.55, 2.4], posB: [2.4, 1.6, 3.4], lookA: [0.95, 1.38, -0.75], lookB: [0, 1.08, 0], partnerCross: { partnerA: [0.95, 1.38, -0.75], partnerB: [0, 1.08, 0], radius: 2.35, height: 1.55, sweepDeg: -175 }, aperture: 0 }, // partner steal to surgical table
     { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [2, 1, 3.1], posB: [0.9, 3.85, 1.9], lookA: [0, 1.08, 0], lookB: [0, 0.95, -0.4], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // surge crane
     { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.6, 3.7, 3.4], posB: [0, 1.8, 4.5], lookA: [0, 0.95, -0.4], lookB: [0, 1.1, -0.3], crane: { base: [0, 0.55, 6.2] }, aperture: 0 }, // final crane down
     { startBar: 88, endBar: 92, focalMm: 32, focalMmB: 44, posA: [2.4, 1.6, 3.4], posB: [-1.5, 1.55, 2.4], lookA: [0, 1.1, -0.3], lookB: [0, 1.08, 0], aperture: 0.08 }, // last dolly
     { startBar: 92, endBar: 96, focalMm: 34, focalMmB: 38, posA: [0.7, 1.9, 3.6], posB: [0.15, 1.6, 3], lookA: [0, 1, 0], lookB: [0, 0.98, 0], aperture: 0.1 },
   ],
 
-  // 5. THE FUNERAL — crane over casket/mourner ring (back wall z=-3.6, so no 360 through it), low aisle dollies, floating-body close; 1:18 low-to-high swing
+  // 5. THE FUNERAL — crane over casket/mourner ring with upside-down inversions & mourner-to-mourner 2nd-person spinning crossover passes
   5: [
     { startBar: 0, endBar: 4, focalMm: 24, focalMmB: 28, posA: [-2.7, 3.8, 3.8], posB: [0, 1.45, 5.2], lookA: [0, 0.9, -0.3], lookB: [0, 1.05, 0], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // crane down
-    { startBar: 4, endBar: 8, focalMm: 28, focalMmB: 32, posA: [-2.3, 1.5, 4.4], posB: [2.3, 1.48, 4.1], lookA: [0, 1.05, 0], lookB: [0, 1.05, 0], aperture: 0 }, // eye track
+    { startBar: 4, endBar: 8, focalMm: 30, focalMmB: 36, posA: [-2.3, 1.5, 4.4], posB: [2.3, 1.48, 4.1], lookA: [-1.35, 1.38, 0.35], lookB: [1.35, 1.38, 0.35], partnerCross: { partnerA: [-1.35, 1.38, 0.35], partnerB: [1.35, 1.38, 0.35], radius: 2.45, height: 1.52, sweepDeg: 195 }, aperture: 0 }, // spinning partner crossover
     { startBar: 8, endBar: 12, focalMm: 32, focalMmB: 40, posA: [1.7, 0.78, 3.9], posB: [-1.5, 1.45, 2.8], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0.08 }, // low dolly in
-    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.5, 1.5, 2.6], posB: [2.7, 3.7, 3.6], lookA: [0, 1.1, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // crane up/out
-    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.8, 4.1, 2.2], posB: [-2.7, 3.8, 3.8], lookA: [0, 0.9, -0.3], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // high boom swing
+    { startBar: 12, endBar: 16, focalMm: 34, focalMmB: 26, posA: [1.5, 1.5, 2.6], posB: [2.7, 3.7, 3.6], lookA: [0, 1.1, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, rollDeg: [0, 180], aperture: 0 }, // crane up inverted
+    { startBar: 16, endBar: 20, focalMm: 27, focalMmB: 24, posA: [0.8, 4.1, 2.2], posB: [-2.7, 3.8, 3.8], lookA: [0, 0.9, -0.3], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, rollDeg: [180, 0], aperture: 0 }, // high boom swing back upright
     { startBar: 20, endBar: 24, focalMm: 34, focalMmB: 46, posA: [2.3, 1.48, 4.1], posB: [-1.5, 1.45, 2.8], lookA: [0, 1.05, 0], lookB: [0, 1.1, 0], aperture: 0.1 }, // dolly in
     { startBar: 24, endBar: 28, focalMm: 28, focalMmB: 27, posA: [-1.7, 0.72, 4.2], posB: [0.8, 4.1, 2.2], lookA: [0, 1.1, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // low-to-high crane
     { startBar: 28, endBar: 32, focalMm: 38, focalMmB: 30, posA: [-1.5, 1.45, 2.8], posB: [1.7, 0.78, 3.9], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0.06 }, // build push
@@ -245,9 +253,9 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 52, endBar: 57, focalMm: 72, focalMmB: 86, posA: [0.62, 1.68, 1.7], posB: [0.3, 1.6, 1.45], lookA: [0.15, 1.35, 0], lookB: [0.15, 1.35, 0], aperture: 0.5 }, // close slide
     { startBar: 57, endBar: 60, focalMm: 28, focalMmB: 25, posA: [0.8, 4.1, 2.2], posB: [2.7, 3.7, 3.6], lookA: [0, 0.9, -0.3], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // high pull-back
     { startBar: 60, endBar: 63, focalMm: 82, focalMmB: 74, posA: [0.3, 1.6, 1.45], posB: [0.62, 1.68, 1.7], lookA: [0.15, 1.35, 0], lookB: [0.15, 1.35, 0], aperture: 0.5 }, // close return
-    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 34, posA: [-1.7, 0.72, 4.2], posB: [1.7, 0.78, 3.9], lookA: [0, 1.1, 0], lookB: [0, 1.1, 0], aperture: 0 }, // low track
-    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.3, 1.5, 4.4], posB: [-2.7, 3.8, 3.8], lookA: [0, 1.05, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // crane up
-    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.7, 3.7, 3.6], posB: [1.5, 1.5, 2.6], lookA: [0, 0.9, -0.3], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 6.8] }, aperture: 0.06 }, // descend push
+    { startBar: 63, endBar: 67, focalMm: 30, focalMmB: 36, posA: [-1.7, 1.48, 3.6], posB: [1.7, 1.5, 3.4], lookA: [1.35, 1.38, 0.35], lookB: [0, 1.25, 0], partnerCross: { partnerA: [1.35, 1.38, 0.35], partnerB: [0, 1.25, 0], radius: 2.35, height: 1.52, sweepDeg: -185 }, aperture: 0 }, // 2nd-person crossover onto floating Lotty
+    { startBar: 67, endBar: 72, focalMm: 30, focalMmB: 25, posA: [-2.3, 1.5, 4.4], posB: [-2.7, 3.8, 3.8], lookA: [0, 1.05, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, rollDeg: [0, -180], aperture: 0 }, // crane up inverted
+    { startBar: 72, endBar: 76, focalMm: 26, focalMmB: 40, posA: [2.7, 3.7, 3.6], posB: [1.5, 1.5, 2.6], lookA: [0, 0.9, -0.3], lookB: [0, 1.1, 0], crane: { base: [0, 0.55, 6.8] }, rollDeg: [-180, 0], aperture: 0.06 }, // descend push upright
     { startBar: 76, endBar: 80, focalMm: 40, focalMmB: 30, posA: [-1.5, 1.45, 2.8], posB: [2.3, 1.48, 4.1], lookA: [0, 1.1, 0], lookB: [0, 1.05, 0], aperture: 0 }, // dolly out
     { startBar: 80, endBar: 84, focalMm: 27, focalMmB: 28, posA: [1.7, 0.78, 3.9], posB: [0.8, 4.1, 2.2], lookA: [0, 1.1, 0], lookB: [0, 0.9, -0.3], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // surge crane
     { startBar: 84, endBar: 88, focalMm: 24, focalMmB: 28, posA: [-2.7, 3.8, 3.8], posB: [0, 1.45, 5.2], lookA: [0, 0.9, -0.3], lookB: [0, 1.05, 0], crane: { base: [0, 0.55, 6.8] }, aperture: 0 }, // final crane down
@@ -524,12 +532,18 @@ const SCENE_SEQUENCES: Record<SceneId, CameraShot[]> = {
     { startBar: 0, endBar: 32, focalMm: 28, focalMmB: 44, posA: [-2.2, 1.72, 1.95], posB: [0.42, 1.24, 0.3], lookA: [0, 1.08, -0.55], lookB: [0, 1.07, -0.55], aperture: 0.05 },
     { startBar: 32, endBar: 96, focalMm: 36, focalMmB: 26, posA: [-0.36, 1.16, -0.22], posB: [-2.35, 1.8, 2.1], lookA: [0, 1.16, 0.32], lookB: [0.35, 1.12, -1.1], aperture: 0.05 },
   ],
+  24: [
+    { startBar: 0, endBar: 96, focalMm: 24, focalMmB: 32, posA: [0, 15.2, -31.0], posB: [0, 2.8, -246.5], lookA: [0, 16.4, -47.0], lookB: [0, 12.2, -280.0], aperture: 0.08 },
+  ],
 };
 
 const _pA = new THREE.Vector3();
 const _pB = new THREE.Vector3();
 const _lA = new THREE.Vector3();
 const _lB = new THREE.Vector3();
+const _dir = new THREE.Vector3();
+const _side = new THREE.Vector3();
+const _offset = new THREE.Vector3();
 
 export function evaluateSequenceShot(
   sceneId: SceneId,
@@ -556,11 +570,35 @@ export function evaluateSequenceShot(
   _lA.set(shot.lookA[0], shot.lookA[1], shot.lookA[2]);
   _lB.set(shot.lookB[0], shot.lookB[1], shot.lookB[2]);
 
-  if (!roboticCranePosition(shot, song.isSilence ? 1 : rawU, camera.position)) {
+  let craneRollDeg = shot.rollDeg ? THREE.MathUtils.lerp(shot.rollDeg[0], shot.rollDeg[1], u) : 0;
+
+  if (shot.partnerCross && !song.isSilence) {
+    // Dirt-bikes spinning, floating 2nd-person camera: circles Partner A cleanly at
+    // 2nd-person shoulder distance, then steals lock onto Partner B as their paths cross!
+    const { partnerA, partnerB, radius = 2.35, height = 1.54, sweepDeg = 195 } = shot.partnerCross;
+    _lA.set(partnerA[0], partnerA[1], partnerA[2]);
+    _lB.set(partnerB[0], partnerB[1], partnerB[2]);
+    const crossHandoff = _smoother((u - 0.34) / 0.32);
+    _lA.lerp(_lB, crossHandoff);
+
+    const sweepRad = THREE.MathUtils.degToRad(sweepDeg);
+    const orbitAz = THREE.MathUtils.lerp(-sweepRad * 0.5, sweepRad * 0.5, u);
+    const bankedRad = radius * (1 - 0.14 * Math.sin(u * Math.PI));
+    camera.position.set(
+      _lA.x + Math.sin(orbitAz) * bankedRad,
+      height + Math.sin(u * Math.PI) * 0.12,
+      _lA.z + Math.cos(orbitAz) * bankedRad,
+    );
+    craneRollDeg += Math.sin(u * Math.PI) * (sweepDeg >= 0 ? 7.5 : -7.5);
+  } else if (!roboticCranePosition(shot, song.isSilence ? 1 : rawU, camera.position)) {
     camera.position.lerpVectors(_pA, _pB, u);
+    _lA.lerp(_lB, u);
+  } else {
+    // Remote head holds the subject, reframing smoothly right behind the crane boom.
+    _lA.lerp(_lB, song.isSilence ? 1 : _smoother((rawU - 0.03) / 0.97));
   }
 
-  if (shot.orbitDeg && !song.isSilence) {
+  if (shot.orbitDeg && !shot.partnerCross && !song.isSilence) {
     const [degA, degB] = shot.orbitDeg;
     const oc = shot.orbitCenter ?? [0, 0, 0];
     const rad = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(degA, degB, u));
@@ -584,10 +622,10 @@ export function evaluateSequenceShot(
       const lateReframe = Math.sin(t * 0.85) * 0.14;
       camera.position.x += breathX + lateReframe * 0.25;
       camera.position.y += stepY;
-      dutchRoll = (Math.sin(t * 1.35) * 0.032 + panic * Math.sin(t * 7.8) * 0.055);
+      dutchRoll = Math.sin(t * 1.35) * 0.032 + panic * Math.sin(t * 7.8) * 0.055;
       zoomHunt = Math.sin(t * 2.1) * (1.8 + panic * 5.0);
-    } else if (!shot.crane) {
-      const breath = Math.sin(song.time * 0.85) * 0.016 + song.beatPulse * 0.01;
+    } else if (!shot.crane && !shot.partnerCross) {
+      const breath = Math.sin(song.time * 0.72) * 0.012;
       camera.position.y += breath;
     }
   }
@@ -600,69 +638,65 @@ export function evaluateSequenceShot(
     camera.position.set(dx, capY + dy, dz);
   }
 
-  // Remote head holds the subject, reframing a touch behind the boom.
-  _lA.lerp(_lB, shot.crane && !song.isSilence ? _smoother((rawU - 0.03) / 0.97) : u);
-  if(!song.isSilence && sceneId!==2 && !shot.crane && [3,4,5,6,8,9,10,11,12,13,15].includes(sceneId)){
-    // Smooth, continuous dolly travel inside non-crane shots (4-bar push/pull,
-    // 6-bar lateral): constant motivated movement, no leg-boundary jumps,
-    // no dead drift. Amplitude scales with subject distance so closes stay put.
-    const dir=_lA.clone().sub(camera.position); const dist=dir.length(); dir.normalize();
-    const side=new THREE.Vector3(-dir.z,0,dir.x).normalize();
-    camera.position.addScaledVector(dir,Math.sin(barFloat*Math.PI/2)*Math.min(0.34,dist*0.08))
-      .addScaledVector(side,Math.sin(barFloat*Math.PI/3+1.3)*Math.min(0.18,dist*0.045));
-    camera.position.y += Math.sin(barFloat*Math.PI/2+0.7)*0.045;
-  } else if(!song.isSilence && sceneId!==2 && !shot.crane){
-    // Tighten long authored shots: a fresh 2-bar dolly leg (~4.8s) inside every shot,
-    // alternating push/pull + lateral travel, so camera never drifts slowly for 15s.
-    const leg=Math.floor(barFloat/2), legU=(barFloat-leg*2)/2, e=easeInOutCubic(legU);
-    const dir=_lA.clone().sub(camera.position); const dist=dir.length(); dir.normalize();
-    const side=new THREE.Vector3(-dir.z,0,dir.x).normalize();
-    const amt=(leg%2? -1:1)*(e-0.5)*Math.min(0.55,dist*0.14);
-    camera.position.addScaledVector(dir,amt).addScaledVector(side,(leg%3-1)*(e-0.5)*0.35);
-    camera.position.y += Math.sin(legU*Math.PI)*0.08*(leg%2?1:-1);
+  if (!song.isSilence && sceneId !== 2 && !shot.crane && !shot.partnerCross) {
+    // Smooth, continuous dolly breath inside non-crane shots without boundary jumps
+    _dir.subVectors(_lA, camera.position);
+    const dist = _dir.length();
+    if (dist > 0.001) _dir.divideScalar(dist);
+    _side.set(-_dir.z, 0, _dir.x).normalize();
+    camera.position
+      .addScaledVector(_dir, Math.sin(barFloat * Math.PI * 0.45) * Math.min(0.24, dist * 0.065))
+      .addScaledVector(_side, Math.sin(barFloat * Math.PI * 0.32 + 1.1) * Math.min(0.16, dist * 0.042));
+    camera.position.y += Math.sin(barFloat * Math.PI * 0.4 + 0.6) * 0.032;
   }
+
   if (shot.handheld === 'mk-ultra' && !song.isSilence) {
     _lA.x += Math.sin(song.time * 1.4 - 0.6) * 0.08;
     _lA.y += Math.cos(song.time * 1.9 - 0.5) * 0.04;
   }
 
-  let craneRollDeg = shot.rollDeg ? THREE.MathUtils.lerp(shot.rollDeg[0], shot.rollDeg[1], u) : 0;
-
-  // Periodic Kendrick-style speed-ramped 3-axis Robot Arm whip:
-  // subject stays locked dead-center while camera whips across all 3 axes cleanly.
-  const whipExcluded = sceneId === 2 || sceneId === 10 || sceneId === 14 || sceneId === 17;
-  if (!whipExcluded && !song.isSilence && !shot.orbitDeg) {
+  // Occasional speed-ramped 3-axis Robot Arm whip (not too often):
+  // subject stays locked dead-center while camera whips across all 3 axes and background flies.
+  const whipExcluded =
+    sceneId === 1 ||
+    sceneId === 2 ||
+    sceneId === 10 ||
+    sceneId === 13 ||
+    sceneId === 14 ||
+    sceneId === 15 ||
+    sceneId === 17 ||
+    sceneId === 23 ||
+    sceneId === 24;
+  if (!whipExcluded && !song.isSilence && !shot.orbitDeg && !shot.partnerCross) {
     const whipWindows: readonly [number, number][] = [
-      [38.0, 41.2],
-      [81.0, 84.4],
-      [130.0, 133.4],
-      [182.0, 185.2],
+      [37.5, 40.7],
+      [98.5, 101.8],
+      [178.0, 181.2],
     ];
     for (let wi = 0; wi < whipWindows.length; wi++) {
       const [w0, w1] = whipWindows[wi];
       if (song.time < w0 || song.time > w1) continue;
       const wu = _clamp01((song.time - w0) / (w1 - w0));
-      // Speed-ramp curve: explosive whip into apex lock, slow breath, snappy return
       const ramp =
         wu < 0.36
-          ? Math.pow(wu / 0.36, 0.42)
+          ? Math.pow(wu / 0.36, 0.44)
           : wu < 0.64
             ? 1.0 - (wu - 0.36) * 0.06
-            : 1.0 - Math.pow((wu - 0.64) / 0.36, 2.1);
+            : 1.0 - Math.pow((wu - 0.64) / 0.36, 2.0);
       const env = Math.sin(wu * Math.PI);
-      const offsetVec = new THREE.Vector3().subVectors(camera.position, _lA);
-      const radius = THREE.MathUtils.clamp(offsetVec.length(), 2.2, 6.4);
+      _offset.subVectors(camera.position, _lA);
+      const radius = THREE.MathUtils.clamp(_offset.length(), 2.2, 6.4);
       const sign = wi % 2 === 0 ? 1 : -1;
-      const yaw = sign * ramp * Math.PI * 1.15;
-      const pitch = Math.sin(ramp * Math.PI) * 0.42 * sign;
-      const baseAz = Math.atan2(offsetVec.x, offsetVec.z);
+      const yaw = sign * ramp * Math.PI * 1.1;
+      const pitch = Math.sin(ramp * Math.PI) * 0.38 * sign;
+      const baseAz = Math.atan2(_offset.x, _offset.z);
       const az = baseAz + yaw;
       camera.position.set(
         _lA.x + Math.sin(az) * Math.cos(pitch) * radius,
-        Math.max(0.55, _lA.y + Math.sin(pitch) * radius + 0.35 * env),
+        Math.max(0.55, _lA.y + Math.sin(pitch) * radius + 0.32 * env),
         _lA.z + Math.cos(az) * Math.cos(pitch) * radius,
       );
-      craneRollDeg += sign * ramp * 42 * env;
+      craneRollDeg += sign * ramp * 44 * env;
       break;
     }
   }
