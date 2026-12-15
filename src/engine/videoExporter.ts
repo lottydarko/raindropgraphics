@@ -10,7 +10,7 @@ import {
 } from './songMap';
 import { drawScene22BroadcastHud } from '../scenes/scene22Hud';
 
-export type ExportResolution = '720p' | '1080p';
+export type ExportResolution = '720p' | '1080p' | '8k';
 export type ExportFps = 24 | 30;
 export type ExportTarget = 'scene' | 'mix';
 
@@ -50,6 +50,7 @@ export interface VideoExportResult {
   audioIncluded: boolean;
   audioNote: string;
   byteSize: number;
+  fallbackWarning?: string;
 }
 
 export interface StillExportOptions {
@@ -61,8 +62,24 @@ export interface StillExportOptions {
   resolution: ExportResolution;
 }
 
+export interface StillExportResult {
+  filename: string;
+  width: number;
+  height: number;
+  fallbackWarning?: string;
+}
+
+export interface EightKCapabilityProbe {
+  supportedForStill: boolean;
+  supportedForVideo: boolean;
+  warning: string | null;
+  videoWarning: string | null;
+}
+
 export function getResolutionDimensions(res: ExportResolution): { width: number; height: number } {
-  return res === '1080p' ? { width: 1440, height: 1080 } : { width: 960, height: 720 };
+  if (res === '8k') return { width: 7680, height: 4320 };
+  if (res === '1080p') return { width: 1440, height: 1080 };
+  return { width: 960, height: 720 };
 }
 
 // ============================================================================
@@ -506,11 +523,20 @@ async function selectWebCodecsVideoConfig(
   if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
     return null;
   }
-  const bitrate = width >= 1440 ? 10_000_000 : 5_500_000;
-  const candidates: { codec: string; muxCodecId: 'V_VP8' | 'V_VP9' }[] = [
-    { codec: 'vp09.00.10.08', muxCodecId: 'V_VP9' },
-    { codec: 'vp8', muxCodecId: 'V_VP8' },
-  ];
+  const bitrate = width >= 7680 ? 45_000_000 : width >= 1440 ? 10_000_000 : 5_500_000;
+  const candidates: { codec: string; muxCodecId: 'V_VP8' | 'V_VP9' }[] =
+    width >= 7680
+      ? [
+          { codec: 'vp09.00.60.08', muxCodecId: 'V_VP9' },
+          { codec: 'vp09.00.51.08', muxCodecId: 'V_VP9' },
+          { codec: 'vp09.00.50.08', muxCodecId: 'V_VP9' },
+          { codec: 'vp09.00.10.08', muxCodecId: 'V_VP9' },
+          { codec: 'vp8', muxCodecId: 'V_VP8' },
+        ]
+      : [
+          { codec: 'vp09.00.10.08', muxCodecId: 'V_VP9' },
+          { codec: 'vp8', muxCodecId: 'V_VP8' },
+        ];
   for (const c of candidates) {
     try {
       const res = await VideoEncoder.isConfigSupported({
@@ -530,25 +556,88 @@ async function selectWebCodecsVideoConfig(
   return null;
 }
 
+export async function probe8kExportCapability(
+  stage: RoomStage | null,
+  fps: ExportFps,
+): Promise<EightKCapabilityProbe> {
+  if (!stage) {
+    return {
+      supportedForStill: false,
+      supportedForVideo: false,
+      warning: 'WebGL stage unavailable; 8K (7680x4320) will fall back plainly to 1080p (1440x1080).',
+      videoWarning: 'WebGL stage unavailable; 8K video will fall back plainly to 1080p (1440x1080).',
+    };
+  }
+
+  const limits = stage.checkExportHardwareLimits(7680, 4320);
+  if (!limits.ok) {
+    const msg = `8K (7680x4320) unavailable on this GPU/memory (${limits.reason}). Will fall back plainly to 1080p (1440x1080) with no upscaling.`;
+    return {
+      supportedForStill: false,
+      supportedForVideo: false,
+      warning: msg,
+      videoWarning: msg,
+    };
+  }
+
+  const codec = await selectWebCodecsVideoConfig(7680, 4320, fps);
+  if (!codec) {
+    return {
+      supportedForStill: true,
+      supportedForVideo: false,
+      warning: null,
+      videoWarning:
+        '8K (7680x4320) WebCodecs VP9/VP8 video encoder is unsupported on this device; Render Video will fall back plainly to 1080p (1440x1080) with no upscaling.',
+    };
+  }
+
+  const memNote =
+    limits.deviceMemoryGb !== null && limits.deviceMemoryGb <= 8
+      ? `Browser reports ${limits.deviceMemoryGb} GB RAM — native 8K (7680x4320) uses heavy GPU/VRAM and will fall back plainly to 1080p if allocation fails.`
+      : null;
+
+  return {
+    supportedForStill: true,
+    supportedForVideo: true,
+    warning: memNote,
+    videoWarning: memNote,
+  };
+}
+
 // ============================================================================
 // Public Export APIs
 // ============================================================================
 
-export async function renderStillFrame(opts: StillExportOptions): Promise<string> {
-  const { stage, assets, sceneId, cameraMode, timeSec, resolution } = opts;
-  const { width, height } = getResolutionDimensions(resolution);
+async function renderStillAtNativeResolution(
+  opts: StillExportOptions,
+  activeRes: ExportResolution,
+): Promise<{ filename: string; width: number; height: number }> {
+  const { stage, assets, sceneId, cameraMode, timeSec } = opts;
+  const { width, height } = getResolutionDimensions(activeRes);
 
   const compositeCanvas = document.createElement('canvas');
   compositeCanvas.width = width;
   compositeCanvas.height = height;
   const ctx = compositeCanvas.getContext('2d');
-  if (!ctx) throw new Error('Could not create 2D composite canvas.');
+  if (!ctx || compositeCanvas.width !== width || compositeCanvas.height !== height) {
+    throw new Error(`Could not allocate native ${width}x${height} 2D canvas.`);
+  }
 
   stage.beginExportSize(width, height);
   try {
+    const nativeCheck = stage.verifyNativeExportSize(width, height);
+    if (!nativeCheck.ok) {
+      throw new Error(nativeCheck.reason ?? `Native ${width}x${height} WebGL allocation failed.`);
+    }
+
     await seekVideoDeterministically(assets.videoElement, timeSec);
     const song = evaluateSongState(timeSec);
     stage.renderFrame(song, 0, assets, cameraMode);
+
+    const healthErr = stage.checkNativeExportHealth(width, height);
+    if (healthErr) {
+      throw new Error(healthErr);
+    }
 
     ctx.drawImage(stage.renderer.domElement, 0, 0, width, height);
     if (sceneId === 22) {
@@ -557,21 +646,55 @@ export async function renderStillFrame(opts: StillExportOptions): Promise<string
 
     const blob = await new Promise<Blob>((resolve, reject) => {
       compositeCanvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error('Failed to encode PNG still'))),
+        (b) => (b && b.size > 0 ? resolve(b) : reject(new Error('Failed to encode PNG still'))),
         'image/png',
       );
     });
     const tc = formatTimecode(timeSec).replace(':', 'm') + 's';
-    const filename = `raindrops-s${sceneId}-${resolution}-${tc}.png`;
+    const filename = `raindrops-s${sceneId}-${activeRes}-${tc}.png`;
     triggerBlobDownload(blob, filename);
-    return filename;
+    return { filename, width, height };
   } finally {
     stage.endExportSize();
   }
 }
 
-export async function renderVideoDeterministically(
+export async function renderStillFrame(opts: StillExportOptions): Promise<StillExportResult> {
+  const { stage, resolution } = opts;
+
+  if (resolution === '8k') {
+    const limits = stage.checkExportHardwareLimits(7680, 4320);
+    if (!limits.ok) {
+      const res1080 = await renderStillAtNativeResolution(opts, '1080p');
+      return {
+        ...res1080,
+        fallbackWarning: `8K (7680x4320) unavailable: ${limits.reason} Fell back plainly to native 1080p (1440x1080) with no upscaling.`,
+      };
+    }
+
+    try {
+      return await renderStillAtNativeResolution(opts, '8k');
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      const res1080 = await renderStillAtNativeResolution(opts, '1080p');
+      return {
+        ...res1080,
+        fallbackWarning: `8K (7680x4320) failed (${reason}). Fell back plainly to native 1080p (1440x1080) with no upscaling.`,
+      };
+    }
+  }
+
+  return await renderStillAtNativeResolution(opts, resolution);
+}
+
+async function renderVideoAtNativeResolution(
   opts: VideoExportOptions,
+  activeRes: ExportResolution,
+  codecChoice: {
+    codec: string;
+    muxCodecId: 'V_VP8' | 'V_VP9';
+    bitrate: number;
+  } | null,
 ): Promise<VideoExportResult> {
   const {
     stage,
@@ -580,14 +703,13 @@ export async function renderVideoDeterministically(
     selectedSceneId,
     cameraMode,
     mixPlan,
-    resolution,
     fps,
     createSimulation,
     signal,
     onProgress,
   } = opts;
 
-  const { width, height } = getResolutionDimensions(resolution);
+  const { width, height } = getResolutionDimensions(activeRes);
   const durationSec = TOTAL_DURATION;
   const totalFrames = Math.ceil(durationSec * fps);
 
@@ -595,9 +717,9 @@ export async function renderVideoDeterministically(
   compositeCanvas.width = width;
   compositeCanvas.height = height;
   const ctx = compositeCanvas.getContext('2d');
-  if (!ctx) throw new Error('Could not create 2D composite canvas.');
-
-  const codecChoice = await selectWebCodecsVideoConfig(width, height, fps);
+  if (!ctx || compositeCanvas.width !== width || compositeCanvas.height !== height) {
+    throw new Error(`Could not allocate native ${width}x${height} 2D composite canvas.`);
+  }
 
   if (assets.videoElement) assets.videoElement.pause();
   if (assets.audioElement) assets.audioElement.pause();
@@ -610,12 +732,17 @@ export async function renderVideoDeterministically(
     timeSec: 0,
     percent: 0,
     sceneId: selectedSceneId,
-    statusText: `Preparing ${width}x${height} @ ${fps}fps render...`,
+    statusText: `Preparing native ${width}x${height} @ ${fps}fps render...`,
   });
 
   stage.beginExportSize(width, height);
 
   try {
+    const nativeCheck = stage.verifyNativeExportSize(width, height);
+    if (!nativeCheck.ok) {
+      throw new Error(nativeCheck.reason ?? `Native ${width}x${height} WebGL allocation failed.`);
+    }
+
     if (codecChoice) {
       return await renderWithWebCodecs({
         stage,
@@ -624,7 +751,7 @@ export async function renderVideoDeterministically(
         selectedSceneId,
         cameraMode,
         mixPlan,
-        resolution,
+        resolution: activeRes,
         width,
         height,
         fps,
@@ -639,7 +766,7 @@ export async function renderVideoDeterministically(
       });
     }
 
-    // Clean fallback: manual frame stepping via canvas.captureStream(0) + MediaRecorder
+    // Clean fallback for 720p/1080p: manual frame stepping via canvas.captureStream(0) + MediaRecorder
     return await renderWithMediaRecorderFallback({
       stage,
       assets,
@@ -647,7 +774,7 @@ export async function renderVideoDeterministically(
       selectedSceneId,
       cameraMode,
       mixPlan,
-      resolution,
+      resolution: activeRes,
       width,
       height,
       fps,
@@ -665,6 +792,75 @@ export async function renderVideoDeterministically(
       stage.activateScene(selectedSceneId, () => createSimulation(selectedSceneId), assets);
     }
   }
+}
+
+export async function renderVideoDeterministically(
+  opts: VideoExportOptions,
+): Promise<VideoExportResult> {
+  const { stage, resolution, fps, selectedSceneId, signal, onProgress } = opts;
+
+  if (resolution === '8k') {
+    const limits = stage.checkExportHardwareLimits(7680, 4320);
+    if (!limits.ok) {
+      const warning = `8K (7680x4320) unavailable on this GPU/memory (${limits.reason}). Fell back plainly to 1080p (1440x1080) with same timing and no upscaling.`;
+      onProgress({
+        phase: 'preparing',
+        frame: 0,
+        totalFrames: Math.ceil(TOTAL_DURATION * fps),
+        timeSec: 0,
+        percent: 0,
+        sceneId: selectedSceneId,
+        statusText: warning,
+      });
+      const fallbackCodec = await selectWebCodecsVideoConfig(1440, 1080, fps);
+      const res1080 = await renderVideoAtNativeResolution(opts, '1080p', fallbackCodec);
+      return { ...res1080, fallbackWarning: warning };
+    }
+
+    const codec8k = await selectWebCodecsVideoConfig(7680, 4320, fps);
+    if (!codec8k) {
+      const warning =
+        '8K (7680x4320) video encoder unsupported on this GPU/browser (WebCodecs VP9/VP8 limit). Fell back plainly to 1080p (1440x1080) with same timing and no upscaling.';
+      onProgress({
+        phase: 'preparing',
+        frame: 0,
+        totalFrames: Math.ceil(TOTAL_DURATION * fps),
+        timeSec: 0,
+        percent: 0,
+        sceneId: selectedSceneId,
+        statusText: warning,
+      });
+      const fallbackCodec = await selectWebCodecsVideoConfig(1440, 1080, fps);
+      const res1080 = await renderVideoAtNativeResolution(opts, '1080p', fallbackCodec);
+      return { ...res1080, fallbackWarning: warning };
+    }
+
+    try {
+      return await renderVideoAtNativeResolution(opts, '8k', codec8k);
+    } catch (err) {
+      if (signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+        throw err;
+      }
+      const reason = err instanceof Error ? err.message : String(err);
+      const warning = `8K (7680x4320) render stopped (${reason}). Fell back plainly to 1080p (1440x1080) with same timing and no upscaling.`;
+      onProgress({
+        phase: 'preparing',
+        frame: 0,
+        totalFrames: Math.ceil(TOTAL_DURATION * fps),
+        timeSec: 0,
+        percent: 0,
+        sceneId: selectedSceneId,
+        statusText: warning,
+      });
+      const fallbackCodec = await selectWebCodecsVideoConfig(1440, 1080, fps);
+      const res1080 = await renderVideoAtNativeResolution(opts, '1080p', fallbackCodec);
+      return { ...res1080, fallbackWarning: warning };
+    }
+  }
+
+  const { width, height } = getResolutionDimensions(resolution);
+  const codecChoice = await selectWebCodecsVideoConfig(width, height, fps);
+  return await renderVideoAtNativeResolution(opts, resolution, codecChoice);
 }
 
 async function renderWithWebCodecs(params: {
@@ -773,6 +969,11 @@ async function renderWithWebCodecs(params: {
 
       const song = evaluateSongState(t);
       stage.renderFrame(song, dt, assets, activeCamMode, mixZoomMult);
+
+      const healthErr = stage.checkNativeExportHealth(width, height);
+      if (healthErr) {
+        throw new Error(healthErr);
+      }
 
       ctx.drawImage(stage.renderer.domElement, 0, 0, width, height);
       if (activeSceneId === 22) {

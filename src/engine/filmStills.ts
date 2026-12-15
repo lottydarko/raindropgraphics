@@ -190,10 +190,15 @@ export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
   {
     id: '06-directed-by-jolaade-adeleye',
     label: 'Directed by Jolaade Adeleye',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.865), pos: [-0.8, 4.5, -606.8], look: [-2.4, 4.8, -616.5], mm: 27, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.862), pos: [-2.0, 4.7, -606.2], look: [-3.0, 4.8, -616.5], mm: 27, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
   },
   {
-    id: '07-raindrops-in-the-night',
+    id: '07-written-and-composed-by-lottydarko',
+    label: 'Written and Composed by lottydarko',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.875), pos: [2.8, 4.5, -616.8], look: [3.4, 4.6, -626.5], mm: 27, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
+  },
+  {
+    id: '08-raindrops-in-the-night',
     label: 'Raindrops in the Night',
     spec: { role: 'wide', timeSec: introTimeForSplineU(0.938), pos: [0.0, 5.4, -661.0], look: [0.0, 11.4, -686.0], mm: 24, aperture: 0.06, exposure: 1.16, keyMult: 1.22, fillMult: 0.72, contrast: 1.1, sat: 1.14, halation: 1.95, liftMult: 0.5 },
   },

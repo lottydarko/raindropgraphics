@@ -87,14 +87,15 @@ const WAYPOINTS: readonly SplineWaypoint[] = [
   { u: 0.758, pos: [-9.2, 36.8, -516.0],  look: [-1.2, 38.2, -538.0],   mm: 23, rollDeg: 718 },
   { u: 0.778, pos: [-4.2, 37.8, -521.0],  look: [0.0, 38.5, -540.0],    mm: 29, rollDeg: 720 }, // 3D Blimp
 
-  // 11. Arena Show (Alexander Clark + Multi-Tier Stage) -> Dense Crowd Pit -> lottydarko -> Directed by Jolaade Adeleye
+  // 11. Arena Show (Alexander Clark + Multi-Tier Stage) -> Dense Crowd Pit -> lottydarko -> Directed by Jolaade Adeleye -> Written and Composed by lottydarko
   { u: 0.806, pos: [-0.8, 5.6, -553.5],   look: [0.0, 4.5, -568.0],     mm: 27, rollDeg: 720 }, // Alex Clark + Upgraded Stage
   { u: 0.828, pos: [1.1, 3.6, -575.5],    look: [0.0, 2.4, -586.0],     mm: 25, rollDeg: 719 }, // Packed Pit Crowd
   { u: 0.848, pos: [0.4, 4.0, -590.5],    look: [0.0, 5.0, -604.0],     mm: 28, rollDeg: 720 }, // lottydarko
-  { u: 0.865, pos: [-0.8, 4.5, -606.8],   look: [-2.4, 4.8, -616.5],    mm: 27, rollDeg: 720 }, // Directed by Jolaade Adeleye
+  { u: 0.862, pos: [-2.0, 4.7, -606.2],   look: [-3.0, 4.8, -616.5],    mm: 27, rollDeg: 720 }, // Directed by Jolaade Adeleye
+  { u: 0.875, pos: [2.8, 4.5, -616.8],    look: [3.4, 4.6, -626.5],     mm: 27, rollDeg: 720 }, // Written and Composed by lottydarko
 
   // 12. VIP Dinner Booth — Intimate close-up slow-mo on VIP Baddie (one phone in her hand + rhythmic flash)
-  { u: 0.885, pos: [4.62, 1.82, -629.9],  look: [5.68, 1.66, -633.1],   mm: 36, rollDeg: 720 }, // Dinner VIP Baddie
+  { u: 0.888, pos: [4.62, 1.82, -629.9],  look: [5.68, 1.66, -633.1],   mm: 36, rollDeg: 720 }, // Dinner VIP Baddie
 
   // 13. Courtside Hoops -> RAINDROPS IN THE NIGHT Finale
   { u: 0.910, pos: [-4.8, 2.9, -645.0],   look: [0.2, 2.6, -660.0],     mm: 24, rollDeg: 718 }, // Courtside
@@ -121,8 +122,9 @@ const LABEL_SLOW_ANCHORS: readonly { u: number; width: number; dip: number }[] =
   { u: 0.806, width: 0.024, dip: 0.84 }, // Stage Performer + Alexander Clark
   { u: 0.828, width: 0.016, dip: 0.68 }, // Packed Pit Crowd
   { u: 0.848, width: 0.018, dip: 0.80 }, // lottydarko
-  { u: 0.865, width: 0.018, dip: 0.82 }, // Directed by Jolaade Adeleye
-  { u: 0.885, width: 0.022, dip: 0.86 }, // VIP Dinner Booth (intimate slow-mo baddie close-up + flash)
+  { u: 0.862, width: 0.016, dip: 0.80 }, // Directed by Jolaade Adeleye
+  { u: 0.875, width: 0.017, dip: 0.82 }, // Written and Composed by lottydarko
+  { u: 0.888, width: 0.020, dip: 0.86 }, // VIP Dinner Booth (intimate slow-mo baddie close-up + flash)
   { u: 0.910, width: 0.016, dip: 0.64 }, // Courtside
   { u: 0.938, width: 0.022, dip: 0.84 }, // Raindrops in the Night finale
   { u: 0.964, width: 0.016, dip: 0.74 }, // TV in the dark
@@ -211,17 +213,10 @@ const MARQUEE_FRAG = `
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
-    // Subtle moving LED scanline & beat luminescence ONLY — words & sign pixels stay 100% unchanged!
+    // Flat full-bleed dark LED panel with subtle LED matrix diodes & beat glow (no billboard border/frame!)
     float scanBand = exp(-pow((fract(vUv.x * 1.15 - uTime * 0.55) - 0.5) * 4.2, 2.0));
-    float borderX = min(vUv.x, 1.0 - vUv.x);
-    float borderY = min(vUv.y, 1.0 - vUv.y);
-    float isRim = step(min(borderX, borderY), 0.024);
-    float bulbPhase = fract((vUv.x * 28.0 + vUv.y * 12.0) - uTime * 4.5);
-    float bulb = smoothstep(0.62, 0.96, sin(bulbPhase * 6.28318) * 0.5 + 0.5);
-    vec3 rimGlow = vec3(1.0, 0.16, 0.26) * (0.45 + 1.35 * bulb) + vec3(1.0, 0.76, 0.28) * bulb * 0.55;
-    float pixelGrid = 0.94 + 0.06 * sin(vUv.x * 260.0) * sin(vUv.y * 120.0);
-    vec3 col = tex.rgb * pixelGrid * (1.0 + 0.16 * scanBand + 0.10 * uBeat);
-    col = mix(col, max(col, rimGlow), isRim);
+    float pixelGrid = 0.93 + 0.07 * sin(vUv.x * 260.0) * sin(vUv.y * 120.0);
+    vec3 col = tex.rgb * pixelGrid * (1.0 + 0.14 * scanBand + 0.10 * uBeat);
     gl_FragColor = vec4(col, tex.a);
   }
 `;
@@ -339,11 +334,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private wingMat!: THREE.MeshBasicMaterial;
   private earthMat!: THREE.MeshStandardMaterial;
 
-  // Exact Sign Zip LED marquee slots (words unchanged — LED/marquee shader motion only!)
+  // Exact Sign Zip LED marquee slots (words unchanged — basketball COURTSIDE varsity LED style!)
   private argManagementMat!: THREE.ShaderMaterial;
   private blimpSignMat!: THREE.ShaderMaterial;
   private alexSignMat!: THREE.ShaderMaterial;
   private directorSignMat!: THREE.ShaderMaterial;
+  private writtenSignMat!: THREE.ShaderMaterial;
   private lottyFaceMat!: THREE.ShaderMaterial;
   private finaleSignMat!: THREE.ShaderMaterial;
   private argRepeatMats: THREE.ShaderMaterial[] = [];
@@ -353,6 +349,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private mallSignMats: THREE.ShaderMaterial[] = [];
   private courtsideSignMats: THREE.ShaderMaterial[] = [];
   private citySetSignMats: THREE.ShaderMaterial[] = [];
+  private restyledSignCache = new Map<string, THREE.CanvasTexture>();
 
   private heroRacers: RallyCarRig[] = [];
   private trafficSignals: {
@@ -408,6 +405,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
   private lottyPrism!: THREE.Group;
   private directorPrism!: THREE.Group;
+  private writtenPrism!: THREE.Group;
   private igPhoneFlash!: THREE.PointLight;
   private basketball!: THREE.Mesh;
   private finaleGroup!: THREE.Group;
@@ -1103,18 +1101,15 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // LABEL 2: ARG MANAGEMENT MARQUEE (`sign-arg-management.png`, z = -294)
+    // LABEL 2: ARG MANAGEMENT MARQUEE (`sign-arg-management.png`, z = -294) — flat full-bleed LED face
     // -------------------------------------------------------------------------
     this.argSignGroup = new THREE.Group();
     this.argSignGroup.position.set(8.8, 14.8, -294.0);
     this.root.add(this.argSignGroup);
 
-    const argBuilt = this.createLedMarqueeSign(11.6, 4.7);
+    const argBuilt = this.createLedMarqueeSign(11.6, 4.64);
     this.argManagementMat = argBuilt.mat;
     this.argSignGroup.add(argBuilt.mesh);
-    const argBack = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11.9, 5.0, 0.48)), chromeMat);
-    argBack.position.z = -0.28;
-    this.argSignGroup.add(argBack);
 
     // -------------------------------------------------------------------------
     // 6. DEEP VISIBLE SUBWAY STATION -> GLASS/CHROME SUPERTUBE (`z: -302 .. -366`)
@@ -1507,16 +1502,16 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.blimpGroup.add(
       new THREE.Mesh(hullGeo, this.trackMat(new THREE.MeshStandardMaterial({ color: 0xded4ff, metalness: 0.85, roughness: 0.22 }))),
     );
-    // Cleanly offset chrome marquee backing pods + animated LED Hollywood Sunshine Sign Zip (`z = ±4.16`, zero z-fighting, zero sketch!)
+    // Flat full-bleed LED Hollywood Sunshine Sign (`z = ±4.06`, no billboard frame protruding around edges)
     const blimpBuilt = this.createLedMarqueeSign(14.2, 3.6);
     this.blimpSignMat = blimpBuilt.mat;
-    const blimpFrameGeo = this.trackGeo(new THREE.BoxGeometry(14.6, 3.9, 0.22));
+    const blimpFrameGeo = this.trackGeo(new THREE.BoxGeometry(13.8, 3.3, 0.16));
     for (const s of [1, -1]) {
       const pod = new THREE.Mesh(blimpFrameGeo, darkMetalMat);
-      pod.position.set(0, 0, s * 3.98);
+      pod.position.set(0, 0, s * 3.92);
       this.blimpGroup.add(pod);
       const b = s > 0 ? blimpBuilt.mesh : new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(14.2, 3.6)), this.blimpSignMat);
-      b.position.set(0, 0, s * 4.16);
+      b.position.set(0, 0, s * 4.06);
       b.rotation.y = s > 0 ? 0 : Math.PI;
       this.blimpGroup.add(b);
     }
@@ -1658,10 +1653,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.stagePerformer.root.scale.setScalar(1.38);
     showGroup.add(this.stagePerformer.root);
 
-    // Executive Produced By Alexander Clark Sign Zip Banner (`sign-executive-produced-alexander-clark.png`)
-    const alexBuilt = this.createLedMarqueeSign(13.2, 3.0);
+    // Executive Produced By Alexander Clark Sign (`sign-executive-produced-alexander-clark.png`)
+    const alexBuilt = this.createLedMarqueeSign(12.8, 4.0);
     this.alexSignMat = alexBuilt.mat;
-    alexBuilt.mesh.position.set(0, 10.8, -1.8);
+    alexBuilt.mesh.position.set(0, 10.9, -1.8);
     showGroup.add(alexBuilt.mesh);
 
     const beamGeo = this.trackGeo(new THREE.ConeGeometry(2.6, 19, 14, 1, true));
@@ -1701,31 +1696,31 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
     this.root.add(this.confettiMesh);
 
-    // lottydarko prism marquee (`sign-lottydarko.png`, z = -604)
+    // lottydarko flat full-bleed LED sign (`sign-lottydarko.png`, z = -604)
     this.lottyPrism = new THREE.Group();
     this.lottyPrism.position.set(0, 5.0, -604.0);
     this.root.add(this.lottyPrism);
-    const lottyBuilt = this.createLedMarqueeSign(8.8, 3.6);
+    const lottyBuilt = this.createLedMarqueeSign(10.0, 4.0);
     this.lottyFaceMat = lottyBuilt.mat;
     this.lottyPrism.add(lottyBuilt.mesh);
-    for (const s of [-1, 1]) {
-      const fin = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.2, 4.1, 0.18)), s < 0 ? pinkGlowMat : violetGlowMat);
-      fin.position.set(s * 5.0, 0, 0);
-      fin.rotation.z = s * -0.2;
-      this.lottyPrism.add(fin);
-    }
 
-    // Directed by Jolaade Adeleye — readable flat-face marquee (`z = -616.5`)
+    // Directed by Jolaade Adeleye — flat full-bleed LED sign face (`sign-directed-by-jolaade-adeleye.png`, z = -616.5)
     this.directorPrism = new THREE.Group();
-    this.directorPrism.position.set(-2.4, 4.8, -616.5);
+    this.directorPrism.position.set(-3.0, 4.8, -616.5);
     this.directorPrism.rotation.y = 0.12;
     this.root.add(this.directorPrism);
-    const directorBuilt = this.createLedMarqueeSign(10.8, 3.2);
+    const directorBuilt = this.createLedMarqueeSign(10.88, 3.4);
     this.directorSignMat = directorBuilt.mat;
     this.directorPrism.add(directorBuilt.mesh);
-    const dirFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11.1, 3.5, 0.24)), chromeMat);
-    dirFrame.position.z = -0.18;
-    this.directorPrism.add(dirFrame);
+
+    // Written and Composed by lottydarko — flat full-bleed LED sign face (`sign-written-and-composed-by-lottydarko.png`, z = -626.5)
+    this.writtenPrism = new THREE.Group();
+    this.writtenPrism.position.set(3.4, 4.6, -626.5);
+    this.writtenPrism.rotation.y = -0.10;
+    this.root.add(this.writtenPrism);
+    const writtenBuilt = this.createLedMarqueeSign(10.88, 3.4);
+    this.writtenSignMat = writtenBuilt.mat;
+    this.writtenPrism.add(writtenBuilt.mesh);
 
     // -------------------------------------------------------------------------
     // 12. VIP DINNER BOOTH (ONE PHONE ONLY — in real baddie-blonde-phone-meshy.glb's hand!)
@@ -1855,21 +1850,14 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     courtLight.position.set(0, 12, -660);
     this.root.add(courtLight);
 
-    // Monumental Finale Title (`sign-raindrops-in-the-night.png`, z = -686) — ZERO Studio text, ZERO "a visual 3d album"!
+    // Monumental Finale Title (`sign-raindrops-in-the-night.png`, z = -686) — flat full-bleed LED sign face, NO gold plaque, NO frame!
     this.finaleGroup = new THREE.Group();
     this.finaleGroup.position.set(0, 11.4, -686.0);
     this.root.add(this.finaleGroup);
 
-    const finaleBuilt = this.createLedMarqueeSign(19.0, 4.6);
+    const finaleBuilt = this.createLedMarqueeSign(18.6, 5.35);
     this.finaleSignMat = finaleBuilt.mat;
-    const finaleFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.6, 5.1, 0.45)), goldMat);
-    finaleFrame.position.z = -0.28;
-    this.finaleGroup.add(finaleBuilt.mesh, finaleFrame);
-    for (const fx of [-9.8, 9.8]) {
-      const pylon = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.42, 16.0, 0.42)), chromeMat);
-      pylon.position.set(fx, -6.2, -0.35);
-      this.finaleGroup.add(pylon);
-    }
+    this.finaleGroup.add(finaleBuilt.mesh);
 
     // -------------------------------------------------------------------------
     // 14. TV IN THE DARK -> TV STATIC -> PITCH-BLACK EYE ROOM (`z: -704 .. -746`)
@@ -2024,6 +2012,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       assets.status.brandTextureNames.hollywoodPack ?? '',
       assets.status.brandTextureNames.lottydarko ?? '',
       assets.status.empireVideoName ?? '',
+      assets.status.argVideoName ?? '',
       assets.signTextures.map((s) => s.filename).join(','),
       assets.customTextures.map((t) => t.filename).join(','),
       geminiKeys,
@@ -2118,7 +2107,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // 4) EXACT SIGN ZIP WIRING (words unchanged, flat faces only, blimp strictly on 3D blimp, ARG flat front-on only!)
+    // 4) EXACT SIGN WIRING — ALL signs normalized to basketball COURTSIDE varsity LED style (pink & blue LEDs on dark LED panel, flat full-bleed face, words unchanged!)
     const findSign = (...needles: string[]): THREE.Texture | null => {
       for (const n of needles) {
         const match = assets.signTextures.find((s) => s.key.includes(n));
@@ -2144,7 +2133,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       return findSign('arg-management', 'arg_management', 'arg');
     };
     const bindMarqueeList = (mats: THREE.ShaderMaterial[], tex: THREE.Texture | null) => {
-      const resolved = tex ?? this.blankLedTex;
+      const resolved = tex ? this.restylizeSignToCourtsideLed(tex) : this.blankLedTex;
       for (const m of mats) {
         m.uniforms.uMap.value = resolved;
         m.needsUpdate = true;
@@ -2154,7 +2143,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     // Generic city sign fallback MUST NEVER leak blimp, ARG, credits, or EMPIRE onto street billboards!
     const genericCityPool = assets.signTextures.filter(
       (s) =>
-        !/(blimp|hollywood[-_ ]?sunshine|arg|alexander|clark|jolaade|adeleye|directed|lottydarko|raindrops|empire|billboard)/i.test(
+        !/(blimp|hollywood[-_ ]?sunshine|arg|alexander|clark|jolaade|adeleye|directed|written|composed|lottydarko|raindrops|empire|billboard)/i.test(
           s.key,
         ),
     );
@@ -2163,12 +2152,19 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       genericCityPool[0]?.texture ??
       null;
 
-    const tArgMgmt = findFlatArgSign(false);
-    const tArgRep = findFlatArgSign(true) ?? tArgMgmt;
+    const tArgMgmt = assets.argVideoTexture ?? findFlatArgSign(false);
+    if (assets.argVideoElement && assets.argVideoElement.paused) {
+      assets.argVideoElement.play().catch(() => {});
+    }
+    const tArgRep = findFlatArgSign(true) ?? findFlatArgSign(false);
     const tBlimp = findSign('hollywood-sunshine-blimp', 'hollywood-sunshine', 'blimp');
     const tAlex = findSign('executive-produced-alexander-clark', 'alexander-clark', 'alexander');
     const tDirector = findSign('directed-by-jolaade-adeleye', 'jolaade', 'adeleye', 'directed-by', 'directed');
-    const tLotty = findSign('lottydarko') ?? assets.brandTextures.lottydarko ?? null;
+    const tWritten = findSign('written-and-composed-by-lottydarko', 'written-and-composed', 'written-by', 'composed-by', 'written');
+    const lottyBrandSign = assets.signTextures.find(
+      (s) => s.key.includes('lottydarko') && !/(written|composed)/.test(s.key),
+    );
+    const tLotty = lottyBrandSign?.texture ?? assets.brandTextures.lottydarko ?? null;
     const tFinale = findSign('raindrops-in-the-night', 'raindrops');
     const tSubway = findSign('subway-supertube', 'subway');
     const tUnderwater = findSign('underwater-mall', 'underwater');
@@ -2182,6 +2178,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     bindMarqueeList([this.blimpSignMat], tBlimp);
     bindMarqueeList([this.alexSignMat], tAlex);
     bindMarqueeList([this.directorSignMat], tDirector);
+    bindMarqueeList([this.writtenSignMat], tWritten);
     bindMarqueeList([this.lottyFaceMat], tLotty);
     bindMarqueeList([this.finaleSignMat], tFinale);
     bindMarqueeList(this.subwaySignMats, tSubway);
@@ -2694,6 +2691,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.lottyPrism.position.y = 5.0 + Math.sin(t * 2.6) * 0.18;
     this.lottyPrism.rotation.y = Math.sin(t * 1.1) * 0.1;
     this.directorPrism.position.y = 4.8 + Math.sin(t * 2.1 + 0.8) * 0.14;
+    this.writtenPrism.position.y = 4.6 + Math.sin(t * 2.3 + 1.6) * 0.14;
 
     const flashCycle = (t * 0.95) % 1.0;
     const flashBurst = Math.exp(-Math.pow((flashCycle - 0.18) / 0.06, 2));
@@ -3019,6 +3017,193 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
   }
 
+  private restylizeSignToCourtsideLed(tex: THREE.Texture): THREE.Texture {
+    if (tex === this.blankLedTex || tex instanceof THREE.VideoTexture) return tex;
+    const cached = this.restyledSignCache.get(tex.uuid);
+    if (cached) return cached;
+
+    const img = tex.image as (HTMLImageElement | HTMLCanvasElement | ImageBitmap | undefined);
+    if (!img) return tex;
+    const iw = (img as HTMLImageElement).naturalWidth || (img as HTMLCanvasElement).width || 0;
+    const ih = (img as HTMLImageElement).naturalHeight || (img as HTMLCanvasElement).height || 0;
+    if (iw <= 0 || ih <= 0) return tex;
+
+    const scale = Math.min(1, 1024 / Math.max(iw, ih));
+    const w = Math.max(64, Math.round(iw * scale));
+    const h = Math.max(32, Math.round(ih * scale));
+
+    const srcCv = document.createElement('canvas');
+    srcCv.width = w;
+    srcCv.height = h;
+    const sCtx = srcCv.getContext('2d');
+    if (!sCtx) return tex;
+    sCtx.drawImage(img as CanvasImageSource, 0, 0, w, h);
+    const data = sCtx.getImageData(0, 0, w, h).data;
+
+    // Sample outer border pixels and detect if texture is ALREADY flat dark LED + pink/blue varsity style
+    let edgeSum = 0;
+    let edgeCnt = 0;
+    let edgeR = 0;
+    let edgeG = 0;
+    let edgeB = 0;
+    let pinkBlueFg = 0;
+    let warmOtherFg = 0;
+
+    for (let y = 0; y < h; y += 2) {
+      for (let x = 0; x < w; x += 2) {
+        const idx = (y * w + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        const isEdge = x < w * 0.04 || x > w * 0.96 || y < h * 0.06 || y > h * 0.94;
+        if (isEdge) {
+          edgeSum += luma;
+          edgeR += r;
+          edgeG += g;
+          edgeB += b;
+          edgeCnt++;
+        } else if (luma > 75) {
+          const isBlueOrPink = b > r * 0.72 || (r > 180 && b > 140);
+          if (isBlueOrPink) pinkBlueFg++;
+          else warmOtherFg++;
+        }
+      }
+    }
+
+    const avgEdgeLuma = edgeCnt > 0 ? edgeSum / edgeCnt : 0;
+    if (avgEdgeLuma < 36 && pinkBlueFg > warmOtherFg * 4) {
+      // Already basketball COURTSIDE dark LED + pink/blue style — preserve crisp original pixels!
+      return tex;
+    }
+
+    // Legacy sign (gold plaque / white/grey wall / billboard photo / red LED): preserve exact words, restyle to pink & blue varsity LEDs on dark LED panel
+    const bgR = edgeCnt > 0 ? edgeR / edgeCnt : 12;
+    const bgG = edgeCnt > 0 ? edgeG / edgeCnt : 12;
+    const bgB = edgeCnt > 0 ? edgeB / edgeCnt : 18;
+    const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+
+    const fgMask = new Float32Array(w * h);
+    const rowActivity = new Float32Array(h);
+    const padX = Math.max(2, Math.floor(w * 0.03));
+    const padY = Math.max(2, Math.floor(h * 0.05));
+
+    for (let y = padY; y < h - padY; y++) {
+      let rowSum = 0;
+      for (let x = padX; x < w - padX; x++) {
+        const idx = (y * w + x) * 4;
+        const a = data[idx + 3] / 255;
+        if (a < 0.12) continue;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+        const dist = Math.hypot(r - bgR, g - bgG, b - bgB);
+        const contrast = bgLuma > 130 ? Math.max(0, bgLuma - luma) : Math.max(0, luma - bgLuma);
+        const strength = Math.max(0, Math.min(1, (Math.max(dist * 0.85, contrast * 1.15) - 34) / 72)) * a;
+        fgMask[y * w + x] = strength;
+        rowSum += strength;
+      }
+      rowActivity[y] = rowSum / w;
+    }
+
+    // Find split row between upper & lower lines (for two-tone blue top / pink bottom varsity LED look)
+    let minY = h;
+    let maxY = 0;
+    for (let y = padY; y < h - padY; y++) {
+      if (rowActivity[y] > 0.025) {
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    let splitY = Math.round(h * 0.46);
+    if (maxY - minY > h * 0.25) {
+      let bestGapY = Math.round((minY + maxY) * 0.5);
+      let bestGapVal = Infinity;
+      const searchStart = Math.round(minY + (maxY - minY) * 0.25);
+      const searchEnd = Math.round(minY + (maxY - minY) * 0.65);
+      for (let y = searchStart; y <= searchEnd; y++) {
+        if (rowActivity[y] < bestGapVal) {
+          bestGapVal = rowActivity[y];
+          bestGapY = y;
+        }
+      }
+      splitY = bestGapY;
+    }
+
+    const outCv = document.createElement('canvas');
+    outCv.width = w;
+    outCv.height = h;
+    const ctx = outCv.getContext('2d')!;
+    const outImg = ctx.createImageData(w, h);
+    const out = outImg.data;
+    const step = Math.max(3, Math.round(Math.min(w, h) / 72));
+
+    for (let y = 0; y < h; y++) {
+      const isTopBand = y < splitY;
+      const dy = (y % step) / step - 0.5;
+      for (let x = 0; x < w; x++) {
+        const dx = (x % step) / step - 0.5;
+        const diodeDist = Math.hypot(dx, dy);
+        const diodeMask = diodeDist < 0.34 ? 1.0 : diodeDist < 0.48 ? 0.55 : 0.24;
+
+        const fg = fgMask[y * w + x];
+        // Soft neighbor glow check
+        let halo = fg;
+        if (fg < 0.5 && x >= 2 && x < w - 2 && y >= 2 && y < h - 2) {
+          halo = Math.max(
+            fg,
+            fgMask[y * w + (x - 2)] * 0.55,
+            fgMask[y * w + (x + 2)] * 0.55,
+            fgMask[(y - 2) * w + x] * 0.55,
+            fgMask[(y + 2) * w + x] * 0.55,
+          );
+        }
+
+        const idx = (y * w + x) * 4;
+        // Dark LED panel base
+        const baseR = 6 + (x % step === 0 || y % step === 0 ? 0 : 4);
+        const baseG = 7 + (x % step === 0 || y % step === 0 ? 0 : 4);
+        const baseB = 18 + (x % step === 0 || y % step === 0 ? 0 : 8);
+
+        if (halo <= 0.02) {
+          out[idx] = baseR;
+          out[idx + 1] = baseG;
+          out[idx + 2] = baseB;
+          out[idx + 3] = 255;
+        } else if (fg > 0.22) {
+          // Varsity LED core + contrasting outline
+          const coreR = isTopBand ? 140 : 255;
+          const coreG = isTopBand ? 245 : 142;
+          const coreB = isTopBand ? 255 : 244;
+          const mix = fg * diodeMask;
+          out[idx] = Math.min(255, Math.round(baseR + (coreR - baseR) * mix + 30 * fg));
+          out[idx + 1] = Math.min(255, Math.round(baseG + (coreG - baseG) * mix + 22 * fg));
+          out[idx + 2] = Math.min(255, Math.round(baseB + (coreB - baseB) * mix + 30 * fg));
+          out[idx + 3] = 255;
+        } else {
+          // Glowing varsity trim outline (pink/blue contrast)
+          const rimR = isTopBand ? 210 : 120;
+          const rimG = isTopBand ? 130 : 195;
+          const rimB = 255;
+          out[idx] = Math.min(255, Math.round(baseR + rimR * halo * 0.85));
+          out[idx + 1] = Math.min(255, Math.round(baseG + rimG * halo * 0.85));
+          out[idx + 2] = Math.min(255, Math.round(baseB + rimB * halo * 0.92));
+          out[idx + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(outImg, 0, 0);
+
+    const outTex = new THREE.CanvasTexture(outCv);
+    outTex.colorSpace = THREE.SRGBColorSpace;
+    outTex.minFilter = THREE.LinearFilter;
+    outTex.magFilter = THREE.LinearFilter;
+    outTex.needsUpdate = true;
+    this.restyledSignCache.set(tex.uuid, outTex);
+    return outTex;
+  }
+
   private createLedMarqueeSign(w: number, h: number): { mesh: THREE.Mesh; mat: THREE.ShaderMaterial } {
     const mat = this.trackMat(
       new THREE.ShaderMaterial({
@@ -3034,27 +3219,18 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   }
 
   private createBlankLedMatrixTexture(maxAniso: number): THREE.CanvasTexture {
-    // Clean dark LED screen mesh when a sign-*.png slot is not loaded yet — ZERO Studio-made text!
+    // Clean flat full-bleed dark LED panel (no billboard border/frame, no Studio-made text)
     const cv = document.createElement('canvas');
     cv.width = 512;
     cv.height = 256;
     const ctx = cv.getContext('2d')!;
-    const bg = ctx.createLinearGradient(0, 0, 512, 256);
-    bg.addColorStop(0, '#0a0416');
-    bg.addColorStop(0.5, '#130826');
-    bg.addColorStop(1, '#080312');
-    ctx.fillStyle = bg;
+    ctx.fillStyle = '#060712';
     ctx.fillRect(0, 0, 512, 256);
-    ctx.strokeStyle = 'rgba(190, 95, 255, 0.35)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(8, 8, 496, 240);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
-    ctx.lineWidth = 1;
-    for (let y = 16; y < 248; y += 16) {
-      ctx.beginPath();
-      ctx.moveTo(12, y);
-      ctx.lineTo(500, y);
-      ctx.stroke();
+    for (let y = 4; y < 256; y += 8) {
+      for (let x = 4; x < 512; x += 8) {
+        ctx.fillStyle = (x + y) % 16 === 0 ? 'rgba(92, 188, 255, 0.08)' : 'rgba(255, 88, 214, 0.07)';
+        ctx.fillRect(x, y, 3, 3);
+      }
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -3603,5 +3779,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     for (const g of this.disposableGeos) g.dispose();
     for (const m of this.disposableMats) m.dispose();
     for (const t of this.disposableTexs) t.dispose();
+    for (const t of this.restyledSignCache.values()) t.dispose();
+    this.restyledSignCache.clear();
   }
 }

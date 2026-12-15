@@ -131,6 +131,23 @@ const BUNDLED_MONARCH_STILLS: readonly { key: string; url: string }[] = [
   { key: 'will-smith-slap-bw.jpg', url: '/assets/aistudio/will-smith-slap-bw_93f0d7a2.jpg' },
 ];
 
+const BUNDLED_SIGN_TEXTURES: readonly { key: string; url: string }[] = [
+  { key: 'sign-arcade.png', url: '/assets/signs/sign-arcade.png' },
+  { key: 'sign-arg-management.png', url: '/assets/signs/sign-arg-management.png' },
+  { key: 'sign-arg-repeat.png', url: '/assets/signs/sign-arg-repeat.png' },
+  { key: 'sign-city-set.png', url: '/assets/signs/sign-city-set.png' },
+  { key: 'sign-courtside.png', url: '/assets/signs/sign-courtside.png' },
+  { key: 'sign-directed-by-jolaade-adeleye.png', url: '/assets/signs/sign-directed-by-jolaade-adeleye.png' },
+  { key: 'sign-executive-produced-alexander-clark.png', url: '/assets/signs/sign-executive-produced-alexander-clark.png' },
+  { key: 'sign-hollywood-sunshine-blimp.png', url: '/assets/signs/sign-hollywood-sunshine-blimp.png' },
+  { key: 'sign-lottydarko.png', url: '/assets/signs/sign-lottydarko.png' },
+  { key: 'sign-mall.png', url: '/assets/signs/sign-mall.png' },
+  { key: 'sign-raindrops-in-the-night.png', url: '/assets/signs/sign-raindrops-in-the-night.png' },
+  { key: 'sign-subway-supertube.png', url: '/assets/signs/sign-subway-supertube.png' },
+  { key: 'sign-underwater-mall.png', url: '/assets/signs/sign-underwater-mall.png' },
+  { key: 'sign-written-and-composed-by-lottydarko.png', url: '/assets/signs/sign-written-and-composed-by-lottydarko.png' },
+];
+
 export interface AssetStatus {
   heroModelName: string | null;
   heroType: 'none' | 'vsplat';
@@ -142,6 +159,7 @@ export interface AssetStatus {
   baddieGlbCount: number;
   baddieGlbNames: string[];
   empireVideoName: string | null;
+  argVideoName: string | null;
   brandTextureNames: Record<BrandTextureKey, string | null>;
   signAssetCount: number;
   signAssetNames: string[];
@@ -155,6 +173,7 @@ export interface AssetStatus {
   roomCaptureHeight: number;
   roomSplatCount: number;
   roomError: string | null;
+  heroError: string | null;
   videoName: string | null;
   audioName: string | null;
   isVideoStream: boolean;
@@ -477,6 +496,8 @@ export class AssetStore {
 
   public empireVideoElement: HTMLVideoElement | null = null;
   public empireVideoTexture: THREE.VideoTexture | null = null;
+  public argVideoElement: HTMLVideoElement | null = null;
+  public argVideoTexture: THREE.VideoTexture | null = null;
 
   public vocalEnvelopeHz = 60;
   public vocalEnvelope: Float32Array | null = null;
@@ -497,6 +518,7 @@ export class AssetStore {
   public referenceSketches: string[] = [...BUNDLED_REFERENCE_SKETCHES];
   private monarchUrls: string[] = [];
   private empireVideoUrl: string | null = null;
+  private argVideoUrl: string | null = null;
 
   public status: AssetStatus = {
     heroModelName: null,
@@ -509,6 +531,7 @@ export class AssetStore {
     baddieGlbCount: 0,
     baddieGlbNames: [],
     empireVideoName: null,
+    argVideoName: null,
     brandTextureNames: { empire: null, hollywoodPack: null, lottydarko: null },
     signAssetCount: 0,
     signAssetNames: [],
@@ -522,6 +545,7 @@ export class AssetStore {
     roomCaptureHeight: 1.5,
     roomSplatCount: 0,
     roomError: null,
+    heroError: null,
     videoName: null,
     audioName: null,
     isVideoStream: false,
@@ -554,6 +578,7 @@ export class AssetStore {
   constructor() {
     void this.preloadBundledMonarchStills();
     void this.preloadBundledGeminiGraphics();
+    void this.preloadBundledSignTextures();
   }
 
   public subscribe(fn: () => void): () => void {
@@ -635,6 +660,29 @@ export class AssetStore {
     const names = Object.keys(this.geminiTextures).sort();
     this.status.geminiGraphicsCount = names.length;
     this.status.geminiGraphicsNames = names;
+    this.emit();
+  }
+
+  public async preloadBundledSignTextures(): Promise<void> {
+    await Promise.all(
+      BUNDLED_SIGN_TEXTURES.map(async ({ key, url }) => {
+        if (this.signTextures.some((s) => s.key === key)) return;
+        const img = await this.loadImageElement(url);
+        if (img && !this.signTextures.some((s) => s.key === key)) {
+          const tex = new THREE.Texture(img);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.needsUpdate = true;
+          this.signTextures.push({ key, filename: key, texture: tex });
+        }
+      }),
+    );
+    this.signTextures.sort((a, b) =>
+      a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }),
+    );
+    this.status.signAssetCount = this.signTextures.length;
+    this.status.signAssetNames = this.signTextures.map((s) => s.filename);
     this.emit();
   }
 
@@ -851,6 +899,11 @@ export class AssetStore {
         const lower = file.name.toLowerCase();
         const ext = lower.split('.').pop() ?? '';
 
+        if (ext === 'txt' || file.type === 'text/plain') {
+          // Ignore text/notes files silently — never count them as failed assets
+          continue;
+        }
+
         if (this.isReferenceSketchName(lower)) {
           // Reference only, NEVER mounted into Monarch, plaques, textures, or any runtime scene.
           if (!this.referenceSketches.includes(file.name)) {
@@ -915,7 +968,7 @@ export class AssetStore {
             isPack3 ||
             /^sign[-_]/i.test(lower) ||
             /^billboard[-_]/i.test(lower) ||
-            /(empire|hollywood[-_ ]?sunshine|blimp|cigarette|pack|lottydarko|arg[-_ ]?(management|repeat)|alexander[-_ ]?clark|raindrops[-_ ]?in[-_ ]?the[-_ ]?night|directed[-_ ]?by|jolaade|adeleye|subway[-_ ]?supertube|underwater[-_ ]?mall|courtside|city[-_ ]?set)|(^|[^a-z])(arcade|mall|arg)([^a-z]|$)/i.test(
+            /(empire|hollywood[-_ ]?sunshine|blimp|cigarette|pack|lottydarko|arg[-_ ]?(management|repeat)|alexander[-_ ]?clark|raindrops[-_ ]?in[-_ ]?the[-_ ]?night|directed[-_ ]?by|written[-_ ]?and[-_ ]?composed|written[-_ ]?by|composed[-_ ]?by|jolaade|adeleye|subway[-_ ]?supertube|underwater[-_ ]?mall|courtside|city[-_ ]?set)|(^|[^a-z])(arcade|mall|arg)([^a-z]|$)/i.test(
               lower,
             )
           ) {
@@ -930,7 +983,10 @@ export class AssetStore {
             await this.loadMediaFile(file, persist);
           }
         } else if (file.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(lower)) {
-          if (lower.includes('empire')) {
+          // Route sign-*.mp4 (such as sign-arg-management-90s.mp4) to ARG 90s Logo FIRST, before Video/Audio
+          if (/^sign[-_]/i.test(lower) || /(arg[-_ ]?management|90s)/.test(lower)) {
+            await this.loadArgVideoFile(file, persist);
+          } else if (lower.includes('empire')) {
             await this.loadEmpireVideoFile(file, persist);
           } else {
             await this.loadMediaFile(file, persist);
@@ -1003,7 +1059,7 @@ export class AssetStore {
       }
       const baseName = rawPath.split('/').pop() || rawPath;
       const lower = baseName.toLowerCase();
-      if (!/\.(glb|gltf|vsplat|spz|jpg|jpeg|png|webp|mp3|wav|m4a|mp4|mov|webm|json)$/i.test(lower)) {
+      if (!/\.(glb|gltf|vsplat|spz|jpg|jpeg|png|webp|mp3|wav|m4a|ogg|aac|mp4|mov|webm|m4v|json)$/i.test(lower)) {
         continue;
       }
       const mime = lower.endsWith('.glb')
@@ -1417,7 +1473,7 @@ export class AssetStore {
       this.brandTextures.empire?.dispose();
       this.brandTextures.empire = tex;
       this.status.brandTextureNames = { ...this.status.brandTextureNames, empire: file.name };
-    } else if (lower.includes('lottydarko')) {
+    } else if (lower.includes('lottydarko') && !/(written|composed)/.test(lower)) {
       this.brandTextures.lottydarko?.dispose();
       this.brandTextures.lottydarko = tex;
       this.status.brandTextureNames = { ...this.status.brandTextureNames, lottydarko: file.name };
@@ -1485,6 +1541,50 @@ export class AssetStore {
     this.emit();
   }
 
+  public async loadArgVideoFile(file: File, persist = true): Promise<void> {
+    if (this.argVideoTexture) {
+      this.argVideoTexture.dispose();
+      this.argVideoTexture = null;
+    }
+    if (this.argVideoElement) {
+      this.argVideoElement.pause();
+      this.argVideoElement = null;
+    }
+    if (this.argVideoUrl) {
+      URL.revokeObjectURL(this.argVideoUrl);
+      this.argVideoUrl = null;
+    }
+
+    const buf = await file.arrayBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'video/mp4' }));
+    this.argVideoUrl = url;
+
+    const video = document.createElement('video');
+    video.src = url;
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.crossOrigin = 'anonymous';
+    video.load();
+    video.play().catch(() => {});
+
+    const vTex = new THREE.VideoTexture(video);
+    vTex.colorSpace = THREE.SRGBColorSpace;
+    vTex.minFilter = THREE.LinearFilter;
+    vTex.magFilter = THREE.LinearFilter;
+
+    this.argVideoElement = video;
+    this.argVideoTexture = vTex;
+    this.status.argVideoName = file.name;
+
+    if (persist && buf.byteLength < 140 * 1024 * 1024) {
+      await saveStoredAsset('sign:arg-video', file.name, file.type || 'video/mp4', buf);
+      this.status.hasSavedCache = true;
+    }
+    this.emit();
+  }
+
   public async loadModelFile(
     file: File,
     tier: 'hero' | 'performance' = 'hero',
@@ -1509,6 +1609,7 @@ export class AssetStore {
           this.status.lottyModelName = file.name;
           this.status.heroModelName = file.name;
           this.status.heroType = 'vsplat';
+          this.status.heroError = null;
         }
         this.status.notice = null;
         if (persist) {
@@ -1518,9 +1619,11 @@ export class AssetStore {
         this.emit();
         return;
       } catch (err) {
-        this.status.notice = `VSplat load failed (${file.name}): ${
+        const msg = `VSplat load failed (${file.name}): ${
           err instanceof Error ? err.message : 'invalid bundle'
         }`;
+        if (tier === 'hero') this.status.heroError = msg;
+        this.status.notice = msg;
         this.emit();
         throw err;
       }
@@ -1829,6 +1932,18 @@ export class AssetStore {
     if (this.empireVideoUrl) {
       URL.revokeObjectURL(this.empireVideoUrl);
       this.empireVideoUrl = null;
+    }
+    if (this.argVideoTexture) {
+      this.argVideoTexture.dispose();
+      this.argVideoTexture = null;
+    }
+    if (this.argVideoElement) {
+      this.argVideoElement.pause();
+      this.argVideoElement = null;
+    }
+    if (this.argVideoUrl) {
+      URL.revokeObjectURL(this.argVideoUrl);
+      this.argVideoUrl = null;
     }
     this.crowdGlbs = [];
     this.baddieGlbs = [];

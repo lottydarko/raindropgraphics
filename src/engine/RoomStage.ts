@@ -497,6 +497,156 @@ export class RoomStage {
     this.postMaterial.uniforms.uTexelSize.value.set(1 / bw, 1 / bh);
   }
 
+  public checkExportHardwareLimits(exportW: number, exportH: number): {
+    ok: boolean;
+    reason?: string;
+    maxTextureSize: number;
+    maxRenderbufferSize: number;
+    deviceMemoryGb: number | null;
+    isSoftwareGl: boolean;
+  } {
+    const gl = this.renderer.getContext();
+    const deviceMemoryGb =
+      typeof navigator !== 'undefined' &&
+      typeof (navigator as { deviceMemory?: number }).deviceMemory === 'number'
+        ? (navigator as { deviceMemory?: number }).deviceMemory!
+        : null;
+
+    if (this.disposed || gl.isContextLost()) {
+      return {
+        ok: false,
+        reason: 'WebGL context is lost or unavailable.',
+        maxTextureSize: 0,
+        maxRenderbufferSize: 0,
+        deviceMemoryGb,
+        isSoftwareGl: this.isSoftwareGl,
+      };
+    }
+
+    const maxTextureSize =
+      this.renderer.capabilities.maxTextureSize ||
+      Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) ||
+      0;
+    const maxRenderbufferSize = Number(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)) || 0;
+    const maxViewport = gl.getParameter(gl.MAX_VIEWPORT_DIMS) as Int32Array | number[] | null;
+    const maxVpW = maxViewport ? Number(maxViewport[0]) : maxTextureSize;
+    const maxVpH = maxViewport ? Number(maxViewport[1]) : maxTextureSize;
+
+    if (this.isSoftwareGl && Math.max(exportW, exportH) > 4096) {
+      return {
+        ok: false,
+        reason: 'Software WebGL renderer active (cannot natively render 7680x4320).',
+        maxTextureSize,
+        maxRenderbufferSize,
+        deviceMemoryGb,
+        isSoftwareGl: true,
+      };
+    }
+
+    if (
+      exportW > maxTextureSize ||
+      exportH > maxTextureSize ||
+      exportW > maxRenderbufferSize ||
+      exportH > maxRenderbufferSize ||
+      exportW > maxVpW ||
+      exportH > maxVpH
+    ) {
+      return {
+        ok: false,
+        reason: `GPU limits (${maxTextureSize}px texture / ${maxRenderbufferSize}px renderbuffer / ${maxVpW}x${maxVpH} viewport) are below ${exportW}x${exportH}.`,
+        maxTextureSize,
+        maxRenderbufferSize,
+        deviceMemoryGb,
+        isSoftwareGl: this.isSoftwareGl,
+      };
+    }
+
+    if (Math.max(exportW, exportH) > 4096 && deviceMemoryGb !== null && deviceMemoryGb < 8) {
+      return {
+        ok: false,
+        reason: `Reported browser memory (${deviceMemoryGb} GB) is below 8 GB required for native 7680x4320 framebuffers.`,
+        maxTextureSize,
+        maxRenderbufferSize,
+        deviceMemoryGb,
+        isSoftwareGl: this.isSoftwareGl,
+      };
+    }
+
+    return {
+      ok: true,
+      maxTextureSize,
+      maxRenderbufferSize,
+      deviceMemoryGb,
+      isSoftwareGl: this.isSoftwareGl,
+    };
+  }
+
+  public verifyNativeExportSize(exportW: number, exportH: number): {
+    ok: boolean;
+    reason?: string;
+  } {
+    const gl = this.renderer.getContext();
+    if (this.disposed || gl.isContextLost()) {
+      return { ok: false, reason: 'WebGL context was lost during buffer allocation.' };
+    }
+
+    // Drain any prior unrelated GL error flag before allocating/testing the target
+    while (gl.getError() !== gl.NO_ERROR) {
+      // clear queue
+    }
+
+    const dbW = gl.drawingBufferWidth;
+    const dbH = gl.drawingBufferHeight;
+    if (dbW !== exportW || dbH !== exportH) {
+      return {
+        ok: false,
+        reason: `GPU drawing buffer clamped to ${dbW}x${dbH} instead of native ${exportW}x${exportH}.`,
+      };
+    }
+
+    this.renderer.setRenderTarget(this.postTarget);
+    this.renderer.clear(true, true, false);
+    const fbStatus = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    const glErr = gl.getError();
+    this.renderer.setRenderTarget(null);
+
+    if (gl.isContextLost()) {
+      return { ok: false, reason: 'WebGL context lost while allocating 8K render target.' };
+    }
+    if (fbStatus !== gl.FRAMEBUFFER_COMPLETE) {
+      return {
+        ok: false,
+        reason: `GPU framebuffer incomplete for ${exportW}x${exportH} (status 0x${fbStatus.toString(16)}).`,
+      };
+    }
+    if (glErr !== gl.NO_ERROR) {
+      return {
+        ok: false,
+        reason:
+          glErr === gl.OUT_OF_MEMORY
+            ? `GPU ran out of memory allocating native ${exportW}x${exportH}.`
+            : `WebGL error 0x${glErr.toString(16)} allocating ${exportW}x${exportH}.`,
+      };
+    }
+
+    return { ok: true };
+  }
+
+  public checkNativeExportHealth(expectedW: number, expectedH: number): string | null {
+    const gl = this.renderer.getContext();
+    if (this.disposed || gl.isContextLost()) {
+      return 'WebGL context was lost during render.';
+    }
+    if (gl.drawingBufferWidth !== expectedW || gl.drawingBufferHeight !== expectedH) {
+      return `GPU resized drawing buffer to ${gl.drawingBufferWidth}x${gl.drawingBufferHeight} instead of ${expectedW}x${expectedH}.`;
+    }
+    const err = gl.getError();
+    if (err === gl.OUT_OF_MEMORY) {
+      return `GPU ran out of memory rendering ${expectedW}x${expectedH}.`;
+    }
+    return null;
+  }
+
   public beginExportSize(exportW: number, exportH: number): void {
     this.exporting = true;
     this.camera.aspect = exportW / exportH;

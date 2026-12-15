@@ -40,15 +40,18 @@ import {
   nextMixSeed,
 } from './engine/cinematicMix';
 import {
+  EightKCapabilityProbe,
   ExportFps,
   ExportProgress,
   ExportResolution,
   ExportTarget,
   VideoExportResult,
+  probe8kExportCapability,
   renderStillFrame,
   renderVideoDeterministically,
 } from './engine/videoExporter';
 import {
+  INTRO_LABEL_STILL_PRESETS,
   exportAllStillsContactSheetAndZip,
   exportIntroLabelStillsPack,
   exportSceneStills3Pack,
@@ -234,6 +237,7 @@ export default function App() {
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [exportResult, setExportResult] = useState<VideoExportResult | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [eightKProbe, setEightKProbe] = useState<EightKCapabilityProbe | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
 
   const playingRef = useRef(playing);
@@ -484,6 +488,20 @@ export default function App() {
     stageRef.current?.setQualityMode(qualityMode);
   }, [qualityMode]);
 
+  useEffect(() => {
+    if (!renderOpen || exportRes !== '8k') {
+      setEightKProbe(null);
+      return;
+    }
+    let canceled = false;
+    probe8kExportCapability(stageRef.current, exportFps).then((probe) => {
+      if (!canceled) setEightKProbe(probe);
+    });
+    return () => {
+      canceled = true;
+    };
+  }, [renderOpen, exportRes, exportFps]);
+
   // Keyboard shortcuts: 1-9 & 0 (10), [ / ] step scene, Space play/pause, R restart, V camera mode, H/C/Esc clean mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -609,7 +627,7 @@ export default function App() {
       const t = timeRef.current;
       const targetScene = mixEnabled ? evaluateMixAt(mixPlan, t).cut.sceneId : sceneId;
       const targetCam = mixEnabled ? evaluateMixAt(mixPlan, t).cut.cameraMode : cameraMode;
-      const filename = await renderStillFrame({
+      const res = await renderStillFrame({
         stage: stageRef.current,
         assets: assetsRef.current,
         sceneId: targetScene,
@@ -617,7 +635,11 @@ export default function App() {
         timeSec: t,
         resolution: exportRes,
       });
-      setExportNotice(`Saved still frame: ${filename}`);
+      setExportNotice(
+        res.fallbackWarning
+          ? `Saved still frame (${res.width}×${res.height}): ${res.filename} — ${res.fallbackWarning}`
+          : `Saved still frame (${res.width}×${res.height}): ${res.filename}`,
+      );
     } catch (err) {
       setExportNotice(err instanceof Error ? err.message : 'Still export failed.');
     }
@@ -749,11 +771,11 @@ export default function App() {
     setExportProgress({
       phase: 'preparing',
       frame: 0,
-      totalFrames: 6,
+      totalFrames: INTRO_LABEL_STILL_PRESETS.length,
       timeSec: 0,
       percent: 0,
       sceneId: 24,
-      statusText: 'Preparing 6 Intro Label Proof Stills...',
+      statusText: `Preparing ${INTRO_LABEL_STILL_PRESETS.length} Intro Label Proof Stills...`,
     });
 
     try {
@@ -1486,7 +1508,7 @@ export default function App() {
             <div className="absolute bottom-[92px] right-4 z-30 w-[390px] rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-300 shadow-2xl">
               <div className="mb-3 flex items-center justify-between">
                 <span className="font-medium text-zinc-100">
-                  Deterministic Render (4:3 WebM / PNG)
+                  Deterministic Render (WebM / PNG)
                 </span>
                 <button
                   type="button"
@@ -1529,23 +1551,30 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-[1.45fr_1fr] gap-2">
                   <div>
                     <div className="mb-1 text-[11px] text-zinc-400">Resolution</div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {(['720p', '1080p'] as const).map((res) => (
+                    <div className="grid grid-cols-3 gap-1">
+                      {([
+                        { id: '720p', label: '720p', title: '960×720 (4:3 native)' },
+                        { id: '1080p', label: '1080p', title: '1440×1080 (4:3 native)' },
+                        { id: '8k', label: '8K', title: '7680×4320 native (no fake upscaling)' },
+                      ] as const).map((res) => (
                         <button
-                          key={res}
+                          key={res.id}
                           type="button"
+                          title={res.title}
                           disabled={isRendering}
-                          onClick={() => setExportRes(res)}
-                          className={`rounded px-2 py-1 text-center ${
-                            exportRes === res
-                              ? 'bg-zinc-200 text-black font-medium'
+                          onClick={() => setExportRes(res.id)}
+                          className={`rounded px-1.5 py-1 text-center ${
+                            exportRes === res.id
+                              ? res.id === '8k'
+                                ? 'bg-amber-300 text-black font-medium'
+                                : 'bg-zinc-200 text-black font-medium'
                               : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
                           }`}
                         >
-                          {res}
+                          {res.label}
                         </button>
                       ))}
                     </div>
@@ -1571,6 +1600,20 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+
+                {exportRes === '8k' && (
+                  <div
+                    className={`rounded px-2.5 py-1.5 text-[11px] ${
+                      eightKProbe?.videoWarning || eightKProbe?.warning
+                        ? 'border border-amber-500/50 bg-amber-950/40 text-amber-200'
+                        : 'border border-zinc-800 bg-zinc-900/70 text-zinc-300'
+                    }`}
+                  >
+                    {eightKProbe?.videoWarning ??
+                      eightKProbe?.warning ??
+                      'Native 7680×4320 deterministic render (no fake upscaling). Falls back plainly to 1080p if GPU/memory cannot allocate 8K.'}
+                  </div>
+                )}
 
                 {!isRendering ? (
                   <div className="space-y-2 pt-1">
@@ -1625,7 +1668,7 @@ export default function App() {
                         className="flex items-center justify-center gap-1.5 rounded bg-fuchsia-400 px-2.5 py-2 font-medium text-zinc-950 hover:bg-fuchsia-300 transition-colors"
                       >
                         <Clapperboard className="h-3.5 w-3.5" />
-                        <span>Intro Labels (6-Pack)</span>
+                        <span>Intro Labels ({INTRO_LABEL_STILL_PRESETS.length}-Pack)</span>
                       </button>
                     </div>
                   </div>
@@ -1656,13 +1699,20 @@ export default function App() {
                 )}
 
                 {exportResult && (
-                  <div className="rounded bg-emerald-950/50 border border-emerald-800/60 px-2.5 py-2 text-[11px] text-emerald-200 space-y-0.5">
-                    <div className="font-medium truncate">Saved {exportResult.filename}</div>
-                    <div className="text-emerald-300/80">
-                      {exportResult.width}×{exportResult.height} · {exportResult.fps}fps ·{' '}
-                      {exportResult.codec} · {(exportResult.byteSize / (1024 * 1024)).toFixed(1)} MB
+                  <div className="space-y-1.5">
+                    <div className="rounded bg-emerald-950/50 border border-emerald-800/60 px-2.5 py-2 text-[11px] text-emerald-200 space-y-0.5">
+                      <div className="font-medium truncate">Saved {exportResult.filename}</div>
+                      <div className="text-emerald-300/80">
+                        {exportResult.width}×{exportResult.height} · {exportResult.fps}fps ·{' '}
+                        {exportResult.codec} · {(exportResult.byteSize / (1024 * 1024)).toFixed(1)} MB
+                      </div>
+                      <div className="text-emerald-300/80">{exportResult.audioNote}</div>
                     </div>
-                    <div className="text-emerald-300/80">{exportResult.audioNote}</div>
+                    {exportResult.fallbackWarning && (
+                      <div className="rounded border border-amber-500/50 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200">
+                        {exportResult.fallbackWarning}
+                      </div>
+                    )}
                   </div>
                 )}
 

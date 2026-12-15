@@ -17,7 +17,7 @@ export function drawScene22BroadcastHud(
   ctx.clearRect(0, 0, w, h);
 
   const s = evaluateSongState(timeSec);
-  const scale = w / 960; // reference width 960 (720p 4:3)
+  const scale = Math.min(w / 960, h / 720); // reference 720p 4:3, fits safely inside 16:9 8K too
   const px = (v: number) => v * scale;
 
   const isOutroQuiet = timeSec >= 206;
