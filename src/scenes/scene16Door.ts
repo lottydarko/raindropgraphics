@@ -856,10 +856,10 @@ export class DoorSimulation implements RoomSimulation {
     const stone = getSharedMasonryStoneTextures(this.maxAniso);
     const glowTex = getSharedSoftGlowTexture();
 
-    // Dusk sky: rich twilight amber-violet gradient with layered sunset clouds
+    // Dusk sky: rich twilight slate-amber gradient with layered sunset clouds
     const skyTex = canvasTex(1024, 384, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 384);
-      g.addColorStop(0, '#2a3958'); g.addColorStop(0.36, '#6e657d');
+      g.addColorStop(0, '#2a3958'); g.addColorStop(0.36, '#646b7a');
       g.addColorStop(0.68, '#c68468'); g.addColorStop(0.88, '#eba568');
       g.addColorStop(1, '#f4bd7d');
       c.fillStyle = g; c.fillRect(0, 0, 1024, 384);

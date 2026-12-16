@@ -151,16 +151,16 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x090412);
-    scene.fog = new THREE.FogExp2(0x0c0518, 0.048);
+    scene.background = new THREE.Color(0x060608);
+    scene.fog = new THREE.FogExp2(0x070709, 0.048);
 
     this.resolveStills(assets);
 
-    // 2:47 AM Bedroom Lighting — rich pink / purple / violet late-night glow
-    this.hemi = new THREE.HemisphereLight(0x9b4dff, 0x1a0826, 0.56);
+    // 2:47 AM Bedroom Lighting — noir obsidian, warm sodium lamp & restrained crimson glow
+    this.hemi = new THREE.HemisphereLight(0xb8c0d0, 0x10080a, 0.56);
     scene.add(this.hemi);
 
-    this.screenSpot = new THREE.SpotLight(0xe6e8ff, 3.2, 4.4, 0.96, 0.78, 1.4);
+    this.screenSpot = new THREE.SpotLight(0xeef2fa, 3.2, 4.4, 0.96, 0.78, 1.4);
     this.screenSpot.position.set(SCREEN_CENTER.x, SCREEN_CENTER.y, SCREEN_CENTER.z + 0.04);
     this.screenSpot.target.position.set(0, 1.15, 0.32);
     this.screenSpot.castShadow = true;
@@ -169,30 +169,30 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     scene.add(this.screenSpot);
     scene.add(this.screenSpot.target);
 
-    this.screenBounce = new THREE.PointLight(0xdcc8ff, 1.15, 3.4, 1.5);
+    this.screenBounce = new THREE.PointLight(0xd4dae8, 1.15, 3.4, 1.5);
     this.screenBounce.position.set(SCREEN_CENTER.x, SCREEN_CENTER.y, SCREEN_CENTER.z + 0.14);
     scene.add(this.screenBounce);
 
-    // Warm/magenta accent desk lamp + pink/violet room washes
-    this.deskLampLight = new THREE.PointLight(0xff72b8, 1.35, 4.2, 1.7);
+    // Warm amber accent desk lamp + restrained blood-red room washes
+    this.deskLampLight = new THREE.PointLight(0xd8882a, 1.35, 4.2, 1.7);
     this.deskLampLight.position.set(-0.68, 1.06, -0.52);
     scene.add(this.deskLampLight);
 
-    this.hallLight = new THREE.PointLight(0x9f3cff, 1.85, 6.8, 1.5);
+    this.hallLight = new THREE.PointLight(0x9a101b, 1.85, 6.8, 1.5);
     this.hallLight.position.set(2.25, 2.05, -4.05);
     scene.add(this.hallLight);
 
-    const violetBackGlow = new THREE.PointLight(0xb838ff, 2.1, 5.4, 1.6);
-    violetBackGlow.position.set(0.0, 1.45, -1.85);
-    scene.add(violetBackGlow);
+    const crimsonBackGlow = new THREE.PointLight(0x8b0a14, 2.0, 5.4, 1.6);
+    crimsonBackGlow.position.set(0.0, 1.45, -1.85);
+    scene.add(crimsonBackGlow);
 
-    const pinkCornerGlow = new THREE.PointLight(0xff2ea8, 1.75, 5.2, 1.6);
-    pinkCornerGlow.position.set(-2.3, 1.55, 1.15);
-    scene.add(pinkCornerGlow);
+    const amberCornerGlow = new THREE.PointLight(0xb86c20, 1.55, 5.2, 1.6);
+    amberCornerGlow.position.set(-2.3, 1.55, 1.15);
+    scene.add(amberCornerGlow);
 
-    const violetRightGlow = new THREE.PointLight(0x7e2cff, 1.55, 5.0, 1.6);
-    violetRightGlow.position.set(2.45, 1.65, 0.45);
-    scene.add(violetRightGlow);
+    const steelRightGlow = new THREE.PointLight(0x6e8098, 1.45, 5.0, 1.6);
+    steelRightGlow.position.set(2.45, 1.65, 0.45);
+    scene.add(steelRightGlow);
 
     const D = this.disposables;
     const mat = (color: number, roughness = 0.85, extra: object = {}) => {
@@ -265,9 +265,9 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
       cv.width = 256;
       cv.height = 256;
       const cx = cv.getContext('2d')!;
-      cx.fillStyle = '#332446';
+      cx.fillStyle = '#26181c';
       cx.fillRect(0, 0, 256, 256);
-      cx.strokeStyle = 'rgba(210,120,255,0.14)';
+      cx.strokeStyle = 'rgba(184,32,42,0.14)';
       cx.lineWidth = 3;
       for (let y = 0; y < 256; y += 24) {
         cx.beginPath();
@@ -314,7 +314,7 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
 
     const rugGeo = new THREE.PlaneGeometry(3.4, 2.65);
     D.push(rugGeo);
-    const rugMat = mat(0x3a2444, 0.92, {
+    const rugMat = mat(0x2a1418, 0.92, {
       map: carpet.map,
       roughnessMap: carpet.roughnessMap,
       bumpMap: carpet.bumpMap,
@@ -326,13 +326,13 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     rug.receiveShadow = true;
     scene.add(rug);
 
-    const wallMat = mat(0x352548, 0.88, {
+    const wallMat = mat(0x241c20, 0.88, {
       map: wallPaperTex,
       bumpMap: masonry.bumpMap,
       bumpScale: 0.014,
       roughnessMap: masonry.roughnessMap,
     });
-    const trimMat = mat(0x1b1226, 0.65);
+    const trimMat = mat(0x141215, 0.65);
     // Back wall (split around ajar bedroom door on right side x = 1.6..2.5)
     box(scene, 4.8, 2.95, 0.14, wallMat, -0.9, 1.475, -3.45);
     box(scene, 0.9, 2.95, 0.14, wallMat, 2.95, 1.475, -3.45);
@@ -348,12 +348,12 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     box(scene, 0.04, 0.12, 6.6, trimMat, -3.17, 0.06, -0.3);
     box(scene, 0.04, 0.12, 6.6, trimMat, 3.17, 0.06, -0.3);
 
-    // Pink / Purple / Violet LED perimeter cove strips along ceiling, headboard & desk back edge
-    addLedStrip(scene, 4.5, 0.028, 0.028, -0.9, 2.86, -3.35, 0x9b4dff, 0, 0, 0, false);
-    addLedStrip(scene, 0.028, 0.028, 6.2, -3.15, 2.86, -0.3, 0xff3ea5, 0, 0, 0, false);
-    addLedStrip(scene, 0.028, 0.028, 6.2, 3.15, 2.86, -0.3, 0x8b3dff, 0, 0, 0, false);
-    addLedStrip(scene, 1.56, 0.024, 0.024, 0, 0.72, -0.82, 0xff3ec8, 0, 0, 0, false);
-    addLedStrip(scene, 1.48, 0.024, 0.024, -2.28, 1.05, -3.15, 0xa84dff, 0, 0, 0, false);
+    // Crimson & warm amber LED perimeter cove strips along ceiling, headboard & desk back edge
+    addLedStrip(scene, 4.5, 0.028, 0.028, -0.9, 2.86, -3.35, 0xa80b18, 0, 0, 0, false);
+    addLedStrip(scene, 0.028, 0.028, 6.2, -3.15, 2.86, -0.3, 0xd8882a, 0, 0, 0, false);
+    addLedStrip(scene, 0.028, 0.028, 6.2, 3.15, 2.86, -0.3, 0x8b0a14, 0, 0, 0, false);
+    addLedStrip(scene, 1.56, 0.024, 0.024, 0, 0.72, -0.82, 0xa80b18, 0, 0, 0, false);
+    addLedStrip(scene, 1.48, 0.024, 0.024, -2.28, 1.05, -3.15, 0xc26820, 0, 0, 0, false);
 
     // Corner grime along walls
     const grimeMat = new THREE.MeshBasicMaterial({
@@ -398,10 +398,10 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     knob.position.set(0.8, 1.0, 0.045);
     doorPivot.add(knob);
 
-    // Hallway spill glow on floor (pink-violet)
+    // Hallway spill glow on floor (blood crimson)
     this.doorwaySpillMat = new THREE.MeshBasicMaterial({
       map: glowTex,
-      color: 0x9f46ff,
+      color: 0xa80b18,
       transparent: true,
       opacity: 0.34,
       blending: THREE.AdditiveBlending,
@@ -441,18 +441,18 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
       clearcoatRoughness: 0.24,
     });
     D.push(darkWalnut);
-    box(scene, 1.48, 0.34, 2.02, mat(0x2d243c, 0.9, { map: beddingTex }), -2.28, 0.24, -2.15);
+    box(scene, 1.48, 0.34, 2.02, mat(0x181a20, 0.9, { map: beddingTex }), -2.28, 0.24, -2.15);
     box(scene, 1.54, 0.92, 0.08, darkWalnut, -2.28, 0.56, -3.2);
-    box(scene, 1.46, 0.14, 1.45, mat(0x4b2f60, 0.9, { map: beddingTex, bumpMap: carpet.bumpMap, bumpScale: 0.008 }), -2.28, 0.43, -1.85);
-    box(scene, 0.56, 0.18, 0.38, mat(0xb89ad6, 0.92, { map: carpet.map }), -2.6, 0.48, -2.92, 0.12);
-    box(scene, 0.56, 0.18, 0.38, mat(0xb89ad6, 0.92, { map: carpet.map }), -1.96, 0.48, -2.88, -0.08);
+    box(scene, 1.46, 0.14, 1.45, mat(0x3a1016, 0.9, { map: beddingTex, bumpMap: carpet.bumpMap, bumpScale: 0.008 }), -2.28, 0.43, -1.85);
+    box(scene, 0.56, 0.18, 0.38, mat(0x7c828e, 0.92, { map: carpet.map }), -2.6, 0.48, -2.92, 0.12);
+    box(scene, 0.56, 0.18, 0.38, mat(0x7c828e, 0.92, { map: carpet.map }), -1.96, 0.48, -2.88, -0.08);
     addShadow(-2.28, -2.15, 1.85, 2.35);
 
     // Tall bookshelf against back wall (between bed nightstand & doorway) filled with books & decor
     const shelfMat = darkWalnut;
     box(scene, 0.95, 2.05, 0.34, shelfMat, 0.35, 1.025, -3.2);
     addShadow(0.35, -3.2, 1.1, 0.45);
-    const bookColors = [0xff48b0, 0x8b46ff, 0x38d0ff, 0x20222e, 0xd4a448, 0xc22878, 0x6246d8];
+    const bookColors = [0xa8101c, 0x3b4454, 0x587088, 0x1a1c22, 0xd4a448, 0x72121a, 0x8a5824];
     const bookMats = bookColors.map((col) => mat(col, 0.72, { map: carpet.map }));
     for (let row = 0; row < 4; row++) {
       const sy = 0.28 + row * 0.44;
@@ -474,16 +474,16 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
       }
     }
 
-    // Dresser + framed mirror & glowing violet lamp on right wall
+    // Dresser + framed mirror & glowing crimson/amber lamp on right wall
     box(scene, 0.52, 0.88, 1.25, darkWalnut, 2.92, 0.44, -1.75);
     addShadow(2.92, -1.75, 0.7, 1.4);
-    box(scene, 0.04, 0.82, 0.68, mat(0x281e38, 0.25, { metalness: 0.75 }), 3.16, 1.5, -1.75);
-    // Glowing neon heart/neon frame accent on right wall + tall floor lamp in back-right corner
-    addLedStrip(scene, 0.026, 0.86, 0.026, 3.14, 1.5, -2.11, 0xff3ec8, 0, 0, 0, false);
-    addLedStrip(scene, 0.026, 0.86, 0.026, 3.14, 1.5, -1.39, 0x9b4dff, 0, 0, 0, false);
-    const lampPostMat = mat(0x20182a, 0.42, { metalness: 0.8 });
+    box(scene, 0.04, 0.82, 0.68, mat(0x161920, 0.25, { metalness: 0.75 }), 3.16, 1.5, -1.75);
+    // Glowing neon frame accent on right wall + tall floor lamp in back-right corner
+    addLedStrip(scene, 0.026, 0.86, 0.026, 3.14, 1.5, -2.11, 0xa80b18, 0, 0, 0, false);
+    addLedStrip(scene, 0.026, 0.86, 0.026, 3.14, 1.5, -1.39, 0xd8882a, 0, 0, 0, false);
+    const lampPostMat = mat(0x16181e, 0.42, { metalness: 0.8 });
     box(scene, 0.04, 1.58, 0.04, lampPostMat, 2.75, 0.79, 1.35);
-    box(scene, 0.26, 0.28, 0.26, mat(0xff7ce2, 0.55, { emissive: 0xd938ff, emissiveIntensity: 1.4 }), 2.75, 1.68, 1.35);
+    box(scene, 0.26, 0.28, 0.26, mat(0xc85828, 0.55, { emissive: 0xa80b18, emissiveIntensity: 1.35 }), 2.75, 1.68, 1.35);
     addShadow(2.75, 1.35, 0.45, 0.45);
 
     // Real B&W framed album plaques & posters filling bedroom walls
@@ -520,11 +520,11 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     clockFace.rotation.y = 0.2;
     scene.add(clockFace);
 
-    // Night window on left wall with violet-tinted blinds & glow
+    // Night window on left wall with steel-slate blinds & crimson ambient spill
     box(scene, 0.08, 1.42, 1.38, trimMat, -3.17, 1.58, -0.45);
-    box(scene, 0.04, 1.3, 1.24, mat(0x1e0e38, 0.45, { emissive: 0x6222aa, emissiveIntensity: 0.95 }), -3.14, 1.58, -0.45);
+    box(scene, 0.04, 1.3, 1.24, mat(0x161820, 0.45, { emissive: 0x3b485c, emissiveIntensity: 0.75 }), -3.14, 1.58, -0.45);
     for (let i = 0; i < 11; i++) {
-      box(scene, 0.03, 0.024, 1.22, mat(0x251a34, 0.8), -3.11, 0.98 + i * 0.115, -0.45);
+      box(scene, 0.03, 0.024, 1.22, mat(0x1b1e24, 0.8), -3.11, 0.98 + i * 0.115, -0.45);
     }
 
     // Computer desk + dual studio monitor speakers + desk lamp + clutter
@@ -558,30 +558,30 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
       D,
     );
 
-    // Dual studio speakers on desk with pink/violet tweeter rings + notebook stack + energy cans
+    // Dual studio speakers on desk with crimson/amber tweeter rings + notebook stack + energy cans
     for (const sx of [-0.62, 0.62]) {
-      box(scene, 0.18, 0.28, 0.2, mat(0x16141e, 0.6, { map: carpet.map }), sx, 0.91, -0.52, sx < 0 ? 0.18 : -0.18);
-      addLedStrip(scene, 0.09, 0.014, 0.012, sx, 0.82, -0.415, sx < 0 ? 0xff3ea5 : 0x9b4dff, 0, sx < 0 ? 0.18 : -0.18, 0, false);
+      box(scene, 0.18, 0.28, 0.2, mat(0x141518, 0.6, { map: carpet.map }), sx, 0.91, -0.52, sx < 0 ? 0.18 : -0.18);
+      addLedStrip(scene, 0.09, 0.014, 0.012, sx, 0.82, -0.415, sx < 0 ? 0xa80b18 : 0xd8882a, 0, sx < 0 ? 0.18 : -0.18, 0, false);
     }
     box(scene, 0.22, 0.025, 0.28, bookMats[0], 0.52, 0.78, -0.22, -0.16);
     box(scene, 0.2, 0.02, 0.26, bookMats[1], 0.53, 0.805, -0.21, 0.1);
     const canGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.11, 12);
     D.push(canGeo);
-    const can1 = new THREE.Mesh(canGeo, mat(0xff42b4, 0.25, { metalness: 0.75 }));
+    const can1 = new THREE.Mesh(canGeo, mat(0xa8101c, 0.25, { metalness: 0.75 }));
     can1.position.set(-0.46, 0.82, -0.18);
     scene.add(can1);
 
     // Keyboard, mouse pad, mouse, ceramic coffee mug
     box(scene, 0.44, 0.022, 0.15, mat(0x1a1c22, 0.55), -0.04, 0.78, -0.22);
-    box(scene, 0.28, 0.006, 0.24, mat(0x1a1426, 0.92), 0.36, 0.77, -0.22);
-    box(scene, 0.065, 0.03, 0.11, mat(0x282436, 0.38), 0.36, 0.79, -0.22);
+    box(scene, 0.28, 0.006, 0.24, mat(0x141518, 0.92), 0.36, 0.77, -0.22);
+    box(scene, 0.065, 0.03, 0.11, mat(0x22262e, 0.38), 0.36, 0.79, -0.22);
     const mugGeo = new THREE.CylinderGeometry(0.042, 0.038, 0.095, 14);
     D.push(mugGeo);
-    const mug = new THREE.Mesh(mugGeo, mat(0xd8cce6, 0.4));
+    const mug = new THREE.Mesh(mugGeo, mat(0xc4c8cf, 0.4));
     mug.position.set(-0.56, 0.815, -0.28);
     scene.add(mug);
 
-    // Pink-violet desk lamp left of monitor
+    // Amber-crimson desk lamp left of monitor
     const lampBaseGeo = new THREE.CylinderGeometry(0.08, 0.095, 0.025, 16);
     const lampStemGeo = new THREE.CylinderGeometry(0.014, 0.014, 0.32, 10);
     const lampShadeGeo = new THREE.CylinderGeometry(0.085, 0.125, 0.14, 16);
@@ -593,9 +593,9 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
     lampStem.position.set(-0.68, 0.94, -0.54);
     scene.add(lampStem);
     this.deskLampShadeMat = new THREE.MeshStandardMaterial({
-      color: 0xffa6df,
-      emissive: 0xff46b8,
-      emissiveIntensity: 1.05,
+      color: 0xd8882a,
+      emissive: 0xa83814,
+      emissiveIntensity: 1.0,
       roughness: 0.72,
       side: THREE.DoubleSide,
     });
@@ -606,7 +606,7 @@ export class HotLottyNearYouSimulation implements RoomSimulation {
 
     this.lampPoolMat = new THREE.MeshBasicMaterial({
       map: glowTex,
-      color: 0xff52c8,
+      color: 0xd8882a,
       transparent: true,
       opacity: 0.32,
       blending: THREE.AdditiveBlending,

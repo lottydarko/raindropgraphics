@@ -554,7 +554,7 @@ function monarchTexture(kind: number): THREE.CanvasTexture {
       c.lineTo(cx, cy - 82); c.lineTo(cx + 58, cy - 8);
       c.lineTo(cx + 118, cy - 52); c.lineTo(cx + 108, cy + 62);
       c.closePath(); c.fill();
-      c.fillStyle = '#5c1a2e';
+      c.fillStyle = '#5c181d';
       c.beginPath();
       c.moveTo(cx - 92, cy + 54);
       c.bezierCurveTo(cx - 60, cy - 6, cx + 60, cy - 6, cx + 92, cy + 54);
@@ -563,7 +563,7 @@ function monarchTexture(kind: number): THREE.CanvasTexture {
       for (const [dx, dy] of [[-118, -60], [0, -92], [118, -60]] as const) {
         c.beginPath(); c.arc(cx + dx, cy + dy, 10, 0, 7); c.fill();
       }
-      ['#e45d7a', '#37c8c0', '#7d5fd0', '#37c8c0', '#e45d7a'].forEach((col, i) => {
+      ['#c91422', '#37c8c0', '#5c6f8a', '#37c8c0', '#c91422'].forEach((col, i) => {
         c.fillStyle = col;
         c.beginPath(); c.ellipse(cx - 76 + i * 38, cy + 66, 8, 6.5, 0, 0, 7); c.fill();
       });
@@ -927,8 +927,8 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
   private _v = new THREE.Vector3();
   private _v2 = new THREE.Vector3();
   private _v3 = new THREE.Vector3();
-  private _bgRed = new THREE.Color(0x130628);
-  private _bgBlack = new THREE.Color(0x060313);
+  private _bgRed = new THREE.Color(0x060709);
+  private _bgBlack = new THREE.Color(0x030304);
   private _look = new THREE.Vector3();
   private _nape = new THREE.Vector3(0, 1.16, 1.2);
   private _headPos = new THREE.Vector3(0, 1.16, 1.1);
@@ -966,14 +966,14 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     this.retroKit = createRetroMaterials(this.maxAniso);
     scene.add(this.extraGroup);
 
-    scene.background = new THREE.Color(0x130628);
-    this.fogRef = new THREE.FogExp2(0x110624, 0.026);
+    scene.background = new THREE.Color(0x060709);
+    this.fogRef = new THREE.FogExp2(0x060709, 0.026);
     scene.fog = this.fogRef;
 
-    // Deep purple/navy lab illumination that dims gently at 78s while keeping retrofuturist pink/violet lab depth readable
-    this.hemi = new THREE.HemisphereLight(0xa364ff, 0x160a2e, 0.72);
+    // Noir obsidian/steel lab illumination that dims gently at 78s while keeping depth readable
+    this.hemi = new THREE.HemisphereLight(0xb2c0d4, 0x0d0e12, 0.72);
     scene.add(this.hemi);
-    this.keyLight = new THREE.DirectionalLight(0xe6d8ff, 1.05);
+    this.keyLight = new THREE.DirectionalLight(0xeef2f6, 1.05);
     this.keyLight.position.set(3.2, 5.5, 2.4);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
@@ -981,15 +981,15 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     this.keyLight.shadow.camera.top = 4; this.keyLight.shadow.camera.bottom = -4;
     this.keyLight.shadow.bias = -0.0004;
     scene.add(this.keyLight);
-    this.fillLight = new THREE.DirectionalLight(0xff42b4, 0.52);
+    this.fillLight = new THREE.DirectionalLight(0x8b0a14, 0.48);
     this.fillLight.position.set(-3.5, 3.5, -2);
     scene.add(this.fillLight);
 
     for (const [lx, ly, lz, lcol, lint] of [
-      [-4.9, 2.8, -3.6, 0xff3ea8, 4.2],
-      [4.9, 2.8, -3.6, 0x9b4dff, 4.2],
-      [-5.1, 2.5, 3.8, 0xa848ff, 3.6],
-      [5.1, 2.5, 3.8, 0xff46bc, 3.6],
+      [-4.9, 2.8, -3.6, 0xa80b18, 4.0],
+      [4.9, 2.8, -3.6, 0x627c98, 4.0],
+      [-5.1, 2.5, 3.8, 0xd8882a, 3.4],
+      [5.1, 2.5, 3.8, 0x8b0a14, 3.4],
     ] as const) {
       const pl = new THREE.PointLight(lcol, lint, 11, 1.7);
       pl.position.set(lx, ly, lz);
@@ -1050,70 +1050,70 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
       x: number, y: number, z: number, r = 0) =>
       add(parent, r > 0 ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d), m, x, y, z);
 
-    // Deep navy-violet & oxblood architectural room surfaces (never dead black empty void)
-    const redRoom = mat(0x281244, 0.78);
-    trackFade(redRoom, 0x110722, 0.35, 0.14);
-    const redGloss = mat(0x21103a, 0.28);
-    trackFade(redGloss, 0x140a28, 0.45, 0.18);
-    const redSoft = mat(0x1a0b2e, 0.9);
-    trackFade(redSoft, 0x0b0516, 0.2, 0.08);
+    // Deep charcoal & oxblood architectural room surfaces (never dead black empty void)
+    const redRoom = mat(0x16181e, 0.78);
+    trackFade(redRoom, 0x0b0c10, 0.35, 0.14);
+    const redGloss = mat(0x1b1416, 0.28);
+    trackFade(redGloss, 0x0f0b0c, 0.45, 0.18);
+    const redSoft = mat(0x121418, 0.9);
+    trackFade(redSoft, 0x08090b, 0.2, 0.08);
     const bezelMat = mat(0xc4c4be, 0.38);
     trackEnv(bezelMat, 0.22);
     const chrome = mat(0x727888, 0.22, { metalness: 0.9 });
     trackEnv(chrome, 0.45);
 
-    // ---- Textured Japanese retrofuturist lab: iridescent tiled floor, architectural wall ribs, frosted pink & smoked glass bays
+    // ---- Textured noir lab: wet tiled floor, architectural wall ribs, crimson-backlit & smoked glass bays
     const floorTex = canvasTex(512, 512, (c) => {
-      c.fillStyle = '#180d30'; c.fillRect(0, 0, 512, 512);
+      c.fillStyle = '#0f1116'; c.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 2600; i++) {
-        c.fillStyle = i % 3 === 0 ? 'rgba(255,66,184,.18)' : i % 2 ? 'rgba(130,68,255,.2)' : 'rgba(24,14,48,.34)';
+        c.fillStyle = i % 3 === 0 ? 'rgba(168,16,28,.16)' : i % 2 ? 'rgba(110,130,160,.16)' : 'rgba(18,20,26,.34)';
         c.fillRect((i * 137) % 512, (i * 251) % 512, 2, 2);
       }
-      c.strokeStyle = 'rgba(164,88,255,.35)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(130,145,165,.32)'; c.lineWidth = 2;
       c.strokeRect(1, 1, 510, 510);
       c.beginPath(); c.moveTo(256, 0); c.lineTo(256, 512); c.stroke();
       c.beginPath(); c.moveTo(0, 256); c.lineTo(512, 256); c.stroke();
     }, true);
     floorTex.repeat.set(8, 8);
     D.push(floorTex);
-    const floorMat = mat(0x6440a8, 0.22, { map: floorTex, metalness: 0.28 });
-    trackFade(floorMat, 0x2a1850, 0.48, 0.24);
+    const floorMat = mat(0x3a404c, 0.22, { map: floorTex, metalness: 0.28 });
+    trackFade(floorMat, 0x1a1d24, 0.48, 0.24);
     const floor = add(scene, new THREE.CircleGeometry(7.2, 64), floorMat, 0, 0, 0.35);
     floor.rotation.x = -Math.PI / 2;
     floor.castShadow = false;
 
     const wallTex = canvasTex(512, 256, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 256);
-      g.addColorStop(0, '#1e0e40'); g.addColorStop(0.65, '#140930'); g.addColorStop(1, '#090418');
+      g.addColorStop(0, '#14171e'); g.addColorStop(0.65, '#0e1016'); g.addColorStop(1, '#07080b');
       c.fillStyle = g; c.fillRect(0, 0, 512, 256);
-      c.strokeStyle = 'rgba(255,70,192,.28)'; c.lineWidth = 2;
+      c.strokeStyle = 'rgba(168,16,28,.28)'; c.lineWidth = 2;
       c.beginPath(); c.moveTo(1, 0); c.lineTo(1, 256); c.stroke();
-      c.strokeStyle = 'rgba(130,72,255,.32)';
+      c.strokeStyle = 'rgba(120,140,165,.28)';
       c.beginPath(); c.moveTo(0, 196); c.lineTo(512, 196); c.stroke();
-      c.fillStyle = 'rgba(255,70,192,.14)';
+      c.fillStyle = 'rgba(168,16,28,.16)';
       c.fillRect(14, 24, 484, 6);
     }, true);
     wallTex.repeat.set(16, 1);
     D.push(wallTex);
-    const wallMat = mat(0x52348c, 0.72, { map: wallTex, side: THREE.BackSide });
-    trackFade(wallMat, 0x261448, 0.28, 0.14);
+    const wallMat = mat(0x2d323c, 0.72, { map: wallTex, side: THREE.BackSide });
+    trackFade(wallMat, 0x14171e, 0.28, 0.14);
     const wall = add(scene, new THREE.CylinderGeometry(7.2, 7.2, 5.2, 72, 1, true), wallMat, 0, 2.6, 0.35);
     wall.castShadow = false;
 
-    const coveMat = mat(0x1a0b36, 0.78);
-    trackFade(coveMat, 0x0c051c, 0.24, 0.12);
+    const coveMat = mat(0x101216, 0.78);
+    trackFade(coveMat, 0x07080a, 0.24, 0.12);
     const cove = add(scene, new THREE.TorusGeometry(7.05, 0.16, 10, 72), coveMat, 0, 0.02, 0.35);
     cove.rotation.x = Math.PI / 2;
     cove.castShadow = false;
 
-    const ceilingMat = mat(0x160a2e, 0.82);
-    trackFade(ceilingMat, 0x0a0418, 0.2, 0.08);
+    const ceilingMat = mat(0x0d0e12, 0.82);
+    trackFade(ceilingMat, 0x060708, 0.2, 0.08);
     const ceiling = add(scene, new THREE.CircleGeometry(7.2, 64), ceilingMat, 0, 5.2, 0.35);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.castShadow = false;
 
-    const lampMat = mat(0x461c6e, 0.35, { emissive: 0xb642ff, emissiveIntensity: 0.95 });
-    trackFade(lampMat, 0x220c42, 0.24, 0.12, 0.42);
+    const lampMat = mat(0x3a0c12, 0.35, { emissive: 0xa80b18, emissiveIntensity: 0.95 });
+    trackFade(lampMat, 0x1c0608, 0.24, 0.12, 0.42);
     for (const [r, tube] of [[1.5, 0.042], [2.9, 0.032], [4.6, 0.028]] as const) {
       const ring = add(scene, new THREE.TorusGeometry(r, tube, 8, 72), lampMat, 0, 5.14, 0.35);
       ring.rotation.x = Math.PI / 2;
@@ -1123,7 +1123,7 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
     // Perimeter computer-lab equipment ring (strictly outside max 4.45m camera orbit, visible inside 5.85m dome)
     if (this.retroKit) {
       const kit = this.retroKit;
-      // Frosted pink backlit panels & smoked glass partitions in alternating radial bays
+      // Frosted crimson backlit panels & smoked glass partitions in alternating radial bays
       const bayAngles = [0.42, 1.32, 2.18, 3.05, 3.92, 4.82, 5.68];
       bayAngles.forEach((ang, idx) => {
         const rx = Math.sin(ang) * 6.72;
@@ -1146,17 +1146,17 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
           0,
           sz,
           ang + Math.PI,
-          0xff3ea8,
-          0x9b4dff,
+          0xa80b18,
+          0xd8882a,
           0.95,
           2.55,
           0.72,
         );
       }
       for (const [ang, colA, colB] of [
-        [1.72, '#ff45b4', '#9b4dff'],
-        [3.48, '#ffd24d', '#ff45b4'],
-        [6.02, '#9b4dff', '#52e0ff'],
+        [1.72, '#a80b18', '#d8882a'],
+        [3.48, '#ffd24d', '#a80b18'],
+        [6.02, '#d8882a', '#52e0ff'],
       ] as const) {
         const tx = Math.sin(ang) * 6.85;
         const tz = 0.35 + Math.cos(ang) * 6.85;
@@ -1192,7 +1192,7 @@ void modifySplatColor(vec3 center, vec3 modelCenter, vec3 restCenter, uint splat
           Math.sin(ang) * 6.9,
           0.16,
           0.35 + Math.cos(ang) * 6.9,
-          li % 2 === 0 ? 0xff3ea5 : 0x9b4dff,
+          li % 2 === 0 ? 0xa80b18 : 0xd8882a,
           0,
           ang + Math.PI,
           0,

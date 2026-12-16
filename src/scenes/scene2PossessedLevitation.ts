@@ -1338,7 +1338,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     D.push(furnShMat, dresserSh.geometry, nsSh.geometry, chSh.geometry);
 
     // ---- Tall Dark-Walnut Bookshelves packed with books (kept strictly clear of camera paths)
-    const spinePalette = [0x6f2d2a, 0x30455e, 0x5c4a32, 0x395144, 0x4b3556, 0x86673d, 0x262f3b, 0x73422b];
+    const spinePalette = [0x6f2d2a, 0x30455e, 0x5c4a32, 0x395144, 0x5a2222, 0x86673d, 0x262f3b, 0x73422b];
     const spineMats = spinePalette.map((col) => {
       const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.68, metalness: 0.05 });
       D.push(m);

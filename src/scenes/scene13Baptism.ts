@@ -123,8 +123,8 @@ const POOL_FRAG = `
     }
 
     // 1) CLEAR SANCTUARY WATER (elliptical ripples + bright body meniscus + clear underwater shimmer)
-    vec3 waterDeep = vec3(0.03, 0.09, 0.18);
-    vec3 waterRefl = vec3(0.58, 0.45, 0.84);
+    vec3 waterDeep = vec3(0.03, 0.06, 0.11);
+    vec3 waterRefl = vec3(0.45, 0.56, 0.72);
     vec3 waterCol = mix(waterDeep, waterRefl, clamp(fres * 0.72 + skylightBand * 0.34, 0.0, 0.88));
     waterCol += vec3(0.58, 0.78, 1.0) * waveCaustic * 0.48;
     waterCol += vec3(0.92, 0.94, 1.0) * spotSpec * 0.72;
@@ -219,18 +219,18 @@ export class BaptismSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x090818);
-    scene.fog = new THREE.FogExp2(0x090818, 0.042);
+    scene.background = new THREE.Color(0x050507);
+    scene.fog = new THREE.FogExp2(0x050507, 0.042);
 
     const concrete = createDampConcreteTextures(this.maxAniso, 4, 4);
     const shadowTex = createContactShadowTexture();
     const retroKit = createRetroMaterials(this.maxAniso);
     this.disposables.push(concrete.map, concrete.roughnessMap, concrete.bumpMap, shadowTex, retroKit);
 
-    const hemi = new THREE.HemisphereLight(0xb288ff, 0x161026, 0.72);
+    const hemi = new THREE.HemisphereLight(0xa4b6cc, 0x0e0e12, 0.72);
     scene.add(hemi);
 
-    this.skylight = new THREE.SpotLight(0xffdbf2, 4.6, 15, Math.PI * 0.28, 0.52, 1.3);
+    this.skylight = new THREE.SpotLight(0xeef2fa, 4.6, 15, Math.PI * 0.28, 0.52, 1.3);
     this.skylight.position.set(0, 5.4, 0.4);
     this.skylight.target.position.set(0, 0.12, 0);
     this.skylight.castShadow = true;
@@ -244,7 +244,7 @@ export class BaptismSimulation implements RoomSimulation {
     const glowTex = getSharedSoftGlowTexture();
 
     const stoneMat = new THREE.MeshStandardMaterial({
-      color: 0x181c36,
+      color: 0x161920,
       map: masonry.map,
       roughnessMap: masonry.roughnessMap,
       bumpMap: masonry.bumpMap,
@@ -280,10 +280,10 @@ export class BaptismSimulation implements RoomSimulation {
     ceiling.position.set(0, 6.2, 0.2);
     scene.add(ceiling);
 
-    // Pink frosted skylight oculus + brushed gold trim
+    // Cold overcast skylight oculus + brushed gold trim
     const skyFrameGeo = new THREE.BoxGeometry(3.2, 0.28, 2.15);
     const skyGlassGeo = new THREE.PlaneGeometry(2.75, 1.75);
-    const skyGlassMat = new THREE.MeshBasicMaterial({ color: 0xffa6df });
+    const skyGlassMat = new THREE.MeshBasicMaterial({ color: 0xbac4d4 });
     const skyFrame = new THREE.Mesh(skyFrameGeo, retroKit.brushedGoldMat);
     skyFrame.position.set(0, 6.08, 0.35);
     scene.add(skyFrame);
@@ -292,7 +292,7 @@ export class BaptismSimulation implements RoomSimulation {
     skyGlass.position.set(0, 5.93, 0.35);
     scene.add(skyGlass);
 
-    // Deep purple velvet perimeter drapes & pilasters
+    // Dark perimeter drapes & pilasters
     const pilasterGeo = new THREE.BoxGeometry(0.45, 6.2, 0.36);
     for (const px of [-4.2, -1.9, 1.9, 4.2]) {
       const pil = new THREE.Mesh(pilasterGeo, stoneMat);
@@ -300,7 +300,7 @@ export class BaptismSimulation implements RoomSimulation {
       pil.castShadow = true;
       pil.receiveShadow = true;
       scene.add(pil);
-      addLedStrip(scene, 0.022, 5.2, 0.024, px, 3.1, -4.44, Math.abs(px) > 3 ? 0xff3ea5 : 0xa64dff);
+      addLedStrip(scene, 0.022, 5.2, 0.024, px, 3.1, -4.44, Math.abs(px) > 3 ? 0xa80b18 : 0xd8882a);
     }
 
     // Japanese retrofuturist sanctuary props: smoked glass partitions, pink lightboxes, velvet/corduroy pews, chrome jewelry cables, plaques, butterflies
@@ -395,14 +395,14 @@ export class BaptismSimulation implements RoomSimulation {
       cap.receiveShadow = true;
       scene.add(cap);
     });
-    addBaseboardBox(scene, 12.6, 0.16, 0.08, 0, 0.08, -4.76, 0, 0x1a1632, this.disposables);
+    addBaseboardBox(scene, 12.6, 0.16, 0.08, 0, 0.08, -4.76, 0, 0x14161a, this.disposables);
     for (const sx of [-1, 1]) {
-      addBaseboardBox(scene, 0.08, 0.16, 16, sx * 6.16, 0.08, 0.2, 0, 0x1a1632, this.disposables);
+      addBaseboardBox(scene, 0.08, 0.16, 16, sx * 6.16, 0.08, 0.2, 0, 0x14161a, this.disposables);
       addAirVent(scene, sx * 6.17, 0.48, -1.5, -sx * Math.PI / 2, 1.15);
     }
 
     const splashMat = new THREE.MeshPhysicalMaterial({
-      color: 0x1c142e,
+      color: 0x14181e,
       roughness: 0.08,
       metalness: 0.12,
       transparent: true,
@@ -444,7 +444,7 @@ export class BaptismSimulation implements RoomSimulation {
     // Corner sanctuary candles
     const candleGeo = new THREE.CylinderGeometry(0.025, 0.028, 0.24, 8);
     const flameGeo = new THREE.ConeGeometry(0.014, 0.055, 6);
-    const waxMat = new THREE.MeshStandardMaterial({ color: 0xe6d8f0, roughness: 0.65 });
+    const waxMat = new THREE.MeshStandardMaterial({ color: 0xe2dcd0, roughness: 0.65 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd28c });
     const candleGlowGeo = new THREE.PlaneGeometry(0.95, 0.95);
     const candleGlowMat = new THREE.MeshBasicMaterial({

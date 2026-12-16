@@ -177,18 +177,18 @@ export class CloneRoomSimulation implements RoomSimulation {
       });
     }
     // High side-wall telemetry screens & rear corridor bay machinery behind clones (z <= -13.6)
-    for (const [sz, col1, col2] of [[-3.6, '#26f2bd', '#d448ff'], [-8.6, '#3896ff', '#26f2bd'], [-13.6, '#d448ff', '#26f2bd']] as const) {
+    for (const [sz, col1, col2] of [[-3.6, '#26f2bd', '#d8882a'], [-8.6, '#3896ff', '#26f2bd'], [-13.6, '#a80b18', '#26f2bd']] as const) {
       addWallTelemetryScreen(scene, -3.41, 2.05, sz, Math.PI / 2, 0.92, 0.56, col1, col2);
       addWallTelemetryScreen(scene, 3.41, 2.05, sz, -Math.PI / 2, 0.92, 0.56, col2, col1);
     }
     for (const sx of [-1, 1]) {
-      addServerTelemetryRack(scene, sx * 2.9, 0, -14.8, -sx * Math.PI / 2, 0x26f2bd, 0xd448ff);
+      addServerTelemetryRack(scene, sx * 2.9, 0, -14.8, -sx * Math.PI / 2, 0x26f2bd, 0xd8882a);
       addIndustrialPumpTower(scene, sx * 2.85, 0, -17.2, -sx * Math.PI / 2, 0x3896ff);
-      addCryoMorgueWallBay(scene, sx * 1.45, 0, -18.95, 0, 0x26f2bd, 0xd448ff);
+      addCryoMorgueWallBay(scene, sx * 1.45, 0, -18.95, 0, 0x26f2bd, 0xa80b18);
     }
     addFlightCaseCluster(scene, 0, 0, -17.6, 0.12, 0x26f2bd);
     addLedStrip(scene, 6.2, 0.028, 0.028, 0, 3.35, -19.12, 0x26f2bd, 0, 0, 0, false);
-    addLedStrip(scene, 6.2, 0.022, 0.022, 0, 0.16, -19.12, 0xd448ff, 0, 0, 0, false);
+    addLedStrip(scene, 6.2, 0.022, 0.022, 0, 0.16, -19.12, 0xa80b18, 0, 0, 0, false);
 
     [-3.15, 3.15].forEach((gx) => {
       const grime = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 26), grimeMat);

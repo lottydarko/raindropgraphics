@@ -779,7 +779,7 @@ export function addWallTelemetryScreen(
   w = 0.88,
   h = 0.56,
   primaryHex = '#2ef2d0',
-  secondaryHex = '#e64cff',
+  secondaryHex = '#d8882a',
 ): THREE.Group {
   const { housingMat, boxGeo } = ensurePropPools();
   const g = new THREE.Group();
@@ -802,7 +802,7 @@ export function addServerTelemetryRack(
   z: number,
   ry: number,
   accentHex = 0x22e8d4,
-  secondaryHex = 0xd93cff,
+  secondaryHex = 0xb81220,
   w = 0.78,
   h = 2.25,
   d = 0.62,
@@ -844,7 +844,7 @@ export function addCryoMorgueWallBay(
   z: number,
   ry: number,
   accentHex = 0x2bf2ca,
-  secondaryHex = 0xd446ff,
+  secondaryHex = 0xb81220,
 ): THREE.Group {
   const { housingMat, steelMat } = ensurePropPools();
   const g = new THREE.Group();
@@ -1058,7 +1058,7 @@ export function createRetroMaterials(maxAniso: number): RetroMaterialKit {
   });
 
   const smokedGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x1a142d,
+    color: 0x0e1014,
     roughness: 0.08,
     metalness: 0.15,
     transparent: true,
@@ -1072,9 +1072,9 @@ export function createRetroMaterials(maxAniso: number): RetroMaterialKit {
   });
 
   const frostedPinkGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xff78c8,
-    emissive: 0xff2b9e,
-    emissiveIntensity: 1.15,
+    color: 0x9c1824,
+    emissive: 0x6b0812,
+    emissiveIntensity: 0.95,
     roughness: 0.42,
     metalness: 0.08,
     transparent: true,
@@ -1103,7 +1103,7 @@ export function createRetroMaterials(maxAniso: number): RetroMaterialKit {
   });
 
   const purpleVelvetMat = new THREE.MeshPhysicalMaterial({
-    color: 0x7626b8,
+    color: 0x6e0b16,
     map: velvet.map,
     roughnessMap: velvet.roughnessMap,
     bumpMap: velvet.bumpMap,
@@ -1112,7 +1112,7 @@ export function createRetroMaterials(maxAniso: number): RetroMaterialKit {
     metalness: 0.04,
     sheen: 0.95,
     sheenRoughness: 0.42,
-    sheenColor: new THREE.Color(0xff5ed2),
+    sheenColor: new THREE.Color(0xc42834),
   });
 
   const greenCorduroyMat = new THREE.MeshPhysicalMaterial({
@@ -1269,8 +1269,8 @@ export function addSmokedGlassPartition(
   addScaledBox(g, kit.brushedGoldMat, w + 0.08, 0.07, 0.1, 0, -h * 0.5, 0);
   addScaledBox(g, kit.chromeMat, 0.045, h, 0.07, -w * 0.5, 0, 0);
   addScaledBox(g, kit.chromeMat, 0.045, h, 0.07, w * 0.5, 0, 0);
-  addScaledBox(g, getPooledLedMat(0xa838ff), w - 0.08, 0.018, 0.022, 0, h * 0.5 - 0.04, 0.032);
-  addScaledBox(g, getPooledLedMat(0xff2da4), w - 0.08, 0.018, 0.022, 0, -h * 0.5 + 0.05, 0.032);
+  addScaledBox(g, getPooledLedMat(0xd49a38), w - 0.08, 0.018, 0.022, 0, h * 0.5 - 0.04, 0.032);
+  addScaledBox(g, getPooledLedMat(0xb81220), w - 0.08, 0.018, 0.022, 0, -h * 0.5 + 0.05, 0.032);
   parent.add(g);
   return g;
 }
@@ -1320,11 +1320,11 @@ function getHoloButterflyWingTex(): THREE.CanvasTexture {
   if (_holoButterflyTex) return _holoButterflyTex;
   const [cv, ctx] = createTexCanvas(128, 128);
   ctx.clearRect(0, 0, 128, 128);
-  // Stylized luminous holographic butterfly forewing + hindwing silhouette
+  // Stylized luminous holographic butterfly forewing + hindwing silhouette (gold/crimson/steel)
   const grad = ctx.createRadialGradient(28, 60, 4, 62, 62, 80);
   grad.addColorStop(0, 'rgba(255, 224, 96, 0.95)');
-  grad.addColorStop(0.35, 'rgba(255, 58, 178, 0.9)');
-  grad.addColorStop(0.75, 'rgba(138, 60, 255, 0.78)');
+  grad.addColorStop(0.35, 'rgba(184, 18, 32, 0.9)');
+  grad.addColorStop(0.75, 'rgba(180, 198, 220, 0.78)');
   grad.addColorStop(1, 'rgba(56, 200, 255, 0.0)');
   ctx.fillStyle = grad;
 
@@ -1364,7 +1364,7 @@ export function addHologramButterflies(
   const wingGeo = new THREE.PlaneGeometry(0.14, 0.14);
   wingGeo.translate(0.07, 0, 0);
 
-  const palette = [0xff4cc4, 0xb85cff, 0xffe066, 0x52e0ff];
+  const palette = [0xc81c28, 0xb8c4d4, 0xffe066, 0x52e0ff];
   interface ButterflyItem {
     pivot: THREE.Group;
     leftW: THREE.Mesh;

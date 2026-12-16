@@ -86,6 +86,25 @@ export interface NamedTextureEntry {
   texture: THREE.Texture;
 }
 
+export interface PbrTextureSet {
+  baseName: string;
+  map?: THREE.Texture;
+  normalMap?: THREE.Texture;
+  roughnessMap?: THREE.Texture;
+  emissiveMap?: THREE.Texture;
+  aoMap?: THREE.Texture;
+}
+
+export interface EmpireStudioAssets {
+  alphaImg: HTMLImageElement | null;
+  maskImg: HTMLImageElement | null;
+  originalImg: HTMLImageElement | null;
+  alphaName: string | null;
+  maskName: string | null;
+  originalName: string | null;
+  referenceName: string | null;
+}
+
 export interface FailedAssetEntry {
   name: string;
   reason: string;
@@ -195,6 +214,20 @@ export interface AssetStatus {
   dirtbikeRiderNames: string[];
   courtCount: number;
   courtNames: string[];
+  hdriCount: number;
+  hdriNames: string[];
+  skyCount: number;
+  skyNames: string[];
+  skylineCount: number;
+  skylineNames: string[];
+  pbrCount: number;
+  pbrNames: string[];
+  spriteCount: number;
+  spriteNames: string[];
+  infraGlbCount: number;
+  infraGlbNames: string[];
+  empireStudioReady: boolean;
+  empireStudioNames: string[];
   failedFiles: FailedAssetEntry[];
   notice: string | null;
   restoringFromDb: boolean;
@@ -515,6 +548,21 @@ export class AssetStore {
   public signTextures: NamedTextureEntry[] = [];
   public geminiTextures: Record<string, THREE.Texture> = {};
   public customTextures: NamedTextureEntry[] = [];
+  public hdriTextures: NamedTextureEntry[] = [];
+  public skyTextures: NamedTextureEntry[] = [];
+  public skylineTextures: NamedTextureEntry[] = [];
+  public pbrTextures: Record<string, NamedTextureEntry> = {};
+  public spriteTextures: NamedTextureEntry[] = [];
+  public infraGlbs: Record<string, LoadedGlbModel> = {};
+  public empireStudio: EmpireStudioAssets = {
+    alphaImg: null,
+    maskImg: null,
+    originalImg: null,
+    alphaName: null,
+    maskName: null,
+    originalName: null,
+    referenceName: null,
+  };
   public referenceSketches: string[] = [...BUNDLED_REFERENCE_SKETCHES];
   private monarchUrls: string[] = [];
   private empireVideoUrl: string | null = null;
@@ -567,6 +615,20 @@ export class AssetStore {
     dirtbikeRiderNames: [],
     courtCount: 0,
     courtNames: [],
+    hdriCount: 0,
+    hdriNames: [],
+    skyCount: 0,
+    skyNames: [],
+    skylineCount: 0,
+    skylineNames: [],
+    pbrCount: 0,
+    pbrNames: [],
+    spriteCount: 0,
+    spriteNames: [],
+    infraGlbCount: 0,
+    infraGlbNames: [],
+    empireStudioReady: false,
+    empireStudioNames: [],
     failedFiles: [],
     notice: null,
     restoringFromDb: false,
@@ -593,7 +655,69 @@ export class AssetStore {
     return loader;
   }
 
-  public getMissingAssetReport(scope: 'all' | 'intro' | 'dirtbikes' = 'all'): {
+  public getInfraGlb(nameFragment: string): LoadedGlbModel | null {
+    const q = nameFragment.toLowerCase();
+    for (const [k, v] of Object.entries(this.infraGlbs)) {
+      if (k.includes(q)) return v;
+    }
+    return null;
+  }
+
+  public getSkyTexture(nameFragment?: string): THREE.Texture | null {
+    if (this.skyTextures.length === 0) return null;
+    if (!nameFragment) return this.skyTextures[0].texture;
+    const q = nameFragment.toLowerCase();
+    return (this.skyTextures.find((s) => s.key.includes(q)) ?? this.skyTextures[0]).texture;
+  }
+
+  public getSkylineTexture(nameFragment?: string): THREE.Texture | null {
+    if (this.skylineTextures.length === 0) return null;
+    if (!nameFragment) return this.skylineTextures[0].texture;
+    const q = nameFragment.toLowerCase();
+    return (this.skylineTextures.find((s) => s.key.includes(q)) ?? this.skylineTextures[0]).texture;
+  }
+
+  public getSpriteTexture(nameFragment?: string): THREE.Texture | null {
+    if (this.spriteTextures.length === 0) return null;
+    if (!nameFragment) return this.spriteTextures[0].texture;
+    const q = nameFragment.toLowerCase();
+    return (this.spriteTextures.find((s) => s.key.includes(q)) ?? this.spriteTextures[0]).texture;
+  }
+
+  public getPbrTexture(nameFragment: string): THREE.Texture | null {
+    const q = nameFragment.toLowerCase();
+    for (const [k, entry] of Object.entries(this.pbrTextures)) {
+      if (k.includes(q)) return entry.texture;
+    }
+    const customMatch = this.customTextures.find((t) => t.key.includes(q));
+    return customMatch ? customMatch.texture : null;
+  }
+
+  public getPbrSet(prefixFragment: string): PbrTextureSet {
+    const q = prefixFragment.toLowerCase();
+    const set: PbrTextureSet = { baseName: prefixFragment };
+    const entries = [
+      ...Object.values(this.pbrTextures),
+      ...this.customTextures,
+    ];
+    for (const entry of entries) {
+      if (!entry.key.includes(q)) continue;
+      if (/(normal|nor_gl|nrm)/.test(entry.key)) set.normalMap = set.normalMap ?? entry.texture;
+      else if (/(rough|rgh)/.test(entry.key)) set.roughnessMap = set.roughnessMap ?? entry.texture;
+      else if (/(emissive|emit|glow|illum)/.test(entry.key)) set.emissiveMap = set.emissiveMap ?? entry.texture;
+      else if (/(\bao\b|_ao\.|ambient)/.test(entry.key)) set.aoMap = set.aoMap ?? entry.texture;
+      else set.map = set.map ?? entry.texture;
+    }
+    return set;
+  }
+
+  public getPrimaryHdri(): THREE.Texture | null {
+    if (this.hdriTextures.length === 0) return null;
+    const preferred = this.hdriTextures.find((h) => /kloppenheim|kloofendal|night|storm|overcast/i.test(h.key));
+    return (preferred ?? this.hdriTextures[0]).texture;
+  }
+
+  public getMissingAssetReport(scope: 'all' | 'intro' | 'dirtbikes' | 'empire3d' | 'stairs' = 'all'): {
     missingCritical: string[];
     missingRecommended: string[];
   } {
@@ -621,15 +745,36 @@ export class AssetStore {
     }
 
     if (!this.audioElement && !this.videoElement) missingCritical.push('raindrops-2.wav');
-    if (!this.heroSplat && !this.lottySplat) missingCritical.push('hero.vsplat / lotty.vsplat');
-    if (!this.clips.standingIdle) missingRecommended.push('standing-idle.glb');
+    if (scope !== 'empire3d' && scope !== 'stairs') {
+      if (!this.heroSplat && !this.lottySplat) missingCritical.push('hero.vsplat / lotty.vsplat');
+      if (!this.clips.standingIdle) missingRecommended.push('standing-idle.glb');
+    }
+
+    if (scope === 'all' || scope === 'empire3d') {
+      if (!this.empireStudio.alphaImg) missingCritical.push('empire-logo-alpha-2048.png');
+      if (!this.empireStudio.maskImg) missingRecommended.push('empire-logo-mask-2048.png');
+      if (!this.empireStudio.originalImg) missingRecommended.push('empire-logo-transparent-original.png');
+    }
 
     if (scope === 'all' || scope === 'intro') {
       if (!this.empireVideoTexture) missingCritical.push('empire-intro-v2.mp4');
       if (!this.argVideoTexture) missingCritical.push('sign-arg-management-90s.mp4');
-      if (!this.brandTextures.hollywoodPack) missingCritical.push('3.png');
       if (this.baddieGlbs.length === 0) missingCritical.push('baddie-blonde-phone-meshy.glb');
-      if (this.crowdGlbs.length === 0) missingRecommended.push('crowd-*.glb');
+      if (this.crowdGlbs.length === 0) missingCritical.push('crowd-*.glb');
+
+      const infraKeys = new Set(Object.keys(this.infraGlbs));
+      if (![...infraKeys].some((k) => k.includes('viaduct'))) missingRecommended.push('model-viaduct-span.glb');
+      if (![...infraKeys].some((k) => k.includes('guard-rail'))) missingRecommended.push('model-guard-rail-section.glb');
+      if (![...infraKeys].some((k) => k.includes('metro-driving') || k.includes('train-subway'))) {
+        missingRecommended.push('model-metro-driving-car.glb');
+      }
+      if (![...infraKeys].some((k) => k.includes('tunnel-portal'))) missingRecommended.push('model-tunnel-portal-slab-track.glb');
+      if (this.skyTextures.length === 0) {
+        missingRecommended.push('sky-*.jpg');
+      }
+      if (this.skylineTextures.length === 0) {
+        missingRecommended.push('skyline-dark-night-manila.jpg');
+      }
     }
 
     if (scope === 'all' || scope === 'intro' || scope === 'dirtbikes') {
@@ -969,6 +1114,28 @@ export class AssetStore {
     );
   }
 
+  private isEmpireStudioFilename(lower: string): boolean {
+    return (
+      /empire[-_ ]logo[-_ ]?(alpha|mask|transparent)/i.test(lower) ||
+      /empire_distribution_logo/i.test(lower)
+    );
+  }
+
+  private isInfraGlbFilename(lower: string): boolean {
+    return (
+      /^model[-_]/i.test(lower) ||
+      /(viaduct|guard[-_ ]?rail|barrier|streetlight|traffic[-_ ]?cone|metro[-_ ]?driving|high[-_ ]?speed[-_ ]?power|train[-_ ]?subway|train[-_ ]?track|rail[-_ ]?track|tunnel[-_ ]?portal|signal[-_ ]?gantry)/.test(
+        lower,
+      )
+    );
+  }
+
+  private isPbrRealismTextureFilename(lower: string): boolean {
+    return /^(facade|ground|tex-metal|tex-all-metal|tex-road|tex-asphalt|tex-concrete|tex-roof|tex-brick|tex-plaster|tex-tiles|tex-corrugated)[-_]/i.test(
+      lower,
+    );
+  }
+
   public async loadAutoSortedFiles(
     files: FileList | File[],
     persist = true,
@@ -985,6 +1152,7 @@ export class AssetStore {
     const crowdGlbQueue: File[] = [];
     const baddieGlbQueue: File[] = [];
     const propGlbQueue: File[] = [];
+    const infraGlbQueue: File[] = [];
     const dirtbikeGlbQueue: File[] = [];
     const dirtbikeRiderGlbQueue: File[] = [];
     const courtGlbQueue: File[] = [];
@@ -1001,7 +1169,12 @@ export class AssetStore {
         }
 
         if (/courtside/.test(lower)) {
-          // COURTSIDE sign removed per project rules — ignore silently
+          // COURTSIDE sign excluded per project rules
+          continue;
+        }
+
+        if (this.isEmpireStudioFilename(lower)) {
+          await this.loadEmpireStudioAssetFile(file, persist);
           continue;
         }
 
@@ -1017,6 +1190,9 @@ export class AssetStore {
 
         if (ext === 'zip' && zipDepth === 0) {
           await this.loadZipArchive(file, persist);
+        } else if (ext === 'hdr' || ext === 'exr') {
+          // .hdr/.exr skipped cleanly: sky dome uses realism-pack JPGs (sky-*.jpg)
+          continue;
         } else if (ext === 'spz') {
           await this.loadRoomFile(file, persist);
         } else if (ext === 'vsplat') {
@@ -1043,6 +1219,8 @@ export class AssetStore {
             dirtbikeGlbQueue.push(file);
           } else if (/(court|hoop|basketball|backboard)/.test(lower)) {
             courtGlbQueue.push(file);
+          } else if (this.isInfraGlbFilename(lower)) {
+            infraGlbQueue.push(file);
           } else if (/^prop[-_.]/.test(lower) || lower.includes('/prop-')) {
             propGlbQueue.push(file);
           } else if (/(crowd|audience|person|pedestrian|fan|rider|player|people)/.test(lower)) {
@@ -1061,6 +1239,14 @@ export class AssetStore {
           const isPack3 = /^3\.(png|jpg|jpeg|webp)$/i.test(lower);
           if (lower.includes('-bw')) {
             imageQueue.push(file);
+          } else if (/^skyline[-_]/i.test(lower)) {
+            await this.loadRealismImageEntry(file, 'skyline', persist);
+          } else if (/^sky(dome)?[-_]/i.test(lower)) {
+            await this.loadRealismImageEntry(file, 'sky', persist);
+          } else if (/^sprite[-_]/i.test(lower)) {
+            await this.loadRealismImageEntry(file, 'sprite', persist);
+          } else if (this.isPbrRealismTextureFilename(lower)) {
+            await this.loadRealismImageEntry(file, 'pbr', persist);
           } else if (/^plaque[-_]/i.test(lower) || /(album|cover|plaque|vinyl|lp|sleeve)/.test(lower)) {
             albumQueue.push(file);
           } else if (/^tex[-_]/i.test(lower)) {
@@ -1108,6 +1294,11 @@ export class AssetStore {
     if (crowdGlbQueue.length > 0) {
       for (const f of crowdGlbQueue) {
         try { await this.loadPersonGlbFile(f, 'crowd', persist); } catch (err) { failures.push({ name: f.name, reason: err instanceof Error ? err.message : String(err) }); }
+      }
+    }
+    if (infraGlbQueue.length > 0) {
+      for (const f of infraGlbQueue) {
+        try { await this.loadInfraGlbFile(f, persist); } catch (err) { failures.push({ name: f.name, reason: err instanceof Error ? err.message : String(err) }); }
       }
     }
     if (propGlbQueue.length > 0) {
@@ -1511,6 +1702,167 @@ export class AssetStore {
     }
     if (persist) {
       await saveStoredAsset(`${role}-glb:${file.name}`, file.name, file.type || 'model/gltf-binary', buf);
+      this.status.hasSavedCache = true;
+    }
+    this.emit();
+  }
+
+  public async loadHdriFile(_file: File, _ext: string, _persist = true): Promise<void> {
+    // Unsupported .hdr/.exr skipped cleanly so failedFiles stays zero; sky dome uses JPGs.
+  }
+
+  public async loadInfraGlbFile(file: File, persist = true): Promise<void> {
+    const buf = await file.arrayBuffer();
+    const loader = this.createGltfLoader();
+    const gltf = await loader.parseAsync(buf, '');
+    const box = new THREE.Box3().setFromObject(gltf.scene);
+    const wrapper = new THREE.Group();
+    if (!box.isEmpty()) {
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+      gltf.scene.position.x -= center.x;
+      gltf.scene.position.z -= center.z;
+      gltf.scene.position.y -= box.min.y;
+    }
+    wrapper.add(gltf.scene);
+    const finalBox = new THREE.Box3().setFromObject(wrapper);
+    const finalSize = new THREE.Vector3();
+    finalBox.getSize(finalSize);
+    wrapper.userData.boxSize = finalSize;
+
+    const key = file.name.toLowerCase();
+    this.infraGlbs[key] = { key, filename: file.name, scene: wrapper, animations: gltf.animations };
+    const names = Object.values(this.infraGlbs)
+      .map((m) => m.filename)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    this.status.infraGlbCount = names.length;
+    this.status.infraGlbNames = names;
+    if (persist) {
+      await saveStoredAsset(`infra-glb:${file.name}`, file.name, file.type || 'model/gltf-binary', buf);
+      this.status.hasSavedCache = true;
+    }
+    this.emit();
+  }
+
+  public async loadRealismImageEntry(
+    file: File,
+    kind: 'sky' | 'skyline' | 'pbr' | 'sprite',
+    persist = true,
+  ): Promise<void> {
+    const buf = await file.arrayBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'image/png' }));
+    const img = await this.loadImageElement(url);
+    if (!img) {
+      URL.revokeObjectURL(url);
+      throw new Error(`Unreadable ${kind} image`);
+    }
+    this.monarchUrls.push(url);
+    const lower = file.name.toLowerCase();
+    const isLinearDataMap =
+      kind === 'pbr' && /(normal|nor_gl|nrm|rough|rgh|\bao\b|_ao\.|metal|bump|disp|height)/i.test(lower);
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = isLinearDataMap ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+    tex.wrapS = kind === 'sky' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.wrapT = kind === 'sky' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+
+    if (kind === 'sky') {
+      const idx = this.skyTextures.findIndex((s) => s.key === lower);
+      if (idx >= 0) {
+        this.skyTextures[idx].texture.dispose();
+        this.skyTextures[idx] = { key: lower, filename: file.name, texture: tex };
+      } else {
+        this.skyTextures.push({ key: lower, filename: file.name, texture: tex });
+      }
+      this.skyTextures.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }));
+      this.status.skyCount = this.skyTextures.length;
+      this.status.skyNames = this.skyTextures.map((s) => s.filename);
+    } else if (kind === 'skyline') {
+      const idx = this.skylineTextures.findIndex((s) => s.key === lower);
+      if (idx >= 0) {
+        this.skylineTextures[idx].texture.dispose();
+        this.skylineTextures[idx] = { key: lower, filename: file.name, texture: tex };
+      } else {
+        this.skylineTextures.push({ key: lower, filename: file.name, texture: tex });
+      }
+      this.skylineTextures.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }));
+      this.status.skylineCount = this.skylineTextures.length;
+      this.status.skylineNames = this.skylineTextures.map((s) => s.filename);
+    } else if (kind === 'sprite') {
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      const idx = this.spriteTextures.findIndex((s) => s.key === lower);
+      if (idx >= 0) {
+        this.spriteTextures[idx].texture.dispose();
+        this.spriteTextures[idx] = { key: lower, filename: file.name, texture: tex };
+      } else {
+        this.spriteTextures.push({ key: lower, filename: file.name, texture: tex });
+      }
+      this.spriteTextures.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }));
+      this.status.spriteCount = this.spriteTextures.length;
+      this.status.spriteNames = this.spriteTextures.map((s) => s.filename);
+    } else {
+      if (this.pbrTextures[lower]) this.pbrTextures[lower].texture.dispose();
+      this.pbrTextures[lower] = { key: lower, filename: file.name, texture: tex };
+      const names = Object.values(this.pbrTextures)
+        .map((e) => e.filename)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      this.status.pbrCount = names.length;
+      this.status.pbrNames = names;
+    }
+
+    if (persist) {
+      await saveStoredAsset(`${kind}:${file.name}`, file.name, file.type || 'image/png', buf);
+      this.status.hasSavedCache = true;
+    }
+    this.emit();
+  }
+
+  public async loadEmpireStudioAssetFile(file: File, persist = true): Promise<void> {
+    const lower = file.name.toLowerCase();
+    if (/empire_distribution_logo/i.test(lower)) {
+      this.empireStudio.referenceName = file.name;
+      if (!this.referenceSketches.includes(file.name)) {
+        this.referenceSketches.push(file.name);
+        this.status.sketchRefCount = this.referenceSketches.length;
+        this.status.sketchRefNames = [...this.referenceSketches];
+      }
+      this.emit();
+      return;
+    }
+
+    const buf = await file.arrayBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: file.type || 'image/png' }));
+    const img = await this.loadImageElement(url);
+    if (!img) {
+      URL.revokeObjectURL(url);
+      throw new Error(`Unreadable EMPIRE studio image ${file.name}`);
+    }
+    this.monarchUrls.push(url);
+
+    if (lower.includes('alpha')) {
+      this.empireStudio.alphaImg = img;
+      this.empireStudio.alphaName = file.name;
+    } else if (lower.includes('mask')) {
+      this.empireStudio.maskImg = img;
+      this.empireStudio.maskName = file.name;
+    } else if (lower.includes('transparent') || lower.includes('original')) {
+      this.empireStudio.originalImg = img;
+      this.empireStudio.originalName = file.name;
+    }
+
+    const loadedNames = [
+      this.empireStudio.alphaName,
+      this.empireStudio.maskName,
+      this.empireStudio.originalName,
+    ].filter((x): x is string => Boolean(x));
+    this.status.empireStudioNames = loadedNames;
+    this.status.empireStudioReady = Boolean(this.empireStudio.alphaImg || this.empireStudio.maskImg);
+
+    if (persist) {
+      await saveStoredAsset(`empire-studio:${file.name}`, file.name, file.type || 'image/png', buf);
       this.status.hasSavedCache = true;
     }
     this.emit();
@@ -2032,6 +2384,26 @@ export class AssetStore {
     this.geminiTextures = {};
     this.customTextures.forEach((s) => s.texture.dispose());
     this.customTextures = [];
+    this.hdriTextures.forEach((h) => h.texture.dispose());
+    this.hdriTextures = [];
+    this.skyTextures.forEach((s) => s.texture.dispose());
+    this.skyTextures = [];
+    this.skylineTextures.forEach((s) => s.texture.dispose());
+    this.skylineTextures = [];
+    Object.values(this.pbrTextures).forEach((p) => p.texture.dispose());
+    this.pbrTextures = {};
+    this.spriteTextures.forEach((s) => s.texture.dispose());
+    this.spriteTextures = [];
+    this.infraGlbs = {};
+    this.empireStudio = {
+      alphaImg: null,
+      maskImg: null,
+      originalImg: null,
+      alphaName: null,
+      maskName: null,
+      originalName: null,
+      referenceName: null,
+    };
     if (this.empireVideoTexture) {
       this.empireVideoTexture.dispose();
       this.empireVideoTexture = null;

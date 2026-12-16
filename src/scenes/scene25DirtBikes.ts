@@ -22,6 +22,79 @@ function seededRand(seed: number): () => number {
   };
 }
 
+const SKY_DOME_VERT = `
+  varying vec3 vWorldDir;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldDir = normalize(position);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const SKY_DOME_FRAG = `
+  uniform float uTime;
+  uniform float uSpaceMix;
+  uniform sampler2D uSkyTex;
+  uniform float uHasSkyTex;
+  varying vec3 vWorldDir;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+
+  float noise2(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
+  float fbm(vec2 p) {
+    float v = 0.0;
+    float amp = 0.5;
+    for (int i = 0; i < 4; i++) {
+      v += amp * noise2(p);
+      p = p * 2.03 + vec2(13.7, 8.9);
+      amp *= 0.5;
+    }
+    return v;
+  }
+
+  void main() {
+    vec3 dir = normalize(vWorldDir);
+    float elev = max(0.0, dir.y);
+    float angle = atan(dir.z, dir.x);
+    vec2 cloudUv = dir.xz / (elev + 0.24);
+    float n1 = fbm(cloudUv * 0.9 + vec2(uTime * 0.015, -uTime * 0.011));
+    float n2 = fbm(cloudUv * 2.2 - vec2(uTime * 0.028, uTime * 0.016) + n1 * 0.8);
+    float strata = smoothstep(0.26, 0.84, n1 * 0.62 + n2 * 0.38);
+
+    vec3 zenithCol = vec3(0.008, 0.010, 0.013);
+    vec3 cloudCol = vec3(0.032, 0.036, 0.044);
+    vec3 crimsonGlow = vec3(0.20, 0.016, 0.022);
+    float horizonBand = exp(-abs(dir.y) * 5.6);
+    vec3 col = mix(zenithCol, cloudCol, strata * smoothstep(0.0, 0.28, elev + 0.14));
+    col += crimsonGlow * horizonBand * (0.45 + 0.55 * n1);
+
+    if (uHasSkyTex > 0.5) {
+      vec2 skyUv = vec2(angle / 6.2831853 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+      vec3 texCol = texture2D(uSkyTex, skyUv).rgb;
+      float lum = dot(texCol, vec3(0.299, 0.587, 0.114));
+      vec3 gradedSky = mix(texCol * vec3(0.76, 0.54, 0.54), vec3(lum * 0.64, lum * 0.20, lum * 0.20), 0.25);
+      col = mix(col, gradedSky * 0.72 + crimsonGlow * horizonBand * 0.5, smoothstep(-0.08, 0.42, dir.y) * 0.76);
+    }
+
+    col = mix(col, vec3(0.004, 0.005, 0.008), uSpaceMix * 0.92);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
 export const DIRT_BIKES_CYCLE_SEC = 24.0;
 
 type BikeRole = 'lead-pack' | 'street-meet' | 'city-ramp';
@@ -100,7 +173,15 @@ export class DirtBikesSimulation implements RoomSimulation {
   private crowdContainer = new THREE.Group();
   private propsContainer = new THREE.Group();
   private courtContainer = new THREE.Group();
+  private infraContainer = new THREE.Group();
   private instancedCrowd!: InstancedCrowdSystem;
+
+  private skyDome!: THREE.Mesh;
+  private skyMat!: THREE.ShaderMaterial;
+  private skylineRingMesh!: THREE.Mesh;
+  private skylineMat!: THREE.MeshBasicMaterial;
+  private roadMat!: THREE.MeshStandardMaterial;
+  private roofCapMat!: THREE.MeshStandardMaterial;
 
   private cloudDeckGroup = new THREE.Group();
   private cloudPuffs: { mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; speed: number; phase: number }[] = [];
@@ -123,8 +204,8 @@ export class DirtBikesSimulation implements RoomSimulation {
   private camSmoothFov = 50;
   private camInit = false;
 
-  private readonly cityBg = new THREE.Color(0x070412);
-  private readonly stratBg = new THREE.Color(0x02020a);
+  private readonly cityBg = new THREE.Color(0x040406);
+  private readonly stratBg = new THREE.Color(0x020203);
   private readonly workColor = new THREE.Color();
 
   private readonly _tmpPos = new THREE.Vector3();
@@ -162,8 +243,8 @@ export class DirtBikesSimulation implements RoomSimulation {
     camera.updateProjectionMatrix();
     this.camInit = false;
 
-    scene.background = new THREE.Color(0x070412);
-    scene.fog = new THREE.FogExp2(0x100720, 0.0046);
+    scene.background = new THREE.Color(0x040406);
+    scene.fog = new THREE.FogExp2(0x060609, 0.0044);
     scene.add(this.root);
 
     this.bikes = [];
@@ -171,6 +252,42 @@ export class DirtBikesSimulation implements RoomSimulation {
     this.butterflies = [];
     this.cloudPuffs = [];
     this.facadeMats = [];
+
+    this.skyMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        vertexShader: SKY_DOME_VERT,
+        fragmentShader: SKY_DOME_FRAG,
+        uniforms: {
+          uTime: { value: 0 },
+          uSpaceMix: { value: 0 },
+          uSkyTex: { value: null },
+          uHasSkyTex: { value: 0 },
+        },
+        side: THREE.BackSide,
+        depthWrite: false,
+      }),
+    );
+    this.skyDome = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(410, 32, 20)), this.skyMat);
+    this.skyDome.name = 'DirtBikeSkyDome';
+    this.root.add(this.skyDome);
+
+    this.skylineMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.BackSide,
+        transparent: true,
+        opacity: 0.72,
+        fog: false,
+        depthWrite: false,
+      }),
+    );
+    this.skylineRingMesh = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(390, 390, 125, 48, 1, true)),
+      this.skylineMat,
+    );
+    this.skylineRingMesh.position.set(0, 28, -40);
+    this.skylineRingMesh.visible = false;
+    this.root.add(this.skylineRingMesh);
 
     this.instancedCrowd = new InstancedCrowdSystem();
     this.root.add(this.instancedCrowd.group);
@@ -180,35 +297,35 @@ export class DirtBikesSimulation implements RoomSimulation {
     const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
 
     const chromeMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xeaf0ff, metalness: 0.92, roughness: 0.18 }),
+      new THREE.MeshStandardMaterial({ color: 0xdce2ea, metalness: 0.9, roughness: 0.2 }),
     );
     const darkMetalMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x1a1526, metalness: 0.68, roughness: 0.36 }),
+      new THREE.MeshStandardMaterial({ color: 0x14161b, metalness: 0.68, roughness: 0.36 }),
     );
-    const pinkGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xff36bd }));
-    const violetGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x9b44ff }));
-    const goldGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xffd356 }));
-    const cyanGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x4de6ff }));
+    const crimsonGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xc81422 }));
+    const steelGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x7c8ea4 }));
+    const goldGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xd8882a }));
+    const iceGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x5c84a2 }));
     const glassBoardMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x261248,
-        metalness: 0.12,
+        color: 0x161b24,
+        metalness: 0.14,
         roughness: 0.08,
         transparent: true,
-        opacity: 0.38,
+        opacity: 0.42,
         clearcoat: 1.0,
         depthWrite: false,
       }),
     );
 
-    // Warm South LA streetlamp + cool twilight sky + violet rim
-    this.root.add(new THREE.HemisphereLight(0xb274ff, 0x1a0e2e, 1.02));
-    const sodiumKey = new THREE.DirectionalLight(0xffb878, 1.48);
+    // Dark obsidian streetlamp + cold twilight zenith + blood crimson rim
+    this.root.add(new THREE.HemisphereLight(0x4a5260, 0x0c0b0e, 0.92));
+    const sodiumKey = new THREE.DirectionalLight(0xffb46e, 1.38);
     sodiumKey.position.set(24, 52, 32);
     this.root.add(sodiumKey);
-    const neonRim = new THREE.DirectionalLight(0xb054ff, 1.32);
-    neonRim.position.set(-28, 38, -64);
-    this.root.add(neonRim);
+    const crimsonRim = new THREE.DirectionalLight(0xb81822, 1.18);
+    crimsonRim.position.set(-28, 38, -64);
+    this.root.add(crimsonRim);
 
     // -------------------------------------------------------------------------
     // 1. MASSIVE CITY ASPHALT DECK (`x: -115..+115`, `z: -185..+105`)
@@ -216,10 +333,10 @@ export class DirtBikesSimulation implements RoomSimulation {
     //    South Half (`z: -165..+10`) = GIANT BASKETBALL CITY (7 courts + blocks + mega ramps)
     // -------------------------------------------------------------------------
     const roadTex = this.createBoulevardAsphaltTexture(maxAniso);
-    const roadMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.38, metalness: 0.32 }),
+    this.roadMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.42, metalness: 0.28 }),
     );
-    const groundDeck = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(240, 295)), roadMat);
+    const groundDeck = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(240, 295)), this.roadMat);
     groundDeck.rotation.x = -Math.PI * 0.5;
     groundDeck.position.set(0, -0.02, -40);
     this.root.add(groundDeck);
@@ -230,8 +347,8 @@ export class DirtBikesSimulation implements RoomSimulation {
       this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.createGrandAvenueTexture(maxAniso),
-          roughness: 0.34,
-          metalness: 0.34,
+          roughness: 0.36,
+          metalness: 0.3,
         }),
       ),
     );
@@ -259,18 +376,19 @@ export class DirtBikesSimulation implements RoomSimulation {
     // -------------------------------------------------------------------------
     const barrierTex = this.createOuterAsphaltTexture(maxAniso);
     const barrierMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: barrierTex, color: 0x3b314f, roughness: 0.7, metalness: 0.25 }),
+      new THREE.MeshStandardMaterial({ map: barrierTex, color: 0x242830, roughness: 0.72, metalness: 0.25 }),
     );
     // Wide 34m street-meet barricades (`x = ±17.2`, `z = +26..+88`)
     for (const bx of [-17.2, 17.2]) {
       for (let bz = 26; bz <= 86; bz += 7.5) {
         const j = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.65, 0.9, 6.8)), barrierMat);
         j.position.set(bx, 0.45, bz);
+        j.userData = { checkerRole: 'prop', supportType: 'grounded' };
         const rail = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.16, 0.12, 6.8)), chromeMat);
         rail.position.set(bx, 1.12, bz);
         const stripe = new THREE.Mesh(
           this.trackGeo(new THREE.BoxGeometry(0.08, 0.14, 6.2)),
-          ((bz / 7.5) | 0) % 2 === 0 ? pinkGlowMat : goldGlowMat,
+          ((bz / 7.5) | 0) % 2 === 0 ? crimsonGlowMat : goldGlowMat,
         );
         stripe.position.set(bx - Math.sign(bx) * 0.34, 0.72, bz);
         this.root.add(j, rail, stripe);
@@ -283,11 +401,12 @@ export class DirtBikesSimulation implements RoomSimulation {
         if (Math.abs(bz + 54) < 8 || Math.abs(bz + 104) < 8) continue;
         const j = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.58, 0.84, 7.6)), barrierMat);
         j.position.set(bx, 0.42, bz);
+        j.userData = { checkerRole: 'prop', supportType: 'grounded' };
         const rail = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, 0.1, 7.6)), chromeMat);
         rail.position.set(bx, 1.06, bz);
         const stripe = new THREE.Mesh(
           this.trackGeo(new THREE.BoxGeometry(0.06, 0.12, 7.0)),
-          Math.abs(bz) % 20 < 10 ? cyanGlowMat : pinkGlowMat,
+          Math.abs(bz) % 20 < 10 ? iceGlowMat : crimsonGlowMat,
         );
         stripe.position.set(bx - Math.sign(bx) * 0.3, 0.68, bz);
         this.root.add(j, rail, stripe);
@@ -320,7 +439,7 @@ export class DirtBikesSimulation implements RoomSimulation {
     ];
 
     const netMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xe6e0ff, wireframe: true, transparent: true, opacity: 0.72 }),
+      new THREE.MeshBasicMaterial({ color: 0xd8dfe8, wireframe: true, transparent: true, opacity: 0.72 }),
     );
     const chainTex = this.createChainLinkTexture(maxAniso);
     const chainMat = this.trackMat(
@@ -351,7 +470,7 @@ export class DirtBikesSimulation implements RoomSimulation {
         curb.position.set(0, 0.06, sz);
         const led = new THREE.Mesh(
           this.trackGeo(new THREE.BoxGeometry(c.w + 0.4, 0.06, 0.08)),
-          sz < 0 ? pinkGlowMat : cyanGlowMat,
+          sz < 0 ? crimsonGlowMat : iceGlowMat,
         );
         led.position.set(0, 0.13, sz);
         cg.add(curb, led);
@@ -376,7 +495,7 @@ export class DirtBikesSimulation implements RoomSimulation {
         bboard.position.set(endX + dir * 1.05, 3.45, 0);
         const bbTrim = new THREE.Mesh(
           this.trackGeo(new THREE.BoxGeometry(0.06, 1.56, 2.32)),
-          endX < 0 ? pinkGlowMat : violetGlowMat,
+          endX < 0 ? crimsonGlowMat : steelGlowMat,
         );
         bbTrim.position.set(endX + dir * 1.0, 3.45, 0);
         const rim = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(0.28, 0.036, 8, 16)), goldGlowMat);
@@ -413,7 +532,7 @@ export class DirtBikesSimulation implements RoomSimulation {
       const az = -6 - a * 56;
       const archRing = new THREE.Mesh(
         this.trackGeo(new THREE.TorusGeometry(13.5, 0.24, 8, 24, Math.PI)),
-        a % 2 === 0 ? pinkGlowMat : goldGlowMat,
+        a % 2 === 0 ? crimsonGlowMat : goldGlowMat,
       );
       archRing.position.set(0, 4.2, az);
       const pylonL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.9, 15.0, 0.9)), darkMetalMat);
@@ -454,18 +573,21 @@ export class DirtBikesSimulation implements RoomSimulation {
     };
 
     // Main Mega Stratosphere Launch Ramp (`z: -36 -> -49`, rising `0m -> 7.2m` heading -Z)
-    buildNeonRamp(0, -36, -49, 7.6, 0.0, 7.2, pinkGlowMat);
+    buildNeonRamp(0, -36, -49, 7.6, 0.0, 7.2, crimsonGlowMat);
     // Catch Landing Ramp (`z: -101 -> -119`, descending `8.2m -> 0.0m` heading -Z)
-    buildNeonRamp(0, -101, -119, 8.8, 8.2, 0.0, cyanGlowMat);
+    buildNeonRamp(0, -101, -119, 8.8, 8.2, 0.0, iceGlowMat);
     // Side Stunt Ramps around Midtown & Side Courts
     buildNeonRamp(-22, -46, -54, 4.4, 0.0, 3.6, goldGlowMat);
-    buildNeonRamp(22, -46, -54, 4.4, 0.0, 3.6, violetGlowMat);
-    buildNeonRamp(-22, -88, -96, 4.4, 0.0, 3.8, cyanGlowMat);
-    buildNeonRamp(22, -88, -96, 4.4, 0.0, 3.8, pinkGlowMat);
+    buildNeonRamp(22, -46, -54, 4.4, 0.0, 3.6, steelGlowMat);
+    buildNeonRamp(-22, -88, -96, 4.4, 0.0, 3.8, iceGlowMat);
+    buildNeonRamp(22, -88, -96, 4.4, 0.0, 3.8, crimsonGlowMat);
 
     // -------------------------------------------------------------------------
     // 5. GIANT CITY SKYLINE BUILDINGS, PALM TREES & STREETLAMPS
     // -------------------------------------------------------------------------
+    this.roofCapMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x0b0c10, roughness: 0.9, metalness: 0.14 }),
+    );
     for (let f = 0; f < 3; f++) {
       this.facadeMats.push(
         this.trackMat(
@@ -499,21 +621,28 @@ export class DirtBikesSimulation implements RoomSimulation {
     ];
     for (let i = 0; i < blockCoords.length; i++) {
       const b = blockCoords[i];
-      const tower = new THREE.Mesh(boxGeo, this.facadeMats[i % this.facadeMats.length]);
-      tower.scale.set(b.w, b.h, b.d);
+      const tower = this.createTiledBuildingMesh(
+        b.w,
+        b.h,
+        b.d,
+        this.facadeMats[i % this.facadeMats.length],
+        this.roofCapMat,
+        `BikeCityTower_${i}`,
+      );
       tower.position.set(b.x, b.h * 0.5, b.z);
       const crown = new THREE.Mesh(
         boxGeo,
-        i % 3 === 0 ? pinkGlowMat : i % 3 === 1 ? cyanGlowMat : goldGlowMat,
+        i % 3 === 0 ? crimsonGlowMat : i % 3 === 1 ? iceGlowMat : goldGlowMat,
       );
       crown.scale.set(b.w + 0.2, 0.28, b.d + 0.2);
       crown.position.set(b.x, b.h + 0.14, b.z);
+      crown.userData = { checkerRole: 'prop', supportType: 'mounted' };
       this.root.add(tower, crown);
     }
 
     // Palm trees & boulevard streetlamps
-    const trunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e1424, roughness: 0.9 }));
-    const frondMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x162426, roughness: 0.8 }));
+    const trunkMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 0.9 }));
+    const frondMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x14221a, roughness: 0.82 }));
     for (let pz = 84; pz >= -150; pz -= 26) {
       for (const side of [-1, 1]) {
         const px = side * (pz > 16 ? 21.0 : 16.5);
@@ -540,9 +669,9 @@ export class DirtBikesSimulation implements RoomSimulation {
       }
     }
 
-    // Main court floodlights
+    // Main court floodlights (blood crimson & warm sodium)
     for (const [lx, lz] of [[-16, 48], [16, 48], [-15, -24], [15, -24], [-15, -78], [15, -78]]) {
-      const spot = new THREE.PointLight(lx < 0 ? 0xff7ae0 : 0xffd286, 26, 44);
+      const spot = new THREE.PointLight(lx < 0 ? 0xc8222a : 0xffb662, 24, 44);
       spot.position.set(lx, 8.8, lz);
       this.root.add(spot);
     }
@@ -677,7 +806,7 @@ export class DirtBikesSimulation implements RoomSimulation {
         metalness: 0.52,
       }),
     );
-    const bikeColors = [0xff36bd, 0x4de6ff, 0xffd356, 0x9b44ff, 0xff5a36, 0x4effc4];
+    const bikeColors = [0xc81422, 0xd8882a, 0xc8d2de, 0x7c101a, 0x4b7088, 0xa8202c];
 
     // 4 Lead Pack kids (Street Meet -> Court Drifts -> City Race -> Stratosphere Cloud Tail-Whip!)
     const leadParks: [number, number][] = [
@@ -731,6 +860,7 @@ export class DirtBikesSimulation implements RoomSimulation {
 
     this.root.add(this.courtContainer);
     this.root.add(this.propsContainer);
+    this.root.add(this.infraContainer);
     this.root.add(this.crowdContainer);
 
     this.syncAssets(assets);
@@ -814,7 +944,7 @@ export class DirtBikesSimulation implements RoomSimulation {
     procGroup.add(frame, tankShroud, seat, rearFender, frontAssembly, wheelR);
 
     const smokeMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xd9c8f4, transparent: true, opacity: 0.24, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x8c929c, transparent: true, opacity: 0.22, depthWrite: false }),
     );
     const smoke = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.22, 0.18, 0.22)), smokeMat, 8);
 
@@ -866,16 +996,67 @@ export class DirtBikesSimulation implements RoomSimulation {
 
   private syncAssets(assets: AssetStore): void {
     const geminiKeys = Object.keys(assets.geminiTextures).sort().join(',');
+    const pbrKeys = Object.keys(assets.pbrTextures).sort().join(',');
+    const infraKeys = Object.keys(assets.infraGlbs).sort().join(',');
     const sig = [
       assets.dirtbikeGlbs.map((m) => m.filename).join(','),
       assets.dirtbikeRiderGlbs.map((m) => m.filename).join(','),
       assets.crowdGlbs.map((m) => m.filename).join(','),
       assets.propGlbs.map((m) => m.filename).join(','),
       assets.courtGlbs.map((m) => m.filename).join(','),
+      assets.skyTextures.map((s) => s.filename).join(','),
+      assets.skylineTextures.map((s) => s.filename).join(','),
+      pbrKeys,
+      infraKeys,
       geminiKeys,
     ].join('|');
     if (sig === this.lastAssetSig) return;
     this.lastAssetSig = sig;
+
+    if (assets.skyTextures.length > 0 && this.skyMat) {
+      const skyTex = assets.skyTextures[0].texture;
+      skyTex.rotation = 0;
+      this.skyMat.uniforms.uSkyTex.value = skyTex;
+      this.skyMat.uniforms.uHasSkyTex.value = 1.0;
+    } else if (this.skyMat) {
+      this.skyMat.uniforms.uHasSkyTex.value = 0.0;
+    }
+
+    if (assets.skylineTextures.length > 0 && this.skylineMat) {
+      const skyLine = assets.skylineTextures[0].texture;
+      skyLine.wrapS = THREE.RepeatWrapping;
+      skyLine.wrapT = THREE.ClampToEdgeWrapping;
+      skyLine.repeat.set(3, 1);
+      skyLine.rotation = 0;
+      this.skylineMat.map = skyLine;
+      this.skylineMat.needsUpdate = true;
+      this.skylineRingMesh.visible = true;
+    } else if (this.skylineRingMesh) {
+      this.skylineRingMesh.visible = false;
+    }
+
+    const pbrList = Object.values(assets.pbrTextures);
+    const facadeBump = pbrList.find((p) => /facade|wall|brick|concrete/i.test(p.filename))?.texture;
+    if (facadeBump) {
+      facadeBump.wrapS = THREE.RepeatWrapping;
+      facadeBump.wrapT = THREE.RepeatWrapping;
+      facadeBump.rotation = 0;
+      for (const fMat of this.facadeMats) {
+        fMat.bumpMap = facadeBump;
+        fMat.bumpScale = 0.28;
+        fMat.needsUpdate = true;
+      }
+    }
+    const groundBump = pbrList.find((p) => /ground|asphalt|road|pavement/i.test(p.filename))?.texture;
+    if (groundBump && this.roadMat) {
+      groundBump.wrapS = THREE.RepeatWrapping;
+      groundBump.wrapT = THREE.RepeatWrapping;
+      groundBump.repeat.set(14, 18);
+      groundBump.rotation = 0;
+      this.roadMat.bumpMap = groundBump;
+      this.roadMat.bumpScale = 0.22;
+      this.roadMat.needsUpdate = true;
+    }
 
     const g = assets.geminiTextures;
     if (g['ps2_dirtbike_motocross.jpg'] && this.bikeTexMat) {
@@ -991,7 +1172,45 @@ export class DirtBikesSimulation implements RoomSimulation {
         const inst = cloneSkeleton(src.scene) as THREE.Group;
         inst.position.set(px, 0.02, pz);
         inst.rotation.y = ry;
+        inst.userData = { checkerRole: 'prop', supportType: 'grounded' };
         this.propsContainer.add(inst);
+      }
+    }
+
+    // Mount Realism Pack infrastructure GLBs (guard rails recolored dark metallic charcoal, barriers, lights)
+    while (this.infraContainer.children.length > 0) this.infraContainer.remove(this.infraContainer.children[0]);
+    const guardRailGlb = assets.infraGlbs['model-guard-rail-section'];
+    if (guardRailGlb) {
+      for (const sideX of [-16.6, 16.6]) {
+        for (let gz = 28; gz <= 84; gz += 14) {
+          const gr = cloneSkeleton(guardRailGlb.scene) as THREE.Group;
+          gr.position.set(sideX, 0, gz);
+          gr.rotation.y = Math.PI * 0.5;
+          gr.traverse((ch) => {
+            if ((ch as THREE.Mesh).isMesh) {
+              const m = (ch as THREE.Mesh).material as THREE.MeshStandardMaterial;
+              if (m && m.color) {
+                const mc = m.clone();
+                mc.color.setHex(0x1c2026);
+                mc.metalness = 0.72;
+                mc.roughness = 0.34;
+                this.trackMat(mc);
+                (ch as THREE.Mesh).material = mc;
+              }
+            }
+          });
+          gr.userData = { checkerRole: 'prop', supportType: 'grounded' };
+          this.infraContainer.add(gr);
+        }
+      }
+    }
+    const coneGlb = assets.infraGlbs['model-traffic-cone'];
+    if (coneGlb) {
+      for (const [cx, cz] of [[-14.2, 34], [14.2, 34], [-14.2, 76], [14.2, 76], [-13.6, -18], [13.6, -18]]) {
+        const cone = cloneSkeleton(coneGlb.scene) as THREE.Group;
+        cone.position.set(cx, 0, cz);
+        cone.userData = { checkerRole: 'prop', supportType: 'grounded' };
+        this.infraContainer.add(cone);
       }
     }
   }
@@ -1490,6 +1709,16 @@ export class DirtBikesSimulation implements RoomSimulation {
     const inStratosphere = heroY > 24.0 || (cyc >= 16.2 && cyc <= 20.4);
     this.stratosphereGroup.visible = inStratosphere;
     if (this.earthLimb) this.earthLimb.rotation.y = t * 0.08;
+    if (this.skyMat) {
+      this.skyMat.uniforms.uTime.value = t;
+      this.skyMat.uniforms.uSpaceMix.value = altBlend;
+    }
+    if (this.skyDome && this.camRef) {
+      this.skyDome.position.copy(this.camRef.position);
+    }
+    if (this.skylineRingMesh && this.skylineMat.map) {
+      this.skylineRingMesh.visible = altBlend < 0.72;
+    }
 
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (this.scene.background instanceof THREE.Color) {
@@ -1498,7 +1727,7 @@ export class DirtBikesSimulation implements RoomSimulation {
     }
     if (fog) {
       fog.color.copy(this.cityBg).lerp(this.stratBg, altBlend);
-      fog.density = THREE.MathUtils.lerp(0.0046, 0.0009, altBlend);
+      fog.density = THREE.MathUtils.lerp(0.0044, 0.0009, altBlend);
     }
 
     // Rack focus: pull smoothly during slow-mo wheelies, drifts, and cloud tail-whip
@@ -1517,7 +1746,7 @@ export class DirtBikesSimulation implements RoomSimulation {
       cameraOverride: true,
       focusDistance,
       aperture,
-      exposure: inStratosphere ? 1.24 : 1.18,
+      exposure: inStratosphere ? 1.08 : 1.02,
       starburstBoost: 0,
     };
   }
@@ -1527,18 +1756,18 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.width = 1024;
     cv.height = 640;
     const c = cv.getContext('2d')!;
-    c.fillStyle = '#0d0918';
+    c.fillStyle = '#101216';
     c.fillRect(0, 0, 1024, 640);
 
     const rng = seededRand(301);
     for (let i = 0; i < 120; i++) {
-      c.fillStyle = i % 3 === 0 ? 'rgba(255,54,189,0.10)' : i % 2 === 0 ? 'rgba(130,68,255,0.11)' : 'rgba(255,211,86,0.08)';
+      c.fillStyle = i % 3 === 0 ? 'rgba(184,18,32,0.11)' : i % 2 === 0 ? 'rgba(140,162,188,0.08)' : 'rgba(216,136,42,0.08)';
       c.beginPath();
       c.ellipse(rng() * 1024, rng() * 640, 26 + rng() * 68, 10 + rng() * 24, rng() * 0.4, 0, Math.PI * 2);
       c.fill();
     }
 
-    c.strokeStyle = '#ff48cc';
+    c.strokeStyle = '#c81828';
     c.lineWidth = 8;
     c.strokeRect(42, 42, 940, 556);
     c.beginPath();
@@ -1546,16 +1775,16 @@ export class DirtBikesSimulation implements RoomSimulation {
     c.lineTo(512, 598);
     c.stroke();
 
-    c.strokeStyle = '#ffd356';
+    c.strokeStyle = '#d8882a';
     c.lineWidth = 7;
     c.beginPath();
     c.arc(512, 320, 92, 0, Math.PI * 2);
     c.stroke();
 
-    c.fillStyle = 'rgba(128, 52, 235, 0.26)';
+    c.fillStyle = 'rgba(128, 14, 24, 0.28)';
     c.fillRect(42, 224, 175, 192);
     c.fillRect(807, 224, 175, 192);
-    c.strokeStyle = '#9b58ff';
+    c.strokeStyle = '#9a1420';
     c.strokeRect(42, 224, 175, 192);
     c.strokeRect(807, 224, 175, 192);
 
@@ -1578,11 +1807,11 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.width = 512;
     cv.height = 512;
     const c = cv.getContext('2d')!;
-    c.fillStyle = '#090712';
+    c.fillStyle = '#0a0b0e';
     c.fillRect(0, 0, 512, 512);
     const rng = seededRand(88);
     for (let i = 0; i < 850; i++) {
-      c.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(140,80,220,0.045)';
+      c.fillStyle = i % 3 === 0 ? 'rgba(220,226,234,0.03)' : 'rgba(160,30,40,0.04)';
       c.fillRect(rng() * 512, rng() * 512, 6, 3);
     }
     const tex = new THREE.CanvasTexture(cv);
@@ -1600,23 +1829,23 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.width = 512;
     cv.height = 512;
     const c = cv.getContext('2d')!;
-    c.fillStyle = '#0d0917';
+    c.fillStyle = '#0c0d11';
     c.fillRect(0, 0, 512, 512);
     const rng = seededRand(412);
     for (let i = 0; i < 120; i++) {
-      c.fillStyle = i % 2 === 0 ? 'rgba(255,58,164,0.07)' : 'rgba(84,200,255,0.06)';
+      c.fillStyle = i % 2 === 0 ? 'rgba(196,24,34,0.065)' : 'rgba(120,160,196,0.055)';
       c.beginPath();
       c.ellipse(rng() * 512, rng() * 512, 16 + rng() * 38, 6 + rng() * 14, 0, 0, Math.PI * 2);
       c.fill();
     }
-    c.fillStyle = '#ffcf4d';
+    c.fillStyle = '#d89a38';
     c.fillRect(247, 0, 6, 512);
     c.fillRect(259, 0, 6, 512);
-    c.fillStyle = 'rgba(242,248,255,0.72)';
+    c.fillStyle = 'rgba(228,234,242,0.72)';
     for (const lx of [124, 388]) {
       for (let y = 16; y < 512; y += 64) c.fillRect(lx, y, 5, 34);
     }
-    c.fillStyle = 'rgba(255,96,214,0.52)';
+    c.fillStyle = 'rgba(196,24,34,0.52)';
     c.fillRect(10, 0, 6, 512);
     c.fillRect(496, 0, 6, 512);
     const tex = new THREE.CanvasTexture(cv);
@@ -1634,12 +1863,12 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.width = 256;
     cv.height = 256;
     const c = cv.getContext('2d')!;
-    c.fillStyle = '#0e0a1a';
+    c.fillStyle = '#0c0d11';
     c.fillRect(0, 0, 256, 256);
-    c.fillStyle = '#ffd356';
+    c.fillStyle = '#d89a38';
     c.fillRect(0, 122, 256, 4);
     c.fillRect(0, 130, 256, 4);
-    c.fillStyle = 'rgba(77,230,255,0.45)';
+    c.fillStyle = 'rgba(160,186,210,0.45)';
     c.fillRect(0, 8, 256, 4);
     c.fillRect(0, 244, 256, 4);
     const tex = new THREE.CanvasTexture(cv);
@@ -1657,11 +1886,11 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.width = 256;
     cv.height = 256;
     const c = cv.getContext('2d')!;
-    c.fillStyle = '#0b0816';
+    c.fillStyle = '#12141a';
     c.fillRect(0, 0, 256, 256);
     const rng = seededRand(77);
     for (let i = 0; i < 500; i++) {
-      c.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(160,90,255,0.04)';
+      c.fillStyle = i % 2 === 0 ? 'rgba(220,226,232,0.045)' : 'rgba(180,32,42,0.035)';
       c.fillRect(rng() * 256, rng() * 256, 4, 2);
     }
     const tex = new THREE.CanvasTexture(cv);
@@ -1677,7 +1906,7 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.height = 128;
     const c = cv.getContext('2d')!;
     c.clearRect(0, 0, 128, 128);
-    c.strokeStyle = 'rgba(206, 214, 238, 0.72)';
+    c.strokeStyle = 'rgba(196, 206, 218, 0.72)';
     c.lineWidth = 3;
     for (let x = -128; x < 256; x += 24) {
       c.beginPath();
@@ -1699,33 +1928,84 @@ export class DirtBikesSimulation implements RoomSimulation {
     return tex;
   }
 
+  private createTiledBuildingMesh(
+    w: number,
+    h: number,
+    d: number,
+    sideMat: THREE.Material,
+    roofMat: THREE.Material,
+    name: string,
+  ): THREE.Mesh {
+    const geo = this.trackGeo(new THREE.BoxGeometry(w, h, d));
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const norm = geo.attributes.normal as THREE.BufferAttribute;
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+
+    const uTileW = Math.max(0.5, w / 9.0);
+    const uTileD = Math.max(0.5, d / 9.0);
+    const vTileH = Math.max(0.5, h / 18.0);
+
+    for (let i = 0; i < pos.count; i++) {
+      const nx = norm.getX(i);
+      const ny = norm.getY(i);
+      const nz = norm.getZ(i);
+      if (Math.abs(ny) > 0.5) continue;
+      const py = (pos.getY(i) + h * 0.5) / h;
+      const vCoord = py * vTileH;
+      let uCoord = 0;
+      if (nx > 0.5) uCoord = ((d * 0.5 - pos.getZ(i)) / d) * uTileD;
+      else if (nx < -0.5) uCoord = ((pos.getZ(i) + d * 0.5) / d) * uTileD;
+      else if (nz > 0.5) uCoord = ((pos.getX(i) + w * 0.5) / w) * uTileW;
+      else uCoord = ((w * 0.5 - pos.getX(i)) / w) * uTileW;
+      uv.setXY(i, uCoord, vCoord);
+    }
+    uv.needsUpdate = true;
+
+    if (geo.groups.length >= 6) {
+      geo.groups[0].materialIndex = 0;
+      geo.groups[1].materialIndex = 0;
+      geo.groups[2].materialIndex = 1;
+      geo.groups[3].materialIndex = 1;
+      geo.groups[4].materialIndex = 0;
+      geo.groups[5].materialIndex = 0;
+    }
+
+    const mesh = new THREE.Mesh(geo, [sideMat, roofMat]);
+    mesh.name = name;
+    mesh.userData = { checkerRole: 'building', hasWindows: true, isRoofCapped: true };
+    return mesh;
+  }
+
   private createCityTowerTexture(kind: number, maxAniso: number): THREE.CanvasTexture {
     const cv = document.createElement('canvas');
     cv.width = 512;
     cv.height = 1024;
     const c = cv.getContext('2d')!;
     const rng = seededRand(901 + kind * 61);
-    c.fillStyle = kind === 0 ? '#181028' : kind === 1 ? '#12122a' : '#1e1224';
+    c.fillStyle = kind === 0 ? '#111319' : kind === 1 ? '#10141a' : '#161214';
     c.fillRect(0, 0, 512, 1024);
     for (let y = 0; y < 1024; y += 24) {
       c.fillStyle = 'rgba(255,255,255,0.03)';
       c.fillRect(0, y, 512, 4);
     }
-    const palette = ['#ffd578', '#ff64d2', '#9b64ff', '#6edaff', '#140c20'];
+    const palette = ['#ffd584', '#e8eef5', '#c8202a', '#6e8ea8', '#0a0c10'];
     for (let r = 0; r < 14; r++) {
       for (let col = 0; col < 5; col++) {
         const wx = 32 + col * 92;
         const wy = 34 + r * 68;
-        c.fillStyle = '#070410';
+        c.fillStyle = '#07080b';
         c.fillRect(wx - 4, wy - 4, 68, 52);
         c.fillStyle = palette[Math.floor(rng() * palette.length)];
         c.fillRect(wx, wy, 60, 44);
-        c.fillStyle = 'rgba(12, 8, 22, 0.38)';
+        c.fillStyle = 'rgba(10, 12, 16, 0.42)';
         c.fillRect(wx + 28, wy, 4, 44);
       }
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.rotation = 0;
     tex.anisotropy = maxAniso;
     this.disposableTexs.push(tex);
     return tex;
@@ -1792,9 +2072,9 @@ export class DirtBikesSimulation implements RoomSimulation {
       const y = 64 + rng() * 128;
       const r = 34 + rng() * 52;
       const g = c.createRadialGradient(x, y, 4, x, y, r);
-      g.addColorStop(0, 'rgba(235, 226, 255, 0.56)');
-      g.addColorStop(0.55, 'rgba(165, 138, 232, 0.28)');
-      g.addColorStop(1, 'rgba(90, 62, 160, 0)');
+      g.addColorStop(0, 'rgba(205, 212, 224, 0.52)');
+      g.addColorStop(0.55, 'rgba(116, 128, 146, 0.28)');
+      g.addColorStop(1, 'rgba(38, 44, 54, 0)');
       c.fillStyle = g;
       c.beginPath();
       c.arc(x, y, r, 0, Math.PI * 2);
@@ -1813,14 +2093,14 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.height = 256;
     const c = cv.getContext('2d')!;
     const bg = c.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0, '#091436');
-    bg.addColorStop(0.5, '#0c2052');
-    bg.addColorStop(1, '#081230');
+    bg.addColorStop(0, '#070b14');
+    bg.addColorStop(0.5, '#0b1424');
+    bg.addColorStop(1, '#060a12');
     c.fillStyle = bg;
     c.fillRect(0, 0, 512, 256);
     const rng = seededRand(611);
     for (let i = 0; i < 420; i++) {
-      c.fillStyle = i % 4 === 0 ? '#ffd876' : i % 3 === 0 ? '#ff64d2' : '#7ae2ff';
+      c.fillStyle = i % 4 === 0 ? '#ffd584' : i % 3 === 0 ? '#c8202a' : '#8ac4e8';
       c.fillRect(rng() * 512, 24 + rng() * 208, 2 + rng() * 3, 2);
     }
     const tex = new THREE.CanvasTexture(cv);
@@ -1837,9 +2117,9 @@ export class DirtBikesSimulation implements RoomSimulation {
     const c = cv.getContext('2d')!;
     c.clearRect(0, 0, 256, 256);
     const g = c.createRadialGradient(240, 128, 10, 120, 128, 210);
-    g.addColorStop(0, '#ffd356');
-    g.addColorStop(0.5, '#ff42cc');
-    g.addColorStop(1, '#58c8ff');
+    g.addColorStop(0, '#d89a38');
+    g.addColorStop(0.5, '#c81828');
+    g.addColorStop(1, '#5c8ab0');
     c.fillStyle = g;
     c.beginPath();
     c.moveTo(250, 128);
@@ -1859,11 +2139,11 @@ export class DirtBikesSimulation implements RoomSimulation {
     cv.width = 256;
     cv.height = 256;
     const c = cv.getContext('2d')!;
-    c.fillStyle = '#180d2c';
+    c.fillStyle = '#12141a';
     c.fillRect(0, 0, 256, 256);
-    c.fillStyle = '#ff36bd';
+    c.fillStyle = '#c81422';
     c.fillRect(0, 82, 256, 52);
-    c.fillStyle = '#ffd356';
+    c.fillStyle = '#d8882a';
     c.fillRect(0, 134, 256, 18);
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;

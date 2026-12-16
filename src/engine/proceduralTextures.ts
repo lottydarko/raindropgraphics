@@ -1014,7 +1014,7 @@ export function getSharedPurpleVelvetTextures(maxAniso: number): {
   const [aC, aCtx] = createCanvas(size);
   const [rC, rCtx] = createCanvas(size);
   const [bC, bCtx] = createCanvas(size);
-  aCtx.fillStyle = '#3b115e';
+  aCtx.fillStyle = '#480810';
   aCtx.fillRect(0, 0, size, size);
   rCtx.fillStyle = '#c4c4c4';
   rCtx.fillRect(0, 0, size, size);
@@ -1030,8 +1030,8 @@ export function getSharedPurpleVelvetTextures(maxAniso: number): {
     const cy = rand() * size;
     const rad = 28 + rand() * 64;
     const g = aCtx.createRadialGradient(cx, cy, 2, cx, cy, rad);
-    g.addColorStop(0, rand() > 0.45 ? 'rgba(138, 46, 198, 0.28)' : 'rgba(26, 6, 48, 0.34)');
-    g.addColorStop(1, 'rgba(59, 17, 94, 0)');
+    g.addColorStop(0, rand() > 0.45 ? 'rgba(138, 18, 28, 0.28)' : 'rgba(28, 4, 8, 0.34)');
+    g.addColorStop(1, 'rgba(72, 8, 16, 0)');
     aCtx.fillStyle = g;
     aCtx.beginPath();
     aCtx.arc(cx, cy, rad, 0, Math.PI * 2);
@@ -1116,8 +1116,8 @@ export function getSharedIridescentOilFloorTextures(maxAniso: number): {
   const [rC, rCtx] = createCanvas(size);
   const [bC, bCtx] = createCanvas(size);
 
-  // Dark obsidian wet base with subtle spectral oil-slick swirls (violet / deep pink / gold / indigo)
-  aCtx.fillStyle = '#090b18';
+  // Dark obsidian wet base with subtle nocturnal oil-slick swirls (blood crimson / sodium amber / cyan-steel)
+  aCtx.fillStyle = '#090b0f';
   aCtx.fillRect(0, 0, size, size);
   rCtx.fillStyle = '#242424';
   rCtx.fillRect(0, 0, size, size);
@@ -1130,11 +1130,11 @@ export function getSharedIridescentOilFloorTextures(maxAniso: number): {
     return (s - 1) / 2147483646;
   };
   const spectral = [
-    'rgba(255, 58, 178, 0.24)',
-    'rgba(146, 60, 255, 0.26)',
-    'rgba(255, 206, 64, 0.16)',
-    'rgba(48, 212, 255, 0.18)',
-    'rgba(24, 42, 128, 0.28)',
+    'rgba(170, 18, 28, 0.22)',
+    'rgba(96, 118, 146, 0.22)',
+    'rgba(220, 168, 56, 0.16)',
+    'rgba(48, 196, 210, 0.16)',
+    'rgba(20, 32, 58, 0.26)',
   ];
   for (let i = 0; i < 34; i++) {
     const cx = rand() * size;
@@ -1143,7 +1143,7 @@ export function getSharedIridescentOilFloorTextures(maxAniso: number): {
     const g = aCtx.createRadialGradient(cx, cy, rad * 0.08, cx, cy, rad);
     g.addColorStop(0, spectral[i % spectral.length]);
     g.addColorStop(0.55, spectral[(i + 2) % spectral.length]);
-    g.addColorStop(1, 'rgba(9, 11, 24, 0)');
+    g.addColorStop(1, 'rgba(9, 11, 15, 0)');
     aCtx.fillStyle = g;
     aCtx.beginPath();
     aCtx.arc(cx, cy, rad, 0, Math.PI * 2);

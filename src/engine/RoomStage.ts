@@ -64,31 +64,33 @@ const DEFAULT_GRADE: FilmGrade = {
 
 // Film-still color grades per scene (zero extra passes — runs inside single post quad)
 const SCENE_GRADES: Record<SceneId, FilmGrade> = {
-  1: { tint: [0.99, 0.96, 1.05], lift: [0.002, 0.002, 0.012], contrast: 1.08, sat: 0.96, vignette: 0.24, grain: 0.019 }, // Obsidian & Navy Eye Room
-  2: { tint: [0.98, 0.96, 1.06], lift: [0.008, 0.006, 0.018], contrast: 1.08, sat: 0.95, vignette: 0.24, grain: 0.02 }, // Dark Spooky Retro Bedroom
-  3: { tint: [0.98, 0.96, 1.06], lift: [0.004, 0.004, 0.014], contrast: 1.09, sat: 1.04, vignette: 0.22, grain: 0.017 }, // Navy/Purple/Pink Clone Corridor
-  4: { tint: [0.95, 1.02, 1.04], lift: [0.002, 0.004, 0.01], contrast: 1.09, sat: 1.04, vignette: 0.22, grain: 0.017 }, // Green-Black/Violet Morgue
-  5: { tint: [1.03, 0.96, 1.02], lift: [0.006, 0.004, 0.014], contrast: 1.07, sat: 1.02, vignette: 0.2, grain: 0.016 }, // Retro Navy & Plum Funeral Chapel
-  6: { tint: [0.96, 0.98, 1.06], lift: [0.003, 0.004, 0.014], contrast: 1.09, sat: 1.08, vignette: 0.22, grain: 0.017 }, // Teal/Pink/Navy Futuristic Lab
+  1: { tint: [1.0, 0.98, 1.01], lift: [0.002, 0.002, 0.006], contrast: 1.08, sat: 0.94, vignette: 0.24, grain: 0.019 }, // Obsidian Eye Room
+  2: { tint: [0.99, 0.98, 1.02], lift: [0.006, 0.006, 0.012], contrast: 1.08, sat: 0.95, vignette: 0.24, grain: 0.02 }, // Dark Spooky Storm Bedroom
+  3: { tint: [0.98, 0.99, 1.03], lift: [0.004, 0.005, 0.010], contrast: 1.09, sat: 0.98, vignette: 0.22, grain: 0.017 }, // Obsidian/Steel/Crimson Clone Corridor
+  4: { tint: [0.96, 1.02, 1.02], lift: [0.002, 0.004, 0.008], contrast: 1.09, sat: 1.0, vignette: 0.22, grain: 0.017 }, // Green-Black/Steel Morgue
+  5: { tint: [1.04, 0.97, 0.95], lift: [0.006, 0.003, 0.004], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.016 }, // Nocturnal Walnut & Blood Crimson Funeral Chapel
+  6: { tint: [0.96, 1.00, 1.04], lift: [0.003, 0.004, 0.010], contrast: 1.09, sat: 1.02, vignette: 0.22, grain: 0.017 }, // Teal/Amber/Charcoal Futuristic Lab
   7: { tint: [0.98, 1.01, 1.02], lift: [0.003, 0.005, 0.01], contrast: 1.08, sat: 0.92, vignette: 0.24, grain: 0.021 }, // MK-U Lab VHS
-  8: { tint: [0.98, 0.96, 1.05], lift: [0.004, 0.003, 0.012], contrast: 1.08, sat: 0.96, vignette: 0.24, grain: 0.019 }, // Neon Precinct Lineup
-  9: { tint: [0.96, 0.97, 1.07], lift: [0.004, 0.005, 0.016], contrast: 1.08, sat: 1.06, vignette: 0.2, grain: 0.016 }, // Royal Navy & Violet Flood
-  10: { tint: [1.04, 0.98, 0.91], lift: [0.005, 0.003, 0.002], contrast: 1.07, sat: 0.88, vignette: 0.28, grain: 0.02 }, // Pure Gothic Cathedral (preserved!)
-  11: { tint: [0.98, 0.96, 1.06], lift: [0.004, 0.003, 0.014], contrast: 1.08, sat: 1.0, vignette: 0.23, grain: 0.018 }, // Retro Lecture Hall
-  12: { tint: [0.97, 0.96, 1.07], lift: [0.003, 0.005, 0.015], contrast: 1.08, sat: 1.06, vignette: 0.22, grain: 0.017 }, // Frosted Glass & Pink-Violet Box
-  13: { tint: [1.05, 0.94, 0.99], lift: [0.008, 0.002, 0.01], contrast: 1.08, sat: 1.05, vignette: 0.24, grain: 0.018 }, // Baptism Water->Blood Pool
-  14: { tint: [0.98, 0.97, 1.06], lift: [0.003, 0.004, 0.014], contrast: 1.08, sat: 1.04, vignette: 0.19, grain: 0.015 }, // Retro Navy Office
-  15: { tint: [1.03, 0.96, 1.04], lift: [0.004, 0.003, 0.014], contrast: 1.1, sat: 1.08, vignette: 0.21, grain: 0.017 }, // Neon Retro Speaker Hall
+  8: { tint: [0.99, 0.98, 1.02], lift: [0.004, 0.003, 0.008], contrast: 1.08, sat: 0.94, vignette: 0.24, grain: 0.019 }, // Noir Precinct Lineup
+  9: { tint: [0.97, 0.98, 1.04], lift: [0.004, 0.005, 0.012], contrast: 1.08, sat: 1.0, vignette: 0.2, grain: 0.016 }, // Royal Navy & Slate Flood
+  10: { tint: [1.04, 0.98, 0.91], lift: [0.005, 0.003, 0.002], contrast: 1.07, sat: 0.88, vignette: 0.28, grain: 0.02 }, // Pure Gothic Cathedral
+  11: { tint: [1.0, 0.98, 1.01], lift: [0.004, 0.003, 0.008], contrast: 1.08, sat: 0.96, vignette: 0.23, grain: 0.018 }, // Noir Lecture Hall
+  12: { tint: [0.98, 0.98, 1.03], lift: [0.003, 0.004, 0.010], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.017 }, // Smoked Glass & Crimson/Amber Box
+  13: { tint: [1.05, 0.95, 0.94], lift: [0.008, 0.002, 0.003], contrast: 1.08, sat: 1.02, vignette: 0.24, grain: 0.018 }, // Baptism Water->Blood Pool
+  14: { tint: [0.99, 0.98, 1.02], lift: [0.003, 0.004, 0.010], contrast: 1.08, sat: 0.98, vignette: 0.19, grain: 0.015 }, // Noir Navy Office
+  15: { tint: [1.03, 0.97, 0.96], lift: [0.004, 0.003, 0.006], contrast: 1.1, sat: 1.02, vignette: 0.21, grain: 0.017 }, // Crimson/Amber Speaker Hall
   16: { tint: [1.01, 0.97, 1.02], lift: [0.004, 0.003, 0.01], contrast: 1.06, sat: 0.96, vignette: 0.22, grain: 0.017 }, // Suburban Doorway Twilight
   17: { tint: [1.03, 0.97, 0.98], lift: [0, 0, 0], contrast: 1.05, sat: 0.92, vignette: 0.24, grain: 0.02 }, // Red->Black Monarch Room (pure black floor preserved)
-  18: { tint: [0.98, 0.99, 1.04], lift: [0.004, 0.004, 0.012], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.018 }, // Retro Industrial Assembly
-  19: { tint: [0.98, 0.95, 1.07], lift: [0.004, 0.004, 0.016], contrast: 1.09, sat: 1.12, vignette: 0.2, grain: 0.016 }, // Chrome/Glass/Neon Vending Lounge
-  20: { tint: [1.02, 0.96, 1.04], lift: [0.004, 0.003, 0.012], contrast: 1.08, sat: 1.04, vignette: 0.21, grain: 0.017 }, // Gold & Violet Lift
-  21: { tint: [1.03, 0.96, 1.04], lift: [0.005, 0.003, 0.012], contrast: 1.07, sat: 1.04, vignette: 0.2, grain: 0.016 }, // Retro Atelier Dollhouse
-  22: { tint: [1.04, 0.95, 1.05], lift: [0.005, 0.003, 0.015], contrast: 1.09, sat: 1.14, vignette: 0.19, grain: 0.017 }, // Pink/Purple/Gold 2:47 AM Studio
-  23: { tint: [0.97, 0.96, 1.06], lift: [0.003, 0.002, 0.014], contrast: 1.08, sat: 0.96, vignette: 0.25, grain: 0.02 }, // Late-Night Neon Bedroom Nook
-  24: { tint: [1.03, 0.94, 1.08], lift: [0.004, 0.002, 0.016], contrast: 1.09, sat: 1.14, vignette: 0.18, grain: 0.015 }, // Pink/Purple/Violet Chrome Intro
-  25: { tint: [1.04, 0.95, 1.07], lift: [0.005, 0.002, 0.015], contrast: 1.1, sat: 1.16, vignette: 0.2, grain: 0.017 }, // South LA Night Court Dirt Bikes
+  18: { tint: [0.99, 0.99, 1.02], lift: [0.004, 0.004, 0.008], contrast: 1.08, sat: 0.96, vignette: 0.22, grain: 0.018 }, // Noir Industrial Assembly
+  19: { tint: [1.02, 0.97, 0.96], lift: [0.004, 0.003, 0.006], contrast: 1.09, sat: 1.02, vignette: 0.2, grain: 0.016 }, // Chrome/Glass/Amber-Crimson Vending Lounge
+  20: { tint: [1.03, 0.97, 0.95], lift: [0.004, 0.003, 0.004], contrast: 1.08, sat: 1.0, vignette: 0.21, grain: 0.017 }, // Gold & Obsidian Lift
+  21: { tint: [1.03, 0.97, 0.95], lift: [0.005, 0.003, 0.004], contrast: 1.07, sat: 1.0, vignette: 0.2, grain: 0.016 }, // Noir Atelier Dollhouse
+  22: { tint: [1.04, 0.97, 0.94], lift: [0.005, 0.003, 0.004], contrast: 1.09, sat: 1.04, vignette: 0.19, grain: 0.017 }, // Crimson/Gold/Black 2:47 AM Studio
+  23: { tint: [0.98, 0.98, 1.02], lift: [0.002, 0.002, 0.006], contrast: 1.08, sat: 0.94, vignette: 0.25, grain: 0.02 }, // Late-Night CRT Noir Bedroom Nook
+  24: { tint: [1.02, 0.97, 0.96], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 1.02, vignette: 0.18, grain: 0.014 }, // Raindrops Realism Chrome & Blood-Red Noir Intro
+  25: { tint: [1.03, 0.98, 0.95], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 1.04, vignette: 0.2, grain: 0.016 }, // South LA Night Court Dirt Bikes
+  26: { tint: [1.0, 1.0, 1.0], lift: [0.0, 0.0, 0.0], contrast: 1.04, sat: 1.0, vignette: 0.06, grain: 0.01 }, // EMPIRE 3D Pure Black Studio
+  27: { tint: [1.01, 0.97, 0.96], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.016 }, // Take The Stairs Noir Ascent
 };
 
 const POST_VERTEX = `
@@ -202,9 +204,9 @@ const POST_FRAGMENT = `
     wideBloom += max(vec3(0.0), texture2D(tDiffuse, clamp(baseUv + vec2(-wOff.x, -wOff.y), 0.0, 1.0)).rgb - 0.52);
 
     vec3 bloomCol = halo * (0.08 * uHalationBoost) + wideBloom * (0.12 * uBloomStrength);
-    // Lowkey mystic-tech iridescence (emerald-cyan & subtle amber-violet air glow, never washing out subject)
-    vec3 mysticTint = mix(vec3(0.92, 1.08, 1.06), vec3(1.12, 0.94, 1.08), 0.5 + 0.5 * sin(vUv.x * 3.1415 + uTime * 0.35));
-    bloomCol *= mix(vec3(1.0), mysticTint, clamp(uBloomStrength, 0.0, 1.0) * 0.65);
+    // Restrained neutral silver & sodium-amber atmospheric bloom (zero purple/magenta cast)
+    vec3 mysticTint = mix(vec3(0.95, 1.0, 1.03), vec3(1.06, 0.96, 0.88), 0.5 + 0.5 * sin(vUv.x * 3.1415 + uTime * 0.35));
+    bloomCol *= mix(vec3(1.0), mysticTint, clamp(uBloomStrength, 0.0, 1.0) * 0.55);
     col += bloomCol;
 
     // Bright yellow starburst diffraction ONLY on transient song hits, NEVER covering center subject (Lotty)
@@ -686,8 +688,8 @@ export class RoomStage {
   }
 
   private polishEnvironmentMaterials(targetScene: THREE.Scene, sceneId: number): void {
-    // Scene 1 (pitch-black eye abyss) and Scene 17 (Monarch room) manage their own material darkness/env
-    if (sceneId === 17 || sceneId === 1) return;
+    // Scene 1 (pitch-black eye abyss), Scene 17 (Monarch room), and Scene 26 (EMPIRE 3D black studio) manage their own material darkness/env
+    if (sceneId === 17 || sceneId === 1 || sceneId === 26) return;
     const isDarkRoom = sceneId === 13 || sceneId === 16 || sceneId === 23;
     const seen = new Set<THREE.Material>();
 
@@ -1148,6 +1150,10 @@ export class RoomStage {
 
   public getActiveSceneId(): number {
     return this.activeSim?.id ?? 1;
+  }
+
+  public getActiveSimulation(): RoomSimulation | null {
+    return this.activeSim;
   }
 
   public dispose(): void {

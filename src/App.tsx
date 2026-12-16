@@ -20,6 +20,8 @@ import {
   Camera,
   Images,
   Layers,
+  FileText,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   SCENES,
@@ -89,6 +91,10 @@ import {
   evalWarpedIntroU,
 } from './scenes/scene24Intro';
 import { DirtBikesSimulation } from './scenes/scene25DirtBikes';
+import { Empire3dSimulation } from './scenes/scene26Empire3d';
+import { TakeTheStairsSimulation } from './scenes/scene27TakeTheStairs';
+import { RealismCheckResult, runRealismCheck } from './engine/realismChecker';
+import { downloadBlueprintFiles } from './engine/blueprintExport';
 
 function createSimulation(id: SceneId): RoomSimulation {
   switch (id) {
@@ -142,6 +148,10 @@ function createSimulation(id: SceneId): RoomSimulation {
       return new RaindropsIntroSimulation();
     case 25:
       return new DirtBikesSimulation();
+    case 26:
+      return new Empire3dSimulation();
+    case 27:
+      return new TakeTheStairsSimulation();
     default:
       return new EyeRoomSimulation();
   }
@@ -194,6 +204,20 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   dirtbikeRiderNames: [],
   courtCount: 0,
   courtNames: [],
+  hdriCount: 0,
+  hdriNames: [],
+  skyCount: 0,
+  skyNames: [],
+  skylineCount: 0,
+  skylineNames: [],
+  pbrCount: 0,
+  pbrNames: [],
+  spriteCount: 0,
+  spriteNames: [],
+  infraGlbCount: 0,
+  infraGlbNames: [],
+  empireStudioReady: false,
+  empireStudioNames: [],
   failedFiles: [],
   notice: null,
   restoringFromDb: false,
@@ -223,6 +247,8 @@ export default function App() {
   const [assetStatus, setAssetStatus] = useState<AssetStatus>(INITIAL_ASSET_STATUS);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hideMissingBar, setHideMissingBar] = useState(false);
+  const [realismCheck, setRealismCheck] = useState<RealismCheckResult | null>(null);
+  const [sceneLoadError, setSceneLoadError] = useState<string | null>(null);
 
   // Automatic Cinematic Mix
   const [mixEnabled, setMixEnabled] = useState<boolean>(false);
@@ -303,6 +329,23 @@ export default function App() {
     audioRef.current?.syncMedia(0, true);
   }, []);
 
+  const runLiveRealismCheck = useCallback(() => {
+    const stage = stageRef.current;
+    const assets = assetsRef.current;
+    if (!stage || !assets) return null;
+    const activeId = stage.getActiveSceneId();
+    const res = runRealismCheck({
+      scene: stage.scene,
+      camera: stage.camera,
+      assets,
+      sceneId: activeId,
+    });
+    setRealismCheck(res);
+    const sim = stage.getActiveSimulation() as { getLoadError?: () => string | null } | null;
+    setSceneLoadError(sim?.getLoadError?.() ?? null);
+    return res;
+  }, []);
+
   const togglePlay = useCallback(() => {
     if (isRenderingRef.current) return;
     setPlaying((prev) => {
@@ -340,12 +383,14 @@ export default function App() {
         audio.syncMedia(timeRef.current, playingRef.current);
       }
       stage.notifyAssetsChanged(assets);
+      window.setTimeout(() => runLiveRealismCheck(), 90);
     });
     setAssetStatus({ ...assets.status });
 
     stage.setSeed(seqSeed);
     stage.setSimulation(createSimulation(sceneIdRef.current), assets);
     setSeqSummary(stage.getActiveSequenceSummary());
+    window.setTimeout(() => runLiveRealismCheck(), 140);
     assets.hydrateFromIndexedDb().catch((err) => {
       setLoadError(err instanceof Error ? err.message : String(err));
     });
@@ -503,7 +548,9 @@ export default function App() {
     if (targetScene === 22) {
       drawLiveScene22Hud(t);
     }
-  }, [sceneId, mixEnabled, mixPlan, seqSeed, drawLiveScene22Hud]);
+    const timer = window.setTimeout(() => runLiveRealismCheck(), 90);
+    return () => window.clearTimeout(timer);
+  }, [sceneId, mixEnabled, mixPlan, seqSeed, drawLiveScene22Hud, runLiveRealismCheck]);
 
   useEffect(() => {
     audioRef.current?.setSoundEnabled(soundOn);
@@ -527,7 +574,7 @@ export default function App() {
     };
   }, [renderOpen, exportRes, exportContainer, exportFps]);
 
-  // Keyboard shortcuts: 1-9 & 0 (10), [ / ] step scene, Space play/pause, R restart, V camera mode, H/C/Esc clean mode
+  // Keyboard shortcuts: 1-9 & 0 (10), [ / ] step scene, Space play/pause, R restart, V camera mode, C realism check, H/Esc clean mode
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -541,9 +588,9 @@ export default function App() {
       } else if (e.key === '0') {
         setSceneId(10);
       } else if (e.key === '[') {
-        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 25));
+        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 27));
       } else if (e.key === ']') {
-        setSceneId((s) => (s < 25 ? ((s + 1) as SceneId) : 1));
+        setSceneId((s) => (s < 27 ? ((s + 1) as SceneId) : 1));
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -551,7 +598,9 @@ export default function App() {
         restart();
       } else if (e.key === 'v' || e.key === 'V') {
         setCameraMode((m) => (m === 'sequence' ? 'one-take' : 'sequence'));
-      } else if (e.key === 'h' || e.key === 'H' || e.key === 'c' || e.key === 'C') {
+      } else if (e.key === 'c' || e.key === 'C') {
+        runLiveRealismCheck();
+      } else if (e.key === 'h' || e.key === 'H') {
         setCleanMode((v) => !v);
         setAssetsOpen(false);
       } else if (e.key === 'Escape') {
@@ -561,7 +610,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [togglePlay, restart]);
+  }, [togglePlay, restart, runLiveRealismCheck]);
 
   const handleMultiFiles = useCallback(async (files: FileList | File[] | null) => {
     if (!files || files.length === 0 || !assetsRef.current) return;
@@ -962,10 +1011,10 @@ export default function App() {
       detail: assetStatus.argVideoName ?? 'Missing sign-arg-management-90s.mp4',
     },
     {
-      label: 'Hollywood Sunshine Pack',
+      label: 'Hollywood Sunshine LED',
       ok: Boolean(assetStatus.brandTextureNames.hollywoodPack),
       count: assetStatus.brandTextureNames.hollywoodPack ? '1' : '0',
-      detail: assetStatus.brandTextureNames.hollywoodPack ?? 'Missing 3.png pack art',
+      detail: assetStatus.brandTextureNames.hollywoodPack ?? 'Scoreboard LED active (no pack image)',
     },
     {
       label: 'Billboard / Signs & Gemini',
@@ -1022,6 +1071,41 @@ export default function App() {
       detail: assetStatus.jawJsonName ?? 'Missing jaw lip-sync .json',
     },
     {
+      label: 'Realism Skies (sky-*.jpg)',
+      ok: assetStatus.skyCount > 0,
+      count: `${assetStatus.skyCount}`,
+      detail:
+        assetStatus.skyCount > 0
+          ? assetStatus.skyNames.slice(0, 3).join(', ')
+          : 'Missing sky-*.jpg',
+    },
+    {
+      label: 'Realism Infra (model-*.glb)',
+      ok: assetStatus.infraGlbCount > 0,
+      count: `${assetStatus.infraGlbCount}`,
+      detail:
+        assetStatus.infraGlbCount > 0
+          ? `${assetStatus.infraGlbCount} infra GLB(s)`
+          : 'Missing model-viaduct/metro/rail*.glb',
+    },
+    {
+      label: 'PBR Facades / Ground / Skylines',
+      ok: assetStatus.pbrCount + assetStatus.skylineCount > 0,
+      count: `${assetStatus.pbrCount}+${assetStatus.skylineCount}`,
+      detail:
+        assetStatus.pbrCount + assetStatus.skylineCount > 0
+          ? `${assetStatus.pbrCount} PBR, ${assetStatus.skylineCount} skyline(s)`
+          : 'Missing facade-*/ground-*/skyline-*',
+    },
+    {
+      label: 'EMPIRE 3D Studio (Alpha / Mask)',
+      ok: assetStatus.empireStudioReady,
+      count: `${assetStatus.empireStudioNames.length}/3`,
+      detail: assetStatus.empireStudioReady
+        ? assetStatus.empireStudioNames.join(', ')
+        : 'Missing empire-logo-alpha-2048.png',
+    },
+    {
       label: 'Monarch B&W (*-bw.jpg)',
       ok: assetStatus.monarchImageCount > 0,
       count: `${assetStatus.monarchImageCount}`,
@@ -1054,7 +1138,7 @@ export default function App() {
       {draggingFiles && (
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center border-2 border-dashed border-zinc-400 bg-black/75">
           <div className="rounded-lg border border-zinc-700 bg-zinc-950 px-6 py-4 text-center text-sm text-zinc-100">
-            Drop .zip packs, .vsplat (hero/Lotty first), sign-arg-management-90s.mp4, empire-intro-v2.mp4, prop-dirt-bike-meshy.glb, prop-dirt-bike-rider-meshy.glb, baddie-blonde-phone-meshy.glb, 3.png, sign-*.png, plaque-*, prop-*.glb, tex-*, .glb clips, video/audio, or *-bw.jpg together to auto-sort and save
+            Drop flat .zip packs (v4 main, REALISM-ASSETS, empire-3D-BLACK-STUDIO), .vsplat, model-*.glb, sky-*.jpg, empire-logo-alpha-2048.png, props, textures, video/audio, or *-bw.jpg together to auto-sort and save
           </div>
         </div>
       )}
@@ -1078,19 +1162,56 @@ export default function App() {
         >
           <div ref={canvasMountRef} className="h-full w-full" />
 
-          {/* Plain Always-Visible Asset / Hero VSplat Error Banner */}
-          {!cleanMode && (loadError || assetStatus.heroError || assetStatus.failedFiles.length > 0) && (
-            <div className="absolute top-3 left-3 right-3 z-40 flex items-start justify-between gap-3 rounded-md border border-red-500/80 bg-red-950/92 px-3.5 py-2.5 text-xs text-red-100 shadow-xl">
+          {/* Top-Left Live RAINDROPS REALISM CHECKER HUD */}
+          {realismCheck && (
+            <div
+              data-testid="realism-check-hud"
+              className={`absolute top-2.5 left-2.5 z-30 max-w-[78%] rounded border px-2.5 py-1.5 font-mono text-[10px] leading-snug shadow-lg backdrop-blur-sm ${
+                realismCheck.passed
+                  ? 'border-emerald-500/60 bg-black/80 text-emerald-300'
+                  : 'border-red-500/75 bg-red-950/90 text-red-100'
+              }`}
+            >
+              <div className="flex items-center gap-2 font-semibold">
+                <span>{realismCheck.summaryLine}</span>
+                {!cleanMode && (
+                  <button
+                    type="button"
+                    onClick={() => runLiveRealismCheck()}
+                    className="rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-medium text-zinc-200 hover:bg-white/20"
+                  >
+                    Re-check (C)
+                  </button>
+                )}
+              </div>
+              {!realismCheck.passed && (
+                <div className="mt-1 max-h-24 space-y-0.5 overflow-y-auto text-[9.5px] text-red-200">
+                  {realismCheck.problems.map((p, idx) => (
+                    <div key={`${p.code}-${p.objectName}-${idx}`}>
+                      [FAIL] {p.objectName} ({p.code}) — {p.whatIsWrong} — {p.where}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Plain Always-Visible Asset / Hero VSplat / EMPIRE Studio Error Banner */}
+          {!cleanMode && (loadError || sceneLoadError || assetStatus.heroError || assetStatus.failedFiles.length > 0) && (
+            <div className="absolute top-12 left-3 right-3 z-40 flex items-start justify-between gap-3 rounded-md border border-red-500/80 bg-red-950/92 px-3.5 py-2.5 text-xs text-red-100 shadow-xl">
               <div className="min-w-0 space-y-0.5">
                 <div className="font-semibold text-red-200">
                   {assetStatus.heroError
                     ? 'Hero / Lotty (.vsplat) Load Error'
-                    : loadError
-                      ? 'Asset Load Error'
-                      : `Failed ${assetStatus.failedFiles.length} Asset(s)`}
+                    : sceneLoadError
+                      ? 'Scene Asset Error'
+                      : loadError
+                        ? 'Asset Load Error'
+                        : `Failed ${assetStatus.failedFiles.length} Asset(s)`}
                 </div>
                 <div className="break-words text-red-100">
                   {loadError ??
+                    sceneLoadError ??
                     assetStatus.heroError ??
                     assetStatus.failedFiles.map((f) => `${f.name}: ${f.reason}`).join(' | ')}
                 </div>
@@ -1107,6 +1228,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setLoadError(null);
+                    setSceneLoadError(null);
                     if (assetsRef.current) {
                       assetsRef.current.status.heroError = null;
                       assetsRef.current.status.failedFiles = [];
@@ -1425,6 +1547,30 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => runLiveRealismCheck()}
+                title="Run RAINDROPS Realism Checker on current scene (C)"
+                className={`flex items-center gap-1 px-2 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
+                  realismCheck?.passed
+                    ? 'bg-emerald-950/90 text-emerald-300 border border-emerald-600/50 hover:bg-emerald-900'
+                    : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>Check</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => downloadBlueprintFiles(assetStatus, realismCheck)}
+                title="Download Raindrops Project Blueprint (.md + .json)"
+                className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                <span>Blueprint</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   setAssetsOpen(false);
                   setRenderOpen(false);
@@ -1520,7 +1666,7 @@ export default function App() {
                 </div>
                 <input
                   type="file"
-                  accept=".zip,.vsplat,.glb,.gltf,.spz,.json,.jpg,.jpeg,.png,.webp,image/*,video/*,audio/*,.mp4,.mov,.webm,.mp3,.wav,.m4a"
+                  accept=".zip,.vsplat,.glb,.gltf,.spz,.hdr,.exr,.json,.jpg,.jpeg,.png,.webp,image/*,video/*,audio/*,.mp4,.mov,.webm,.mp3,.wav,.m4a"
                   multiple
                   className="hidden"
                   onChange={(e) => handleMultiFiles(e.target.files)}
@@ -1870,10 +2016,11 @@ export default function App() {
                 <div className="grid grid-cols-[1.65fr_1fr] gap-2">
                   <div>
                     <div className="mb-1 text-[11px] text-zinc-400">Resolution</div>
-                    <div className="grid grid-cols-4 gap-1">
+                    <div className="grid grid-cols-5 gap-1">
                       {([
                         { id: '720p', label: '720p', title: '960×720 (4:3 native)' },
                         { id: '1080p', label: '1080p', title: '1440×1080 (4:3 native)' },
+                        { id: '1080p-wide', label: '16:9', title: '1920×1080 (16:9 widescreen)' },
                         { id: '4k', label: '4K', title: '3840×2160 native (GPU intensive)' },
                         { id: '8k', label: '8K', title: '7680×4320 native (no fake upscaling)' },
                       ] as const).map((res) => (
@@ -1886,7 +2033,7 @@ export default function App() {
                             setExportRes(res.id);
                             setHighResConfirmed(res.id !== '4k' && res.id !== '8k');
                           }}
-                          className={`rounded px-1.5 py-1 text-center ${
+                          className={`rounded px-1 py-1 text-center text-[10px] ${
                             exportRes === res.id
                               ? res.id === '8k' || res.id === '4k'
                                 ? 'bg-amber-300 text-black font-medium'
@@ -1996,12 +2143,20 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleExportIntroLabels}
-                        className="flex items-center justify-center gap-1.5 rounded bg-fuchsia-400 px-2.5 py-2 font-medium text-zinc-950 hover:bg-fuchsia-300 transition-colors"
+                        className="flex items-center justify-center gap-1.5 rounded bg-red-800 px-2.5 py-2 font-medium text-zinc-100 hover:bg-red-700 transition-colors"
                       >
                         <Clapperboard className="h-3.5 w-3.5" />
                         <span>Intro Labels ({INTRO_LABEL_STILL_PRESETS.length}-Pack)</span>
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => downloadBlueprintFiles(assetStatus, realismCheck)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded bg-zinc-900 border border-zinc-700/80 px-2.5 py-1.5 font-medium text-zinc-200 hover:bg-zinc-800 transition-colors"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      <span>Download Blueprint (.md + .json)</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-2 rounded bg-zinc-900/90 p-2.5">

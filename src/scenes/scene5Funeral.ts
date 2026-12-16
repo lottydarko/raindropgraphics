@@ -62,25 +62,25 @@ export class FuneralSimulation implements RoomSimulation {
     this.rendererRef = renderer;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    // Japanese retrofuturist memorial sanctuary: royal navy base, frosted pink lancets, purple velvet, brushed gold, iridescent floor
-    scene.background = new THREE.Color(0x0c0b24);
-    scene.fog = new THREE.Fog(0x0c0b24, 10.5, 24);
+    // Noir memorial sanctuary: charcoal obsidian base, smoked crimson-backlit lancets, dark velvet, brushed gold, wet obsidian floor
+    scene.background = new THREE.Color(0x050507);
+    scene.fog = new THREE.Fog(0x050507, 10.5, 24);
 
     const woodTex = createMahoganyTexture(this.maxAniso);
     const shadowTex = createContactShadowTexture();
     this.disposables.push(woodTex, shadowTex);
 
-    const hemi = new THREE.HemisphereLight(0xf8b4e6, 0x161234, 1.05);
+    const hemi = new THREE.HemisphereLight(0xc8ced8, 0x141010, 0.95);
     scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xffdbf2, 1.42);
+    this.keyLight = new THREE.DirectionalLight(0xeef0f4, 1.42);
     this.keyLight.position.set(2.8, 5.4, 3.2);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
-    const windowFill = new THREE.DirectionalLight(0xb87cff, 0.78);
+    const windowFill = new THREE.DirectionalLight(0x8b0a14, 0.72);
     windowFill.position.set(-4.2, 3.6, 0.8);
     scene.add(windowFill);
 
@@ -90,10 +90,10 @@ export class FuneralSimulation implements RoomSimulation {
     this.retroKit = createRetroMaterials(this.maxAniso);
     this.disposables.push(this.retroKit);
 
-    // Royal navy walls, deep purple smoked floor, and walnut/gold trim (zero white/cream)
+    // Charcoal slate walls, dark mahogany walnut, obsidian floor
     const wallPlumMat = this.retroKit.navyWallMat;
     const darkWalnutMat = new THREE.MeshPhysicalMaterial({
-      color: 0x3b2248,
+      color: 0x261a16,
       map: woodTex,
       roughness: 0.3,
       metalness: 0.14,
@@ -103,7 +103,7 @@ export class FuneralSimulation implements RoomSimulation {
     const floorMat = this.retroKit.oilSlickFloorMat;
     const windowGlassMat = this.retroKit.frostedPinkGlassMat;
     const shaftMat = new THREE.MeshBasicMaterial({
-      color: 0xff4cb8,
+      color: 0xa8101c,
       transparent: true,
       opacity: 0.08,
       blending: THREE.AdditiveBlending,
@@ -156,16 +156,16 @@ export class FuneralSimulation implements RoomSimulation {
       sw.position.set(sx * 4.565, 0.71, 0);
       sw.receiveShadow = true;
       scene.add(sw);
-      addBaseboardBox(scene, 0.11, 0.08, 12, sx * 4.54, 1.44, 0, 0, 0x261448, this.disposables);
-      addLedStrip(scene, 0.018, 0.018, 11.4, sx * 4.51, 1.49, 0, 0xff2da4, 0, 0, 0, false);
-      addLedStrip(scene, 0.016, 0.016, 11.4, sx * 4.51, 5.92, 0, 0xa838ff, 0, 0, 0, false);
+      addBaseboardBox(scene, 0.11, 0.08, 12, sx * 4.54, 1.44, 0, 0, 0x1e1614, this.disposables);
+      addLedStrip(scene, 0.018, 0.018, 11.4, sx * 4.51, 1.49, 0, 0xa80b18, 0, 0, 0, false);
+      addLedStrip(scene, 0.016, 0.016, 11.4, sx * 4.51, 5.92, 0, 0xd8882a, 0, 0, 0, false);
     }
     const backDadoGeo = new THREE.BoxGeometry(9.3, 0.09, 0.11);
     const backDado = new THREE.Mesh(backDadoGeo, this.retroKit.brushedGoldMat);
     backDado.position.set(0, 1.44, -3.55);
     scene.add(backDado);
-    addLedStrip(scene, 9.1, 0.02, 0.02, 0, 1.5, -3.52, 0xff2da4);
-    addLedStrip(scene, 9.1, 0.018, 0.02, 0, 5.92, -3.52, 0xa838ff);
+    addLedStrip(scene, 9.1, 0.02, 0.02, 0, 1.5, -3.52, 0xa80b18);
+    addLedStrip(scene, 9.1, 0.018, 0.02, 0, 5.92, -3.52, 0xd8882a);
     this.disposables.push(backWainscotGeo, sideWainscotGeo, backDadoGeo);
 
     const pilasterGeo = new THREE.BoxGeometry(0.24, 6.8, 0.14);
@@ -174,7 +174,7 @@ export class FuneralSimulation implements RoomSimulation {
       pil.position.set(px, 3.4, -3.54);
       pil.receiveShadow = true;
       scene.add(pil);
-      addLedStrip(scene, 0.016, 4.1, 0.02, px, 3.65, -3.46, idx % 2 === 0 ? 0xff2da4 : 0xa838ff);
+      addLedStrip(scene, 0.016, 4.1, 0.02, px, 3.65, -3.46, idx % 2 === 0 ? 0xa80b18 : 0xd8882a);
     });
     const beamGeo = new THREE.BoxGeometry(9.6, 0.28, 0.28);
     [-2.0, 0, 2.0].forEach((bz) => {
@@ -199,14 +199,14 @@ export class FuneralSimulation implements RoomSimulation {
     );
     // Animated Lotty Memorial Portrait (live 3D splat portrait when .vsplat loaded, animated canvas portrait fallback — NO vinyl discs!)
     this.portraitScene = new THREE.Scene();
-    this.portraitScene.background = new THREE.Color(0x1b0f33);
+    this.portraitScene.background = new THREE.Color(0x0c0c10);
     this.portraitCam = new THREE.PerspectiveCamera(26, 0.8, 0.08, 12);
     this.portraitCam.position.set(0, 1.66, 1.18);
     this.portraitCam.lookAt(0, 1.62, 0);
-    const pHemi = new THREE.HemisphereLight(0xf6c6ff, 0x1e1238, 1.25);
+    const pHemi = new THREE.HemisphereLight(0xd4dae4, 0x141010, 1.25);
     const pKey = new THREE.DirectionalLight(0xffe6d0, 1.75);
     pKey.position.set(1.2, 2.4, 2.0);
-    const pRim = new THREE.DirectionalLight(0xff4ac8, 0.95);
+    const pRim = new THREE.DirectionalLight(0xa80b18, 0.95);
     pRim.position.set(-1.5, 2.0, -1.2);
     this.portraitScene.add(pHemi, pKey, pRim);
 
@@ -386,8 +386,8 @@ export class FuneralSimulation implements RoomSimulation {
     dais.position.set(0, 0.04, 0);
     dais.receiveShadow = true;
     scene.add(dais);
-    addLedStrip(scene, 2.92, 0.018, 0.02, 0, 0.02, 0.79, 0xff2da4, 0, 0, 0, false);
-    addLedStrip(scene, 2.92, 0.018, 0.02, 0, 0.02, -0.79, 0xa838ff, 0, 0, 0, false);
+    addLedStrip(scene, 2.92, 0.018, 0.02, 0, 0.02, 0.79, 0xa80b18, 0, 0, 0, false);
+    addLedStrip(scene, 2.92, 0.018, 0.02, 0, 0.02, -0.79, 0xd8882a, 0, 0, 0, false);
     this.disposables.push(daisGeo);
 
     // Memorial brass urn pedestals with dark cypress foliage cones flanking rear alcoves
@@ -559,7 +559,7 @@ export class FuneralSimulation implements RoomSimulation {
     const standGeo = new THREE.CylinderGeometry(0.025, 0.09, 0.82, 12);
     const waxGeo = new THREE.CylinderGeometry(0.022, 0.024, 0.24, 10);
     const flameGeo = new THREE.ConeGeometry(0.014, 0.065, 8);
-    const waxMat = new THREE.MeshStandardMaterial({ color: 0xe4d4f2, roughness: 0.6 });
+    const waxMat = new THREE.MeshStandardMaterial({ color: 0xe0d8cc, roughness: 0.6 });
     const flameMat = new THREE.MeshBasicMaterial({ color: 0xffd28c });
 
     const cGlowMat = new THREE.MeshBasicMaterial({
@@ -738,9 +738,9 @@ export class FuneralSimulation implements RoomSimulation {
     const w = 256;
     const h = 320;
     const bg = ctx.createRadialGradient(w * 0.5, h * 0.36, 16, w * 0.5, h * 0.48, 220);
-    bg.addColorStop(0, '#3e1e68');
-    bg.addColorStop(0.65, '#190c30');
-    bg.addColorStop(1, '#0b0516');
+    bg.addColorStop(0, '#3a0e14');
+    bg.addColorStop(0.65, '#16090c');
+    bg.addColorStop(1, '#070608');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
@@ -758,7 +758,7 @@ export class FuneralSimulation implements RoomSimulation {
     ctx.rotate(headTilt);
 
     // Shoulders / silhouette
-    ctx.fillStyle = '#0e0a1a';
+    ctx.fillStyle = '#0e0c10';
     ctx.beginPath();
     ctx.ellipse(0, 128, 86, 68, 0, Math.PI, Math.PI * 2);
     ctx.lineTo(86, 198);
@@ -767,7 +767,7 @@ export class FuneralSimulation implements RoomSimulation {
     ctx.fill();
 
     // Hood / hair locs contour + headphones
-    ctx.fillStyle = '#181028';
+    ctx.fillStyle = '#141518';
     ctx.beginPath();
     ctx.arc(0, -18, 44, Math.PI * 0.85, Math.PI * 2.15);
     ctx.lineTo(44, 46);
@@ -800,7 +800,7 @@ export class FuneralSimulation implements RoomSimulation {
     ctx.beginPath();
     ctx.arc(0, -16, 38, Math.PI * 1.06, Math.PI * 1.94);
     ctx.stroke();
-    ctx.fillStyle = '#24143c';
+    ctx.fillStyle = '#18181c';
     for (const sx of [-38, 38]) {
       ctx.beginPath();
       ctx.ellipse(sx, -10, 8, 15, 0, 0, Math.PI * 2);

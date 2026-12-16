@@ -227,17 +227,17 @@ export class GlassBoxSimulation implements RoomSimulation {
     // Chromatic LED containment trims + perimeter cryo machinery & telemetry bays
     addLedStrip(scene, 6.4, 0.025, 0.025, 0, 4.86, 1.6, 0x32e8ff, 0, 0, 0, false);
     addLedStrip(scene, 14.4, 0.025, 0.025, 0, 0.2, -5.14, 0x2de0ff);
-    addLedStrip(scene, 14.4, 0.025, 0.025, 0, 4.45, -5.14, 0x9c62ff);
+    addLedStrip(scene, 14.4, 0.025, 0.025, 0, 4.45, -5.14, 0xa80b18);
     for (const bx of [-5.8, -2.8, 2.8, 5.8]) {
-      addLedStrip(scene, 0.025, 4.2, 0.025, bx, 2.3, -5.14, bx < 0 ? 0x32e8ff : 0x9c62ff);
+      addLedStrip(scene, 0.025, 4.2, 0.025, bx, 2.3, -5.14, bx < 0 ? 0x32e8ff : 0xd8882a);
     }
     for (const sx of [-1, 1]) {
-      addCryoMorgueWallBay(scene, sx * 4.5, 0, -5.04, 0, 0x32e8ff, 0x9c62ff);
-      addServerTelemetryRack(scene, sx * 6.4, 0, -4.6, -sx * 0.25, 0x32e8ff, 0x9c62ff);
+      addCryoMorgueWallBay(scene, sx * 4.5, 0, -5.04, 0, 0x32e8ff, 0xa80b18);
+      addServerTelemetryRack(scene, sx * 6.4, 0, -4.6, -sx * 0.25, 0x32e8ff, 0xd8882a);
       addIndustrialPumpTower(scene, sx * 3.45, 0, -3.15, -sx * 0.4, 0x32e8ff);
-      addIndustrialPumpTower(scene, sx * 5.05, 0, -0.75, -sx * 0.65, 0x9c62ff);
-      addWallTelemetryScreen(scene, sx * 7.52, 2.15, -2.4, -sx * Math.PI / 2, 1.25, 0.78, '#32e8ff', '#a868ff');
-      addWallTelemetryScreen(scene, sx * 7.52, 2.15, 1.2, -sx * Math.PI / 2, 1.25, 0.78, '#a868ff', '#32e8ff');
+      addIndustrialPumpTower(scene, sx * 5.05, 0, -0.75, -sx * 0.65, 0xa80b18);
+      addWallTelemetryScreen(scene, sx * 7.52, 2.15, -2.4, -sx * Math.PI / 2, 1.25, 0.78, '#32e8ff', '#d8882a');
+      addWallTelemetryScreen(scene, sx * 7.52, 2.15, 1.2, -sx * Math.PI / 2, 1.25, 0.78, '#a80b18', '#32e8ff');
       addFloorCable(
         scene,
         [
@@ -249,10 +249,10 @@ export class GlassBoxSimulation implements RoomSimulation {
         this.disposables,
       );
     }
-    addWallTelemetryScreen(scene, -1.65, 2.35, -5.14, 0, 1.35, 0.82, '#32e8ff', '#a868ff');
-    addWallTelemetryScreen(scene, 1.65, 2.35, -5.14, 0, 1.35, 0.82, '#a868ff', '#32e8ff');
+    addWallTelemetryScreen(scene, -1.65, 2.35, -5.14, 0, 1.35, 0.82, '#32e8ff', '#d8882a');
+    addWallTelemetryScreen(scene, 1.65, 2.35, -5.14, 0, 1.35, 0.82, '#a80b18', '#32e8ff');
     addSurgicalCart(scene, -3.55, 0, 1.75, 0.48, 0x32e8ff);
-    addFlightCaseCluster(scene, 3.85, 0, 1.75, -0.52, 0x9c62ff);
+    addFlightCaseCluster(scene, 3.85, 0, 1.75, -0.52, 0xd8882a);
 
     const topFrameGeo = new THREE.BoxGeometry(2.26, 0.08, 2.26);
     const topFrame = new THREE.Mesh(topFrameGeo, steelMat);

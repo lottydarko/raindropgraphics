@@ -352,7 +352,7 @@ function makeCreditBeat(
 
 // EMPIRE tower at (0, 22.8, -272) -> unobstructed from -250.5, passes cleanly beside tower on right (+11.2)
 // ARG tower centered in open avenue at (0.0, 14.8, -296.5) past empireTower's -278.8 rear face!
-// Blimp + 3.png Pack hovering in open sky at (-3.6..+3.6, 40.5, -540)
+// Blimp hovering in open sky at (-3.6..+3.6, 40.5, -540) with HOLLYWOOD SUNSHINE LED text only
 // Arena Stage + Alex Clark at (0, 13.8, -566.5)
 // lottydarko (-4.2, 5.2, -601), Directed by Jolaade Adeleye (4.2, 5.2, -616.5), Written & Composed (-4.2, 5.2, -634)
 // VIP Baddie booth at (5.8, 0, -640.5)
@@ -362,7 +362,7 @@ const ARG_CREDIT = makeCreditBeat('arg', 'ARG Management Video Sign', [0.0, 14.8
 
 const BLIMP_BEAT: BeatTemplate = {
   id: 'hollywood_blimp',
-  label: 'Hollywood Sunshine 3D Blimp + 3.png Pack',
+  label: 'Hollywood Sunshine 3D Blimp',
   category: 'credit',
   allowedCameras: ['slow_hold', 'wide_establishing'],
   stunts: ['airplane_wing_reveal', 'blimp_pass'],
@@ -370,7 +370,7 @@ const BLIMP_BEAT: BeatTemplate = {
   makeWaypoints: () => [
     // Airplane window wing reveal
     { u: 0.0, pos: [-9.2, 38.8, -512.0], look: [-1.0, 40.2, -538.0], mm: 22, rollDeg: -2, slowMo: 0.35 },
-    // Wide slow-mo hold framing the entire curved 3D blimp flank LED + 3.png pack
+    // Wide slow-mo hold framing the entire curved 3D blimp flank HOLLYWOOD SUNSHINE LED text
     { u: 0.65, pos: [-1.8, 40.2, -511.5], look: [-0.8, 40.2, -540.0], mm: 24, rollDeg: 0, slowMo: 0.84 },
     // Glide smoothly below/beside gondola toward arena show
     { u: 1.0, pos: [-1.5, 26.5, -536.0], look: [0.0, 10.0, -562.0], mm: 22, rollDeg: 0, slowMo: 0.3 },
@@ -534,7 +534,7 @@ export function generateIntroBeatSequence(rawSeed: number): IntroBeatSequence {
   const aerialOrder = buildNonRepeatingSequence(AERIAL_SHOWCASE_POOL, rng, AERIAL_SHOWCASE_POOL.length, 'transit');
   for (const aer of aerialOrder) pushTpl(aer);
 
-  // Act 5: Hollywood Sunshine Blimp + 3.png Pack
+  // Act 5: Hollywood Sunshine Blimp (Scoreboard LED)
   pushTpl(BLIMP_BEAT);
 
   // Act 6: Alexander Clark -> Grounded Lotty Arena + Crowd Surf (Stage/Credit vary angle by seed)

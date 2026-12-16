@@ -153,6 +153,16 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'hero', timeSec: 7.4, pos: [-6.8, 1.9, -11.5], look: [0.0, 1.0, -21.0], mm: 25, aperture: 0.42, exposure: 1.22, keyMult: 1.3, fillMult: 0.62, contrast: 1.11, sat: 1.14, halation: 1.9, liftMult: 0.48 },
     { role: 'close', timeSec: 18.2, pos: [6.8, 59.8, -66.5], look: [0.0, 56.5, -77.5], mm: 26, aperture: 0.5, exposure: 1.22, keyMult: 1.3, fillMult: 0.58, contrast: 1.12, sat: 1.14, halation: 1.95, liftMult: 0.48 },
   ],
+  26: [
+    { role: 'wide', timeSec: 4.5, pos: [0.0, 0.0, 10.6], look: [0.0, 0.0, 0.0], mm: 30, aperture: 0.02, exposure: 1.08, keyMult: 1.15, fillMult: 0.15, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
+    { role: 'hero', timeSec: 6.0, pos: [0.0, 0.0, 9.0], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.02, exposure: 1.08, keyMult: 1.15, fillMult: 0.15, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
+    { role: 'close', timeSec: 9.2, pos: [0.85, 0.18, 7.2], look: [0.0, 0.0, 0.0], mm: 36, aperture: 0.02, exposure: 1.1, keyMult: 1.2, fillMult: 0.14, contrast: 1.06, sat: 1.0, halation: 1.15, liftMult: 0.0 },
+  ],
+  27: [
+    { role: 'wide', timeSec: 5.5, pos: [0.1, 4.9, -8.5], look: [0.2, 5.4, -17.5], mm: 26, aperture: 0.14, exposure: 1.06, keyMult: 1.18, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
+    { role: 'hero', timeSec: 12.6, pos: [0.0, 9.0, -18.4], look: [0.0, 11.2, -31.8], mm: 28, aperture: 0.12, exposure: 1.06, keyMult: 1.2, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
+    { role: 'close', timeSec: 18.0, pos: [0.0, 9.65, -19.6], look: [0.0, 11.45, -31.8], mm: 29, aperture: 0.1, exposure: 1.06, keyMult: 1.2, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
+  ],
 };
 
 export interface IntroLabelStillSpec {
@@ -179,7 +189,7 @@ export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
   },
   {
     id: '04-hollywood-sunshine-blimp',
-    label: 'Hollywood Sunshine 3D Blimp + 3.png',
+    label: 'Hollywood Sunshine 3D Blimp (Scoreboard LED)',
     spec: { role: 'hero', timeSec: introTimeForSplineU(0.778), pos: [-1.8, 40.2, -511.5], look: [-0.8, 40.2, -540.0], mm: 24, aperture: 0.04, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
@@ -464,7 +474,7 @@ export async function exportIntroLabelStillsPack(params: {
   sheetCanvas.height = rows * cellH + (rows + 1) * gap;
   const sCtx = sheetCanvas.getContext('2d');
   if (!sCtx) throw new Error('Could not create intro label proof sheet canvas.');
-  sCtx.fillStyle = '#080312';
+  sCtx.fillStyle = '#050506';
   sCtx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
 
   const entries: ZipEntryInput[] = [];

@@ -213,35 +213,35 @@ export class AutopsySimulation implements RoomSimulation {
       const rib = new THREE.Mesh(ribGeo, trimMat);
       rib.position.set(rx, 3.1, -4.36);
       scene.add(rib);
-      addLedStrip(scene, 0.022, 3.8, 0.024, rx, 2.25, -4.3, idx % 2 === 0 ? 0x26f2ca : 0xd648ff);
+      addLedStrip(scene, 0.022, 3.8, 0.024, rx, 2.25, -4.3, idx % 2 === 0 ? 0x26f2ca : 0xd8882a);
     });
     // Horizontal glowing chromatic LED cove strips along back & side walls + ceiling ribs
     addLedStrip(scene, 9.4, 0.024, 0.024, 0, 0.17, -4.34, 0x24efc6);
     addLedStrip(scene, 9.4, 0.024, 0.024, 0, 4.38, -4.34, 0x20d6b8);
     for (const sx of [-1, 1]) {
       addLedStrip(scene, 0.024, 0.024, 11.5, sx * 4.74, 0.17, -0.4, 0x24efc6, 0, 0, 0, false);
-      addLedStrip(scene, 0.024, 0.024, 11.5, sx * 4.74, 4.38, -0.4, 0xd648ff, 0, 0, 0, false);
+      addLedStrip(scene, 0.024, 0.024, 11.5, sx * 4.74, 4.38, -0.4, 0xa80b18, 0, 0, 0, false);
       addLedStrip(scene, 0.022, 3.6, 0.024, sx * 4.74, 2.2, -2.6, 0x26f2ca, 0, -sx * Math.PI / 2);
-      addLedStrip(scene, 0.022, 3.6, 0.024, sx * 4.74, 2.2, 1.4, 0xd648ff, 0, -sx * Math.PI / 2);
+      addLedStrip(scene, 0.022, 3.6, 0.024, sx * 4.74, 2.2, 1.4, 0xd8882a, 0, -sx * Math.PI / 2);
     }
 
     // Back & side wall futuristic cryo morgue drawer bays, wall telemetry screens & cooling towers
     // (kept clear of watcher exit lane z = -1.6..-2.2 near x = ±2.2..±4.6)
-    addCryoMorgueWallBay(scene, -2.6, 0, -4.25, 0, 0x26f2ca, 0xd848ff);
-    addCryoMorgueWallBay(scene, 2.6, 0, -4.25, 0, 0x26f2ca, 0xd848ff);
-    addWallTelemetryScreen(scene, -0.78, 2.08, -4.34, 0, 1.05, 0.64, '#2af2ca', '#d848ff');
-    addWallTelemetryScreen(scene, 0.78, 2.08, -4.34, 0, 1.05, 0.64, '#d848ff', '#2af2ca');
-    addCryoMorgueWallBay(scene, -4.64, 0, 0.45, Math.PI / 2, 0x26f2ca, 0xd848ff);
-    addCryoMorgueWallBay(scene, 4.64, 0, 0.45, -Math.PI / 2, 0x26f2ca, 0xd848ff);
+    addCryoMorgueWallBay(scene, -2.6, 0, -4.25, 0, 0x26f2ca, 0xd8882a);
+    addCryoMorgueWallBay(scene, 2.6, 0, -4.25, 0, 0x26f2ca, 0xa80b18);
+    addWallTelemetryScreen(scene, -0.78, 2.08, -4.34, 0, 1.05, 0.64, '#2af2ca', '#d8882a');
+    addWallTelemetryScreen(scene, 0.78, 2.08, -4.34, 0, 1.05, 0.64, '#a80b18', '#2af2ca');
+    addCryoMorgueWallBay(scene, -4.64, 0, 0.45, Math.PI / 2, 0x26f2ca, 0xd8882a);
+    addCryoMorgueWallBay(scene, 4.64, 0, 0.45, -Math.PI / 2, 0x26f2ca, 0xa80b18);
     addWallTelemetryScreen(scene, -4.74, 1.92, -1.8, Math.PI / 2, 0.92, 0.54, '#2af2ca', '#39a0ff');
-    addWallTelemetryScreen(scene, 4.74, 1.92, -1.8, -Math.PI / 2, 0.92, 0.54, '#d848ff', '#2af2ca');
+    addWallTelemetryScreen(scene, 4.74, 1.92, -1.8, -Math.PI / 2, 0.92, 0.54, '#d8882a', '#2af2ca');
 
     addIndustrialPumpTower(scene, -4.2, 0, -3.55, 0.45, 0x24efc6);
-    addIndustrialPumpTower(scene, 4.2, 0, -3.55, -0.45, 0xd848ff);
-    addServerTelemetryRack(scene, -4.22, 0, 2.35, Math.PI / 2, 0x24efc6, 0xd848ff);
-    addServerTelemetryRack(scene, 4.22, 0, 2.35, -Math.PI / 2, 0xd848ff, 0x24efc6);
+    addIndustrialPumpTower(scene, 4.2, 0, -3.55, -0.45, 0xa80b18);
+    addServerTelemetryRack(scene, -4.22, 0, 2.35, Math.PI / 2, 0x24efc6, 0xd8882a);
+    addServerTelemetryRack(scene, 4.22, 0, 2.35, -Math.PI / 2, 0xa80b18, 0x24efc6);
     addSurgicalCart(scene, -2.75, 0, 1.05, 0.48, 0x26f2ca);
-    addSurgicalCart(scene, 2.85, 0, -0.75, -0.62, 0xd848ff);
+    addSurgicalCart(scene, 2.85, 0, -0.75, -0.62, 0xd8882a);
 
     // Anti-fatigue ribbed rubber surgical mat beneath the autopsy table
     const floorMatPadGeo = new THREE.BoxGeometry(2.85, 0.018, 1.38);

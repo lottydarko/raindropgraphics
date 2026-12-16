@@ -457,7 +457,7 @@ export class EyeRoomSimulation implements RoomSimulation {
         metalness: 0.0,
         envMapIntensity: 0.0,
         emissiveMap: tex,
-        emissive: new THREE.Color(0x282436),
+        emissive: new THREE.Color(0x20242a),
         emissiveIntensity: 0.24,
       });
       eyeMats.push(mat);

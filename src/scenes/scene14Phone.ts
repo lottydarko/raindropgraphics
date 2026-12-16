@@ -288,7 +288,7 @@ export class PhoneSimulation implements RoomSimulation {
       c.fillStyle = '#0a121c'; c.fillRect(0, 0, 128, 80);
       c.strokeStyle = '#28e6ff'; c.lineWidth = 2; c.strokeRect(4, 4, 120, 72);
       c.fillStyle = '#18506c'; c.fillRect(10, 12, 46, 24);
-      c.fillStyle = '#d458ff'; c.fillRect(62, 12, 54, 10);
+      c.fillStyle = '#d8882a'; c.fillRect(62, 12, 54, 10);
       c.fillStyle = '#2cf2cc'; c.fillRect(62, 28, 42, 8);
       for (let i = 0; i < 6; i++) {
         c.fillStyle = i % 2 === 0 ? '#28e6ff' : '#ffaa44';
@@ -401,7 +401,7 @@ export class PhoneSimulation implements RoomSimulation {
     for (const sx of [-1, 1]) {
       partition(sx * 1.55, -0.4, 4.6, Math.PI / 2, sx < 0 ? partMat : partMat2, sx < 0 ? 0x22e4f2 : 0xff9e44);
       partition(sx * 2.75, -2.7, 2.5, 0, partMat, 0x2cf2cc);
-      partition(sx * 2.75, 1.9, 2.5, 0, partMat2, 0xd84cff);
+      partition(sx * 2.75, 1.9, 2.5, 0, partMat2, 0xd8882a);
       deskUnit(sx * 2.7, -1.5, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
       deskUnit(sx * 2.7, 0.9, sx < 0 ? Math.PI / 2 : -Math.PI / 2);
       deskUnit(sx * 4.9, -3.9, 0);
@@ -412,7 +412,7 @@ export class PhoneSimulation implements RoomSimulation {
     deskUnit(-1.9, -4.6, 0); deskUnit(1.4, -4.6, 0, 0);
     partition(0, -5.25, 5.2, 0, partMat, 0x2cf2cc);
     deskUnit(-2.2, 5.6, Math.PI); deskUnit(2.0, 5.6, Math.PI, 0);
-    partition(0, 6.25, 5.6, 0, partMat2, 0xd84cff);
+    partition(0, 6.25, 5.6, 0, partMat2, 0xd8882a);
 
     // Sleek dark water cooler + futuristic copier + server racks + wall telemetry displays
     box(scene, 0.36, 1.0, 0.36, mat(0x202630, 0.45, { metalness: 0.55 }), -1.7, 0.5, -3.3);
@@ -442,12 +442,12 @@ export class PhoneSimulation implements RoomSimulation {
     clock.rotation.x = Math.PI / 2; clock.position.set(0, 2.62, -6.28); scene.add(clock);
     box(scene, 0.025, 0.13, 0.02, mat(0x26e8ff, 0.3, { emissive: 0x26e8ff }), 0.03, 2.66, -6.24);
     addWallTelemetryScreen(scene, -4.4, 1.75, -6.28, 0, 1.55, 0.95, '#26e8ff', '#ff9e44');
-    addWallTelemetryScreen(scene, 4.4, 1.75, -6.28, 0, 1.35, 0.82, '#d84cff', '#2ef2cc');
+    addWallTelemetryScreen(scene, 4.4, 1.75, -6.28, 0, 1.35, 0.82, '#a80b18', '#2ef2cc');
     addWallTelemetryScreen(scene, -8.08, 1.8, -1.8, Math.PI / 2, 1.4, 0.85, '#2cf2cc', '#ff9e44');
     addWallTelemetryScreen(scene, 8.08, 1.8, 1.2, -Math.PI / 2, 1.4, 0.85, '#ff9e44', '#26e8ff');
-    addServerTelemetryRack(scene, -6.8, 0, -5.5, 0, 0x26e8ff, 0xd84cff);
+    addServerTelemetryRack(scene, -6.8, 0, -5.5, 0, 0x26e8ff, 0xd8882a);
     addServerTelemetryRack(scene, 6.8, 0, -5.5, 0, 0xffa648, 0x26e8ff);
-    addServerTelemetryRack(scene, -6.8, 0, 5.8, Math.PI, 0x2cf2cc, 0xd84cff);
+    addServerTelemetryRack(scene, -6.8, 0, 5.8, Math.PI, 0x2cf2cc, 0xa80b18);
     addServerTelemetryRack(scene, 6.8, 0, 5.8, Math.PI, 0x26e8ff, 0xffa648);
     addFlightCaseCluster(scene, -2.5, 0, -3.7, 0.4, 0x26e8ff);
     addFlightCaseCluster(scene, 2.6, 0, 3.8, -0.5, 0xffa648);

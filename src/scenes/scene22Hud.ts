@@ -26,13 +26,13 @@ export function drawScene22BroadcastHud(
 
   // ---- TOP CORNER BUGS (AS SEEN ON TV + 2:47 AM + RESETTING COUNTDOWN)
   const topBarH = px(38);
-  ctx.fillStyle = 'rgba(13, 10, 38, 0.9)';
+  ctx.fillStyle = 'rgba(10, 10, 14, 0.92)';
   ctx.fillRect(0, 0, w, topBarH);
-  ctx.fillStyle = '#ff2da4';
+  ctx.fillStyle = '#a8101c';
   ctx.fillRect(0, topBarH - px(2), w, px(2));
 
-  // AS SEEN ON TV pink/violet bug
-  ctx.fillStyle = '#ff2da4';
+  // AS SEEN ON TV crimson/gold bug
+  ctx.fillStyle = '#a8101c';
   ctx.fillRect(px(16), px(7), px(124), px(22));
   ctx.fillStyle = '#ffe875';
   ctx.font = `900 ${px(12)}px sans-serif`;
@@ -46,7 +46,7 @@ export function drawScene22BroadcastHud(
     ctx.font = `900 ${px(13)}px sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillText('★★★★★', px(152), px(18));
-    ctx.fillStyle = '#f8b4e6';
+    ctx.fillStyle = '#e5e7eb';
     ctx.font = `800 ${px(11)}px sans-serif`;
     ctx.fillText('OVER 1 MILLION SOLD', px(228), px(18));
   } else {
@@ -111,45 +111,45 @@ export function drawScene22BroadcastHud(
   };
 
   if (timeSec < 7.5) {
-    drawSlamCard(20, 54, '#a822ff', '#ff2da4', 'LOTTY™', 'LIMITED LATE NIGHT TELEVISION OFFER', '#ffe135', '#ffd8f4', 0);
+    drawSlamCard(20, 54, '#7a0a14', '#d4a020', 'LOTTY™', 'LIMITED LATE NIGHT TELEVISION OFFER', '#ffe135', '#f3f4f6', 0);
   } else if (timeSec < 19.5) {
-    drawSlamCard(20, 54, '#ff2da4', '#ffe135', 'HE SINGS. HE DANCES.', 'HE STARES AT YOU.', '#ffe875', '#150b34', 7.5);
+    drawSlamCard(20, 54, '#a8101c', '#ffe135', 'HE SINGS. HE DANCES.', 'HE STARES AT YOU.', '#ffe875', '#141418', 7.5);
   } else if (timeSec < 35) {
-    drawSlamCard(20, 54, '#7e22ce', '#ff4cc4', "BUT WAIT, THERE'S MORE!", 'ORDER NOW: SECOND LOTTY FREE*', '#ffe135', '#ffd8f4', 19.5);
+    drawSlamCard(20, 54, '#181a20', '#c81824', "BUT WAIT, THERE'S MORE!", 'ORDER NOW: SECOND LOTTY FREE*', '#ffe135', '#e5e7eb', 19.5);
   } else if (timeSec < 44) {
-    drawSlamCard(20, 54, '#1d1148', '#ff2da4', 'IN THE LIVING ROOM!', 'FAMILY DELIGHTED · DOES NOT MOVE', '#ffe135', '#f8b4e6', 35);
+    drawSlamCard(20, 54, '#14161c', '#a8101c', 'IN THE LIVING ROOM!', 'FAMILY DELIGHTED · DOES NOT MOVE', '#ffe135', '#d1d5db', 35);
   } else if (timeSec < 53) {
-    drawSlamCard(20, 54, '#ff2da4', '#140b34', 'IN THE KITCHEN!', 'NEXT TO YOUR FRIDGE · NO ASSEMBLY', '#ffe875', '#140b34', 44);
+    drawSlamCard(20, 54, '#a8101c', '#101014', 'IN THE KITCHEN!', 'NEXT TO YOUR FRIDGE · NO ASSEMBLY', '#ffe875', '#101014', 44);
   } else if (timeSec < 62) {
     // BEFORE / AFTER split top badges
-    ctx.fillStyle = 'rgba(24, 15, 58, 0.94)';
+    ctx.fillStyle = 'rgba(18, 18, 22, 0.94)';
     ctx.fillRect(px(20), px(54), px(136), px(36));
-    ctx.strokeStyle = '#a838ff';
+    ctx.strokeStyle = '#9ca3af';
     ctx.lineWidth = px(2);
     ctx.strokeRect(px(20), px(54), px(136), px(36));
-    ctx.fillStyle = '#f8b4e6';
+    ctx.fillStyle = '#e5e7eb';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `900 ${px(15)}px sans-serif`;
     ctx.fillText('BEFORE', px(88), px(72));
 
-    ctx.fillStyle = '#ff2da4';
+    ctx.fillStyle = '#a8101c';
     ctx.fillRect(w - px(188), px(54), px(168), px(36));
     ctx.strokeStyle = '#ffe135';
     ctx.strokeRect(w - px(188), px(54), px(168), px(36));
     ctx.fillStyle = '#ffe875';
     ctx.fillText('AFTER · LOTTY!', w - px(104), px(72));
   } else if (timeSec < 72.7) {
-    drawSlamCard(20, 54, '#a822ff', '#ffe135', 'OPERATORS STANDING BY', 'LIMIT 5 PER HOUSEHOLD · ACT NOW', '#ffe875', '#ffd8f4', 62);
+    drawSlamCard(20, 54, '#7a0a14', '#ffe135', 'OPERATORS STANDING BY', 'LIMIT 5 PER HOUSEHOLD · ACT NOW', '#ffe875', '#f3f4f6', 62);
   } else if (isClimax) {
-    drawSlamCard(20, 54, '#ffe135', '#ff2da4', 'DOUBLE THE OFFER!', 'EVERY LOTTY MUST GO · CALL NOW!', '#9b1178', '#140b34', 72.7);
+    drawSlamCard(20, 54, '#ffe135', '#a8101c', 'DOUBLE THE OFFER!', 'EVERY LOTTY MUST GO · CALL NOW!', '#8b0a14', '#101014', 72.7);
   } else if (timeSec >= 175 && timeSec < 204) {
-    drawSlamCard(20, 54, '#ff2da4', '#ffe135', 'WAIT — WE DOUBLED IT!', '4 EASY PAYMENTS · FREE SHIPPING*', '#ffe875', '#ffd8f4', 175);
+    drawSlamCard(20, 54, '#a8101c', '#ffe135', 'WAIT — WE DOUBLED IT!', '4 EASY PAYMENTS · FREE SHIPPING*', '#ffe875', '#f3f4f6', 175);
   } else if (timeSec >= 208) {
     // Quiet late-night ending card
-    ctx.fillStyle = 'rgba(13, 10, 38, 0.84)';
+    ctx.fillStyle = 'rgba(12, 12, 16, 0.88)';
     ctx.fillRect(px(20), px(54), px(210), px(34));
-    ctx.strokeStyle = '#ff2da4';
+    ctx.strokeStyle = '#a8101c';
     ctx.lineWidth = px(2);
     ctx.strokeRect(px(20), px(54), px(210), px(34));
     ctx.fillStyle = '#ffe135';
@@ -180,7 +180,7 @@ export function drawScene22BroadcastHud(
       else ctx.lineTo(sx, sy);
     }
     ctx.closePath();
-    ctx.fillStyle = '#ff2da4';
+    ctx.fillStyle = '#a8101c';
     ctx.fill();
     ctx.lineWidth = px(3);
     ctx.strokeStyle = '#ffe135';
@@ -189,7 +189,7 @@ export function drawScene22BroadcastHud(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // Crossed out old price
-    ctx.fillStyle = '#ffd2ec';
+    ctx.fillStyle = '#f3f4f6';
     ctx.font = `800 ${px(11)}px sans-serif`;
     ctx.fillText('$499.99  $199.99', 0, -px(26));
     ctx.strokeStyle = '#ffe135';
@@ -207,7 +207,7 @@ export function drawScene22BroadcastHud(
     ctx.font = `900 ${px(25)}px sans-serif`;
     ctx.fillText('$19.99', 0, px(8));
 
-    ctx.fillStyle = '#ffd2ec';
+    ctx.fillStyle = '#f3f4f6';
     ctx.font = `800 ${px(10)}px sans-serif`;
     ctx.fillText('4 EASY PAYMENTS', 0, px(27));
     ctx.restore();
@@ -296,9 +296,9 @@ export function drawScene22BroadcastHud(
   // ---- PERMANENT FLOATING 1-800-LOTTY BANNER + CRAWLING FINE PRINT (EVERY FRAME)
   const bannerH = px(68);
   const bannerY = h - bannerH;
-  ctx.fillStyle = 'rgba(13, 10, 38, 0.94)';
+  ctx.fillStyle = 'rgba(10, 10, 14, 0.94)';
   ctx.fillRect(0, bannerY, w, bannerH);
-  ctx.fillStyle = '#ff2da4';
+  ctx.fillStyle = '#a8101c';
   ctx.fillRect(0, bannerY, w, px(3));
 
   const mainPulse = 1 + s.beatPulse * 0.03 + s.climaxFactor * 0.06;
@@ -308,21 +308,21 @@ export function drawScene22BroadcastHud(
   ctx.textBaseline = 'middle';
 
   // CALL NOW tag
-  ctx.fillStyle = isClimax && Math.floor(timeSec * 6) % 2 === 0 ? '#ffe135' : '#ff2da4';
+  ctx.fillStyle = isClimax && Math.floor(timeSec * 6) % 2 === 0 ? '#ffe135' : '#a8101c';
   ctx.fillRect(-px(230), -px(13), px(102), px(26));
-  ctx.fillStyle = isClimax && Math.floor(timeSec * 6) % 2 === 0 ? '#140b34' : '#ffe875';
+  ctx.fillStyle = isClimax && Math.floor(timeSec * 6) % 2 === 0 ? '#101014' : '#ffe875';
   ctx.textAlign = 'center';
   ctx.font = `900 ${px(14)}px sans-serif`;
   ctx.fillText('CALL NOW', -px(179), 0);
 
   // 1-800-LOTTY
-  ctx.fillStyle = '#ffd8f4';
+  ctx.fillStyle = '#f3f4f6';
   ctx.textAlign = 'center';
   ctx.font = `900 ${px(30)}px sans-serif`;
   ctx.fillText('1-800-LOTTY', px(24), px(1));
 
   // ORDER TODAY box
-  ctx.fillStyle = '#a838ff';
+  ctx.fillStyle = '#7a0a14';
   ctx.fillRect(px(152), -px(12), px(96), px(24));
   ctx.fillStyle = '#ffe875';
   ctx.font = `900 ${px(11)}px sans-serif`;
@@ -331,9 +331,9 @@ export function drawScene22BroadcastHud(
 
   // Crawling Fine Print underneath
   const fineY = h - px(21);
-  ctx.fillStyle = '#120c2c';
+  ctx.fillStyle = '#0c0c10';
   ctx.fillRect(0, fineY, w, px(21));
-  ctx.strokeStyle = 'rgba(255,45,164,0.35)';
+  ctx.strokeStyle = 'rgba(180,20,32,0.45)';
   ctx.lineWidth = px(1);
   ctx.beginPath();
   ctx.moveTo(0, fineY);
@@ -343,7 +343,7 @@ export function drawScene22BroadcastHud(
   const fineText =
     '*just pay separate shipping and handling. lotty may multiply. no refunds. do not taunt lotty. lotty may stare. second lotty may also stare. offer not available in stores. if lotty begins singing, let him finish. allow 6-8 weeks for delivery. he is already in your area.   •   ';
   ctx.font = `600 ${px(11)}px sans-serif`;
-  ctx.fillStyle = '#f2b8ea';
+  ctx.fillStyle = '#d1d5db';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   const textW = Math.max(1, ctx.measureText(fineText).width);

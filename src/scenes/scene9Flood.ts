@@ -256,25 +256,25 @@ export class FloodSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    // Retrofuturist flooded pavilion: deep royal navy base, pink/purple/gold glow, iridescent floor
-    scene.background = new THREE.Color(0x141736);
-    scene.fog = new THREE.Fog(0x141736, 9.5, 24);
+    // Flooded obsidian pavilion: dark wet stone, cold silver key, restrained blood-red rim
+    scene.background = new THREE.Color(0x060709);
+    scene.fog = new THREE.Fog(0x060709, 9.5, 24);
 
     const shadowTex = createContactShadowTexture();
     const retroKit = createRetroMaterials(this.maxAniso);
     this.disposables.push(shadowTex, retroKit);
 
-    const hemi = new THREE.HemisphereLight(0xd99cff, 0x161a3b, 1.12);
+    const hemi = new THREE.HemisphereLight(0xb2c0d2, 0x0e1014, 1.05);
     scene.add(hemi);
 
-    this.lightSpot = new THREE.DirectionalLight(0xffe6f7, 1.55);
+    this.lightSpot = new THREE.DirectionalLight(0xeef2f6, 1.55);
     this.lightSpot.position.set(1.4, 5.2, 3.6);
     this.lightSpot.castShadow = true;
     this.lightSpot.shadow.mapSize.set(1024, 1024);
     this.lightSpot.shadow.bias = -0.0005;
     scene.add(this.lightSpot);
 
-    const fill = new THREE.DirectionalLight(0xa27bff, 0.85);
+    const fill = new THREE.DirectionalLight(0x8b0a14, 0.72);
     fill.position.set(-2.6, 3.4, 2.2);
     scene.add(fill);
 
@@ -314,14 +314,14 @@ export class FloodSimulation implements RoomSimulation {
     ceil.position.set(0, 5.65, 0.5);
     scene.add(ceil);
     const skyPanelGeo = new THREE.PlaneGeometry(5.2, 4.4);
-    const skyPanelMat = new THREE.MeshBasicMaterial({ color: 0xffa6de });
+    const skyPanelMat = new THREE.MeshBasicMaterial({ color: 0xbac4d4 });
     const skyPanel = new THREE.Mesh(skyPanelGeo, skyPanelMat);
     skyPanel.rotation.x = Math.PI / 2;
     skyPanel.position.set(0, 5.62, 0.2);
     scene.add(skyPanel);
-    addLedStrip(scene, 0.022, 0.022, 4.4, -2.58, 5.56, 0.2, 0xff3ca4, 0, 0, 0, false);
-    addLedStrip(scene, 0.022, 0.022, 4.4, 2.58, 5.56, 0.2, 0xff3ca4, 0, 0, 0, false);
-    addLedStrip(scene, 5.2, 0.022, 0.022, 0, 5.56, -1.98, 0xb254ff, 0, 0, 0, false);
+    addLedStrip(scene, 0.022, 0.022, 4.4, -2.58, 5.56, 0.2, 0xa80b18, 0, 0, 0, false);
+    addLedStrip(scene, 0.022, 0.022, 4.4, 2.58, 5.56, 0.2, 0xa80b18, 0, 0, 0, false);
+    addLedStrip(scene, 5.2, 0.022, 0.022, 0, 5.56, -1.98, 0xd8882a, 0, 0, 0, false);
 
     // Wet reflective lower-wall band + corner grime
     const wetBackGeo = new THREE.PlaneGeometry(8.2, 1.44);
@@ -351,11 +351,11 @@ export class FloodSimulation implements RoomSimulation {
     // Vertical brushed gold pilasters + glowing chromatic LED grid lines matching water reflections
     const pilGeo = new THREE.BoxGeometry(0.18, 5.6, 0.1);
     const backLedPalette = [
-      { x: -2.4, col: 0xff3ea5 },
-      { x: -1.2, col: 0xae56ff },
+      { x: -2.4, col: 0xa80b18 },
+      { x: -1.2, col: 0xd8882a },
       { x: 0.0, col: 0xffcc48 },
-      { x: 1.2, col: 0xae56ff },
-      { x: 2.4, col: 0xff3ea5 },
+      { x: 1.2, col: 0xd8882a },
+      { x: 2.4, col: 0xa80b18 },
     ];
     backLedPalette.forEach(({ x, col }) => {
       const p = new THREE.Mesh(pilGeo, trimMat);
@@ -368,8 +368,8 @@ export class FloodSimulation implements RoomSimulation {
 
     for (const sx of [-1, 1]) {
       const sideLeds = [
-        { z: -2.2, col: 0xff3ea5 },
-        { z: -0.4, col: 0xae56ff },
+        { z: -2.2, col: 0xa80b18 },
+        { z: -0.4, col: 0xd8882a },
         { z: 1.4, col: 0x4be2ff },
       ];
       sideLeds.forEach(({ z, col }) => {
@@ -454,16 +454,16 @@ export class FloodSimulation implements RoomSimulation {
     );
     this.butterflies = addHologramButterflies(scene, 14, [0, 2.1, -0.4], [3.1, 1.2, 2.6], 909);
 
-    addServerTelemetryRack(scene, -2.95, 2.17, -3.14, 0, 0xff3ea5, 0xae56ff, 0.68, 1.85, 0.52);
-    addServerTelemetryRack(scene, 2.95, 2.17, -3.14, 0, 0xae56ff, 0xffcc48, 0.68, 1.85, 0.52);
-    addWallTelemetryScreen(scene, -0.62, 3.35, -3.42, 0, 0.94, 0.56, '#ff48b0', '#b462ff');
-    addWallTelemetryScreen(scene, 0.62, 3.35, -3.42, 0, 0.94, 0.56, '#ffd24d', '#ff48b0');
-    addWallTelemetryScreen(scene, -3.72, 3.3, -1.25, Math.PI / 2, 0.9, 0.54, '#ff48b0', '#48e6ff');
-    addWallTelemetryScreen(scene, 3.72, 3.3, -1.25, -Math.PI / 2, 0.9, 0.54, '#b462ff', '#ffd24d');
-    addIndustrialPumpTower(scene, -2.95, 0, -2.25, 0.35, 0xff3ea5);
-    addIndustrialPumpTower(scene, 2.95, 0, -2.25, -0.35, 0xae56ff);
+    addServerTelemetryRack(scene, -2.95, 2.17, -3.14, 0, 0xa80b18, 0xd8882a, 0.68, 1.85, 0.52);
+    addServerTelemetryRack(scene, 2.95, 2.17, -3.14, 0, 0xd8882a, 0xffcc48, 0.68, 1.85, 0.52);
+    addWallTelemetryScreen(scene, -0.62, 3.35, -3.42, 0, 0.94, 0.56, '#a80b18', '#d8882a');
+    addWallTelemetryScreen(scene, 0.62, 3.35, -3.42, 0, 0.94, 0.56, '#ffd24d', '#a80b18');
+    addWallTelemetryScreen(scene, -3.72, 3.3, -1.25, Math.PI / 2, 0.9, 0.54, '#a80b18', '#48e6ff');
+    addWallTelemetryScreen(scene, 3.72, 3.3, -1.25, -Math.PI / 2, 0.9, 0.54, '#d8882a', '#ffd24d');
+    addIndustrialPumpTower(scene, -2.95, 0, -2.25, 0.35, 0xa80b18);
+    addIndustrialPumpTower(scene, 2.95, 0, -2.25, -0.35, 0xd8882a);
     addIndustrialPumpTower(scene, -2.98, 0, 1.85, 0.45, 0xffcc48);
-    addIndustrialPumpTower(scene, 2.98, 0, 1.85, -0.45, 0xff3ea5);
+    addIndustrialPumpTower(scene, 2.98, 0, 1.85, -0.45, 0xa80b18);
 
     const baseGeo = new THREE.BoxGeometry(10, 0.16, 0.09);
     const base = new THREE.Mesh(baseGeo, trimMat);

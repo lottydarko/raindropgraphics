@@ -126,16 +126,16 @@ function paintSlotTagCanvas(code: string, price: string, active: boolean): HTMLC
   cv.width = 256;
   cv.height = 96;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = active ? '#320b2e' : '#0f1232';
+  ctx.fillStyle = active ? '#220609' : '#12151a';
   ctx.fillRect(0, 0, 256, 96);
-  ctx.strokeStyle = active ? '#ffd23f' : '#ff3da6';
+  ctx.strokeStyle = active ? '#d8882a' : '#c91422';
   ctx.lineWidth = 6;
   ctx.strokeRect(4, 4, 248, 88);
-  ctx.fillStyle = active ? '#ffe878' : '#ffb8eb';
+  ctx.fillStyle = active ? '#ffe878' : '#e6ecf2';
   ctx.font = 'bold 42px monospace';
   ctx.textBaseline = 'middle';
   ctx.fillText(code, 22, 50);
-  ctx.fillStyle = active ? '#ff46b6' : '#85e4ff';
+  ctx.fillStyle = active ? '#c91422' : '#85e4ff';
   ctx.font = 'bold 34px monospace';
   ctx.textAlign = 'right';
   ctx.fillText(price, 234, 50);
@@ -261,7 +261,7 @@ export class VendingMachineSimulation implements RoomSimulation {
       D.push(side.geometry);
     });
 
-    const alcoveCeil = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), mat(0x0b0d24, 0.85, 0.25));
+    const alcoveCeil = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), mat(0x0b0c10, 0.85, 0.25));
     alcoveCeil.rotation.x = Math.PI / 2;
     alcoveCeil.position.set(0, 7.15, 2.0);
     scene.add(alcoveCeil);
@@ -279,13 +279,13 @@ export class VendingMachineSimulation implements RoomSimulation {
       D.push(sb.geometry);
     });
 
-    // ---- Frosted pink-backlit glass panels, smoked glass partitions & neon LED runners
+    // ---- Frosted crimson-backlit glass panels, smoked glass partitions & neon LED runners
     for (const sx of [-1, 1]) {
       addFrostedPinkPanel(scene, this.retroKit, sx * 3.85, 2.55, -2.42, 0, 1.85, 3.25);
       addFrostedPinkPanel(scene, this.retroKit, sx * 6.08, 2.75, 1.45, -sx * Math.PI / 2, 2.35, 3.15);
       addSmokedGlassPartition(scene, this.retroKit, sx * 3.65, 1.35, 1.45, -sx * 0.48, 2.15, 2.7);
-      addLedStrip(scene, 11.4, 0.032, 0.032, sx * 6.05, 6.45, 2.2, sx < 0 ? 0xff2da4 : 0xa63cff, 0, Math.PI / 2, 0);
-      addLedStrip(scene, 11.4, 0.026, 0.026, sx * 6.05, 0.22, 2.2, sx < 0 ? 0xa63cff : 0xff2da4, 0, Math.PI / 2, 0, false);
+      addLedStrip(scene, 11.4, 0.032, 0.032, sx * 6.05, 6.45, 2.2, sx < 0 ? 0xa80b18 : 0xd8882a, 0, Math.PI / 2, 0);
+      addLedStrip(scene, 11.4, 0.026, 0.026, sx * 6.05, 0.22, 2.2, sx < 0 ? 0xd8882a : 0xa80b18, 0, Math.PI / 2, 0, false);
     }
     addLedStrip(scene, 12.2, 0.034, 0.034, 0, 6.45, -2.44, 0xffd23f);
 
@@ -301,8 +301,8 @@ export class VendingMachineSimulation implements RoomSimulation {
     const tblBaseGeo = new THREE.CylinderGeometry(0.28, 0.3, 0.04, 18);
     D.push(tblTopGeo, tblStemGeo, tblBaseGeo);
     for (const [tx, tz, glowCol] of [
-      [-3.35, 0.85, 0xff2da4],
-      [3.35, 0.85, 0xa83cff],
+      [-3.35, 0.85, 0xa80b18],
+      [3.35, 0.85, 0xd8882a],
     ] as const) {
       const top = new THREE.Mesh(tblTopGeo, this.retroKit.smokedGlassMat);
       top.position.set(tx, 0.5, tz);
@@ -369,7 +369,7 @@ export class VendingMachineSimulation implements RoomSimulation {
     [-2.4, 2.4].forEach((x, idx) => {
       const hood = new THREE.Mesh(housingGeo, this.retroKit.brushedGoldMat);
       hood.position.set(x, 6.86, 1.8);
-      const lMat = new THREE.MeshBasicMaterial({ color: idx === 0 ? 0xff46b6 : 0xa84dff });
+      const lMat = new THREE.MeshBasicMaterial({ color: idx === 0 ? 0xa80b18 : 0xd8882a });
       const bar = new THREE.Mesh(lampGeo, lMat);
       bar.position.set(x, 6.8, 1.8);
       const rod = new THREE.Mesh(rodGeo, this.retroKit.chromeMat);
@@ -384,8 +384,8 @@ export class VendingMachineSimulation implements RoomSimulation {
     addAirVent(scene, 3.4, 5.2, -2.46, 0, 1.45);
 
     // ---- Giant Chrome, Smoked Glass & Chromatic LED Vending Machine
-    const shellMat = mat(0x141942, 0.26, 0.72, { clearcoat: 0.85, clearcoatRoughness: 0.14 });
-    const innerMat = mat(0x1c1740, 0.35, 0.55);
+    const shellMat = mat(0x14171e, 0.26, 0.72, { clearcoat: 0.85, clearcoatRoughness: 0.14 });
+    const innerMat = mat(0x181a20, 0.35, 0.55);
     const shelfMat = this.retroKit.chromeMat;
     const chuteMat = this.retroKit.wetBlackTileMat;
 
@@ -400,8 +400,8 @@ export class VendingMachineSimulation implements RoomSimulation {
     D.push(cabShadow.geometry, cabShadow.material);
 
     for (const [px, pz, sx, sz, col, op] of [
-      [-0.35, 1.45, 4.8, 3.8, 0xff3aa8, 0.28],
-      [-1.55, 1.7, 3.2, 2.8, 0xa83cff, 0.24],
+      [-0.35, 1.45, 4.8, 3.8, 0xa80b18, 0.28],
+      [-1.55, 1.7, 3.2, 2.8, 0xd8882a, 0.24],
       [1.1, 1.55, 3.0, 2.6, 0xffcc48, 0.18],
     ] as const) {
       const pool = new THREE.Mesh(
@@ -430,10 +430,10 @@ export class VendingMachineSimulation implements RoomSimulation {
     cabBack.receiveShadow = true;
     machine.add(cabBack);
 
-    // Chromatic frosted-pink & violet backlit liner behind shelves
+    // Dark crimson backlit liner behind shelves
     const innerBackMat = new THREE.MeshStandardMaterial({
-      color: 0x3b185e,
-      emissive: 0x8c1e74,
+      color: 0x380c12,
+      emissive: 0x7a0a14,
       emissiveIntensity: 0.92,
       roughness: 0.38,
       metalness: 0.25,
@@ -443,7 +443,7 @@ export class VendingMachineSimulation implements RoomSimulation {
     machine.add(innerBack);
     D.push(innerBackMat);
 
-    // Side cabinet walls clad in brushed chrome & royal navy panels
+    // Side cabinet walls clad in brushed chrome panels
     const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 6.35, 1.72), this.retroKit.chromeMat);
     leftWall.position.set(-1.67, 3.175, -0.2);
     leftWall.castShadow = true;
@@ -459,15 +459,15 @@ export class VendingMachineSimulation implements RoomSimulation {
     topCap.castShadow = true;
     machine.add(topCap);
 
-    // Top frosted pink backlit marquee header + gold/violet LED runners
+    // Top frosted crimson backlit marquee header + gold/amber LED runners
     const headerMarquee = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.34, 0.08), this.retroKit.frostedPinkGlassMat);
     headerMarquee.position.set(0, 6.02, 0.67);
     machine.add(headerMarquee);
     const headerFrame = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.42, 0.05), this.retroKit.brushedGoldMat);
     headerFrame.position.set(0, 6.02, 0.64);
     machine.add(headerFrame);
-    addLedStrip(machine, 0.04, 6.15, 0.04, -1.72, 3.15, 0.66, 0xff2da4);
-    addLedStrip(machine, 0.04, 6.15, 0.04, 1.72, 3.15, 0.66, 0xa83cff);
+    addLedStrip(machine, 0.04, 6.15, 0.04, -1.72, 3.15, 0.66, 0xa80b18);
+    addLedStrip(machine, 0.04, 6.15, 0.04, 1.72, 3.15, 0.66, 0xd8882a);
     addLedStrip(machine, 0.03, 4.44, 0.03, 0.85, 3.42, 0.63, 0xffd23f);
 
     // Right control panel tower (x = +0.86 .. +1.58)
@@ -549,7 +549,7 @@ export class VendingMachineSimulation implements RoomSimulation {
     D.push(btnGeo);
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 3; c++) {
-        const bm = new THREE.MeshBasicMaterial({ color: 0x3b2468 });
+        const bm = new THREE.MeshBasicMaterial({ color: 0x38201e });
         D.push(bm);
         this.keypadMats.push(bm);
         const btn = new THREE.Mesh(btnGeo, bm);
@@ -562,7 +562,7 @@ export class VendingMachineSimulation implements RoomSimulation {
     coinSlot.position.set(1.08, 2.15, 0.665);
     const billSlot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.05), mat(0x0c1026, 0.4, 0.8));
     billSlot.position.set(1.34, 2.15, 0.665);
-    const billGlow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: 0xff3aa8 }));
+    const billGlow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: 0xa80b18 }));
     billGlow.position.set(1.34, 2.15, 0.685);
     machine.add(coinSlot, billSlot, billGlow);
     D.push(coinSlot.geometry, billSlot.geometry, billGlow.geometry, billGlow.material);
@@ -572,8 +572,8 @@ export class VendingMachineSimulation implements RoomSimulation {
     const bottleGeo = new THREE.CylinderGeometry(0.038, 0.048, 0.22, 12);
     const snackBoxGeo = new THREE.BoxGeometry(0.13, 0.22, 0.065);
     const itemMats = [
-      mat(0xff2da4, 0.2, 0.72, { emissive: 0x5c0838, emissiveIntensity: 0.45 }),
-      mat(0xa83cff, 0.2, 0.72, { emissive: 0x390c66, emissiveIntensity: 0.45 }),
+      mat(0xa80b18, 0.2, 0.72, { emissive: 0x48060a, emissiveIntensity: 0.45 }),
+      mat(0xd8882a, 0.2, 0.72, { emissive: 0x4c2c08, emissiveIntensity: 0.45 }),
       mat(0xffcf48, 0.18, 0.85, { emissive: 0x523905, emissiveIntensity: 0.32 }),
       mat(0x3be4ff, 0.22, 0.68, { emissive: 0x074659, emissiveIntensity: 0.42 }),
       mat(0x36b576, 0.28, 0.55, { emissive: 0x0b3d24, emissiveIntensity: 0.35 }),
@@ -594,7 +594,7 @@ export class VendingMachineSimulation implements RoomSimulation {
     const coilGeo = new THREE.TorusGeometry(0.16, 0.022, 10, 26, Math.PI * 1.82);
     D.push(shelfGeo, dividerGeo, tagGeo, shadowGeo, shadowMat, coilGeo);
 
-    const shelfEdgeColors = [0xff2da4, 0xa83cff, 0xffcf48] as const;
+    const shelfEdgeColors = [0xa80b18, 0xd8882a, 0xffcf48] as const;
 
     for (let r = 0; r < 3; r++) {
       const sy = ROW_YS[r];
@@ -747,15 +747,15 @@ export class VendingMachineSimulation implements RoomSimulation {
     if (key === this.lastScreenMsg) return;
     this.lastScreenMsg = key;
     const ctx = this.screenCtx;
-    ctx.fillStyle = '#140826';
+    ctx.fillStyle = '#0c0809';
     ctx.fillRect(0, 0, 256, 128);
-    ctx.strokeStyle = '#ff3ca8';
+    ctx.strokeStyle = '#c91422';
     ctx.lineWidth = 4;
     ctx.strokeRect(4, 4, 248, 120);
     ctx.fillStyle = '#ffd248';
     ctx.font = 'bold 34px monospace';
     ctx.fillText(top, 18, 50);
-    ctx.fillStyle = '#ff9ee6';
+    ctx.fillStyle = '#e6ecf2';
     ctx.font = '24px monospace';
     ctx.fillText(bottom, 18, 96);
     this.screenTex.needsUpdate = true;
@@ -802,7 +802,7 @@ export class VendingMachineSimulation implements RoomSimulation {
         (isB && t >= 45.0 && t < 82.0) ||
         (is2 && t >= 47.0 && t < 82.0) ||
         (song.surgeFactor > 0.3 && i === (song.beatIndex % 12));
-      this.keypadMats[i].color.setHex(lit ? 0xff46b6 : 0x382464);
+      this.keypadMats[i].color.setHex(lit ? 0xc91422 : 0x181c22);
     }
 
     const wantB2TagActive = t >= 45.0 && t < 84.0;

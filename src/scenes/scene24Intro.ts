@@ -246,12 +246,14 @@ const SKY_DOME_VERT = `
 `;
 
 // Max Payne CGI Noir Storm Sky: brooding charcoal/obsidian storm clouds, eerie stratified red
-// horizon underglow from city LEDs, subtle distant sheet-lightning veins, zero purple.
+// horizon underglow from city LEDs, subtle distant sheet-lightning veins, plus Realism Pack JPG sky blend.
 const SKY_DOME_FRAG = `
   uniform float uTime;
   uniform float uUnderMix;
   uniform float uSpaceMix;
   uniform float uDarkMix;
+  uniform sampler2D uSkyTex;
+  uniform float uHasSkyTex;
   varying vec3 vWorldDir;
 
   float hash21(vec2 p) {
@@ -309,6 +311,15 @@ const SKY_DOME_FRAG = `
     // Subtle distant lightning sheet flash deep inside storm clouds
     float flashTick = pow(max(0.0, sin(uTime * 0.85) * sin(uTime * 2.37 + 1.1)), 12.0);
     col += vec3(0.32, 0.36, 0.44) * flashTick * wisps * smoothstep(0.08, 0.6, elev);
+
+    if (uHasSkyTex > 0.5) {
+      vec2 skyUv = vec2(angle / 6.2831853 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+      vec3 texCol = texture2D(uSkyTex, skyUv).rgb;
+      // Grade loaded sky JPG into brooding obsidian/blood-red freakish atmosphere
+      float texLum = dot(texCol, vec3(0.299, 0.587, 0.114));
+      vec3 gradedSky = mix(texCol * vec3(0.78, 0.56, 0.58), vec3(texLum * 0.68, texLum * 0.22, texLum * 0.22), 0.28);
+      col = mix(col, gradedSky * 0.72 + crimsonGlow * horizonBand * 0.6, smoothstep(-0.08, 0.42, dir.y) * 0.78);
+    }
 
     // Blend cleanly into underwater, space, or pitch-black eye room
     col = mix(col, vec3(0.012, 0.036, 0.052), uUnderMix * 0.92);
@@ -429,6 +440,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private marqueeShaderMats: THREE.ShaderMaterial[] = [];
   private skyDomeMat!: THREE.ShaderMaterial;
   private skyDomeMesh!: THREE.Mesh;
+  private skylineRingMat!: THREE.MeshBasicMaterial;
+  private skylineRingMesh!: THREE.Mesh;
   private tvStaticMat!: THREE.ShaderMaterial;
 
   private elevatorRails: THREE.Mesh[] = [];
@@ -439,6 +452,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private empireMissingTex!: THREE.CanvasTexture;
   private blankLedTex!: THREE.CanvasTexture;
   private brickMats: THREE.MeshStandardMaterial[] = [];
+  private roofCapMat!: THREE.MeshStandardMaterial;
   private arcadeMat!: THREE.MeshStandardMaterial;
   private rooftopMat!: THREE.MeshStandardMaterial;
   private roadMat!: THREE.MeshStandardMaterial;
@@ -449,6 +463,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private dirtbikeMat!: THREE.MeshStandardMaterial;
   private wingMat!: THREE.MeshBasicMaterial;
   private earthMat!: THREE.MeshStandardMaterial;
+  private barrierMat!: THREE.MeshStandardMaterial;
 
   // Unaltered Sign Slots preserving native image aspect ratio + strictly FrontSide
   private argManagementSlots: MarqueeSlot[] = [];
@@ -486,7 +501,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
   private cloudDeckGroup!: THREE.Group;
   private ambientCloudGroup!: THREE.Group;
-  private ambientCloudPuffs: { mesh: THREE.Mesh; bx: number; by: number; bz: number; speed: number; phase: number }[] = [];
+  private ambientCloudPuffs: { mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; speed: number; phase: number }[] = [];
   private horizonGlobe!: THREE.Mesh;
   private earthGlobe!: THREE.Mesh;
   private satelliteGroup!: THREE.Group;
@@ -501,6 +516,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private stuntJumpBikes: DirtbikeRig[] = [];
   private trafficMesh: THREE.InstancedMesh | null = null;
   private trafficData: { x: number; y: number; z0: number; speed: number }[] = [];
+  private highwayBodyMesh: THREE.InstancedMesh | null = null;
+  private highwayCabinMesh: THREE.InstancedMesh | null = null;
   private highwayHeadMesh: THREE.InstancedMesh | null = null;
   private highwayTailMesh: THREE.InstancedMesh | null = null;
   private highwayCars: HighwayVehicleSpec[] = [];
@@ -515,6 +532,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private crowdSurfActor: THREE.Group = new THREE.Group();
   private realCrowdContainer = new THREE.Group();
   private realPropsContainer = new THREE.Group();
+  private realInfraContainer = new THREE.Group();
   private realCourtContainer = new THREE.Group();
   private realCrowdSlots: CrowdGlbSlot[] = [];
   private instancedCrowd!: InstancedCrowdSystem;
@@ -771,7 +789,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const redLedMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xc80d1e }));
     this.blankLedTex = this.createBlankLedMatrixTexture(maxAniso);
 
-    // Freakish Noir CGI Sky Dome (backside storm sky sphere with moving clouds & red horizon underglow)
+    // Freakish Noir CGI Sky Dome (backside storm sky sphere with moving clouds, horizon glow & Realism Pack JPG sky)
     this.skyDomeMat = this.trackMat(
       new THREE.ShaderMaterial({
         uniforms: {
@@ -779,6 +797,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           uUnderMix: { value: 0 },
           uSpaceMix: { value: 0 },
           uDarkMix: { value: 0 },
+          uSkyTex: { value: this.blankLedTex },
+          uHasSkyTex: { value: 0 },
         },
         vertexShader: SKY_DOME_VERT,
         fragmentShader: SKY_DOME_FRAG,
@@ -787,8 +807,36 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }),
     );
     this.skyDomeMesh = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(735, 40, 28)), this.skyDomeMat);
+    this.skyDomeMesh.name = 'NoirSkyDome';
     this.skyDomeMesh.position.set(0, 0, -340);
     this.root.add(this.skyDomeMesh);
+
+    this.skylineRingMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.0,
+        side: THREE.BackSide,
+        depthWrite: false,
+      }),
+    );
+    this.skylineRingMesh = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(470, 470, 140, 48, 1, true)),
+      this.skylineRingMat,
+    );
+    this.skylineRingMesh.name = 'SkylinePanoramaRing';
+    this.skylineRingMesh.position.set(0, 62, -340);
+    this.skylineRingMesh.visible = false;
+    this.root.add(this.skylineRingMesh);
+
+    this.roofCapMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x0b0c10,
+        roughness: 0.86,
+        metalness: 0.24,
+      }),
+    );
+    this.root.add(this.realInfraContainer);
 
     // Chiaroscuro Nocturnal Rain Lighting: cold silver-slate moonlight + crisp wet rim + blood-red accent
     this.root.add(new THREE.HemisphereLight(0x526478, 0x050507, 0.78));
@@ -872,6 +920,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       lobbyGroup.add(rail);
     }
 
+    const lobbyKeyLight = new THREE.PointLight(0xdce6f2, 24, 34);
+    lobbyKeyLight.position.set(0, 46.5, 4.5);
+    const lobbyRedAccent = new THREE.PointLight(0xb8101e, 18, 28);
+    lobbyRedAccent.position.set(0, 43.0, -2.5);
+    lobbyGroup.add(lobbyKeyLight, lobbyRedAccent);
+
     // -------------------------------------------------------------------------
     // 2. FAST EXPRESS GLASS ELEVATOR DROP PAST MALLS & ARCADES (`z = -9.5`)
     // -------------------------------------------------------------------------
@@ -914,6 +968,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         i * 1.4,
         i % 2 === 0 ? texMallFallback : texArcadeFallback,
       );
+      fSign.mesh.name = `ElevatorSign_${i}`;
+      fSign.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
       fSign.mesh.position.set(0, fy + 1.15, -2.72);
       shaftGroup.add(fSign.mesh);
       if (i % 2 === 0) this.mallSignSlots.push(fSign);
@@ -983,6 +1039,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         metalness: 0.20,
       }),
     );
+    this.barrierMat = barrierMat;
     const barrierBaseGeo = this.trackGeo(new THREE.BoxGeometry(0.68, 0.88, 6.4));
     const barrierTopRailGeo = this.trackGeo(new THREE.BoxGeometry(0.18, 0.12, 6.4));
     const raceIntersections = [-46, -98, -150, -202];
@@ -1059,22 +1116,37 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         const bh = bz <= -505 && bz >= -565 && tier <= 1 ? Math.min(rawBh, 27) : rawBh;
         const bd = 7.0 + ((i + tier) % 2) * 1.6;
 
-        const bldg = new THREE.Mesh(boxGeo, brickMats[(i + tier) % brickMats.length]);
-        bldg.scale.set(bw, bh, bd);
+        const bldg = this.createTiledBuildingMesh(
+          bw,
+          bh,
+          bd,
+          brickMats[(i + tier) % brickMats.length],
+          this.roofCapMat,
+          `CityBuilding_${i}_${tier}`,
+        );
         bldg.position.set(bx, bh * 0.5, bz);
         this.root.add(bldg);
 
+        let topRoofY = bh;
         // Setback upper tier crown + HVAC penthouse + aviation red beacon on taller skyscrapers
         if (bh >= 44) {
           const setbackH = 8 + ((i + tier) % 14);
-          const setback = new THREE.Mesh(boxGeo, brickMats[(i + tier + 1) % brickMats.length]);
-          setback.scale.set(bw * 0.64, setbackH, bd * 0.68);
+          const setback = this.createTiledBuildingMesh(
+            bw * 0.64,
+            setbackH,
+            bd * 0.68,
+            brickMats[(i + tier + 1) % brickMats.length],
+            this.roofCapMat,
+            `CitySetback_${i}_${tier}`,
+          );
           setback.position.set(bx, bh + setbackH * 0.5, bz);
+          setback.userData.expectedFloorY = bh;
           this.root.add(setback);
           const sbCrown = new THREE.Mesh(boxGeo, (i + tier) % 2 === 0 ? redLedMat : goldGlowMat);
           sbCrown.scale.set(bw * 0.66, 0.24, bd * 0.70);
           sbCrown.position.set(bx, bh + setbackH + 0.14, bz);
           this.root.add(sbCrown);
+          topRoofY = bh + setbackH;
           if ((i + tier) % 3 === 0) {
             const mast = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.06, 0.12, 8.5, 6)), darkMetalMat);
             mast.position.set(bx, bh + setbackH + 4.25, bz);
@@ -1085,12 +1157,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         } else if (tier === 0 || (i + tier) % 2 === 0) {
           if ((i + tier) % 2 === 0) {
             const tank = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(1.15, 1.15, 2.3, 8)), darkMetalMat);
-            tank.position.set(bx - side * 1.1, bh + 1.4, bz);
+            tank.position.set(bx - side * 1.1, bh + 1.15, bz);
             this.root.add(tank);
           } else {
             const crown = new THREE.Mesh(boxGeo, tier % 2 === 0 ? pinkGlowMat : violetGlowMat);
             crown.scale.set(bw * 0.88, 0.22, bd * 0.88);
-            crown.position.set(bx, bh + 0.12, bz);
+            crown.position.set(bx, bh + 0.11, bz);
             this.root.add(crown);
           }
         }
@@ -1101,41 +1173,69 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           edge.position.set(bx - side * (bw * 0.5 + 0.08), bh * 0.5, bz + bd * 0.42);
           this.root.add(edge);
 
-          // Storefront sign — varied red scoreboard scroll/blink/flash modes preserving aspect ratio & FrontSide
+          // Storefront sign — mounted proudly outside facade on ground-level retail apron (`+0.42m` clear of building Box3)
           if (bz > -625) {
             const storeMode = [1, 2, 3, 4, 6][i % 5];
             const seedFallback = i % 5 === 0 ? texSeedArcade : i % 5 === 2 ? texSeedMall : texSeedTicker;
-            const sSlot = this.createLedMarqueeSign(5.6, 2.0, 3.4, storeMode, i * 0.83, seedFallback);
-            sSlot.mesh.position.set(bx - side * (bw * 0.5 + 0.24), 4.8, bz);
+            const sSlot = this.createLedMarqueeSign(5.6, 1.85, 3.4, storeMode, i * 0.83, seedFallback);
+            const sx = bx - side * (bw * 0.5 + 0.44);
+            sSlot.mesh.name = `StoreSign_${i}`;
+            sSlot.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
+            sSlot.mesh.position.set(sx, 4.1, bz);
             sSlot.mesh.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
             this.root.add(sSlot.mesh);
+            for (const bzOff of [-1.8, 1.8]) {
+              const arm = new THREE.Mesh(boxGeo, darkMetalMat);
+              arm.scale.set(0.32, 0.14, 0.14);
+              arm.position.set(bx - side * (bw * 0.5 + 0.16), 4.1, bz + bzOff);
+              this.root.add(arm);
+            }
             if (i % 5 === 0) this.arcadeSignSlots.push(sSlot);
             else if (i % 5 === 2) this.mallSignSlots.push(sSlot);
             else this.citySetSignSlots.push(sSlot);
           }
 
-          // Animated Red LED Marquee Strips along avenue (scroll + flip-flop + column cascade + blink)
+          // Animated Red LED Marquee Strips mounted on rooftop truss above skyline (zero window occlusion)
           if (i % 3 === 1 && bz > -650) {
             const stripMode = [1, 3, 4, 6, 2][(i >> 1) % 5];
-            const mqSlot = this.createLedMarqueeSign(7.2, 2.1, 3.6, stripMode, i * 1.19, texSeedTicker);
-            mqSlot.mesh.position.set(bx - side * (bw * 0.5 + 0.28), 10.4, bz);
+            const mqSlot = this.createLedMarqueeSign(7.2, 2.0, 3.6, stripMode, i * 1.19, texSeedTicker);
+            const mqY = topRoofY + 1.65;
+            const mqX = bx - side * (bw * 0.28);
+            mqSlot.mesh.name = `RoofMarquee_${i}`;
+            mqSlot.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
+            mqSlot.mesh.position.set(mqX, mqY, bz);
             mqSlot.mesh.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
             this.root.add(mqSlot.mesh);
+            for (const bzOff of [-2.4, 2.4]) {
+              const leg = new THREE.Mesh(boxGeo, darkMetalMat);
+              leg.scale.set(0.18, 0.72, 0.18);
+              leg.position.set(mqX + side * 0.14, topRoofY + 0.36, bz + bzOff);
+              this.root.add(leg);
+            }
             if (i % 6 === 1) this.argRepeatSlots.push(mqSlot);
             else this.citySetSignSlots.push(mqSlot);
           }
 
-          // High-altitude scrolling red LED skyline ticker bands on upper building facades
+          // High-altitude scrolling red LED skyline ticker bands on rooftop frame above roofline (never over windows)
           if (i % 5 === 0 && bh >= 34 && bz > -640) {
             const skyTicker = this.createLedMarqueeSign(8.4, 1.55, 4.8, 1, i * 0.71, texSeedVerticalTicker);
-            skyTicker.mesh.position.set(bx - side * (bw * 0.5 + 0.26), Math.min(bh - 5.0, 26.5 + (i % 3) * 6.0), bz);
+            const stY = topRoofY + 3.9;
+            skyTicker.mesh.name = `RoofSkyTicker_${i}`;
+            skyTicker.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
+            skyTicker.mesh.position.set(bx - side * 1.2, stY, bz);
             skyTicker.mesh.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
             this.root.add(skyTicker.mesh);
+            for (const bzOff of [-2.8, 2.8]) {
+              const leg = new THREE.Mesh(boxGeo, darkMetalMat);
+              leg.scale.set(0.2, 3.2, 0.2);
+              leg.position.set(bx - side * 1.0, topRoofY + 1.6, bz + bzOff);
+              this.root.add(leg);
+            }
           }
 
           if (i % 2 === 0 && i < 66) {
-            const gif = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(5.2, 3.2)), this.gifShaderMats[i % 3]);
-            gif.position.set(bx - side * (bw * 0.5 + 0.15), 2.1, bz);
+            const gif = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(4.4, 2.4)), this.gifShaderMats[i % 3]);
+            gif.position.set(bx - side * (bw * 0.5 + 0.16), 1.6, bz);
             gif.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
             this.root.add(gif);
           }
@@ -1151,7 +1251,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
             this.root.add(awning);
             const curbBollard = new THREE.Mesh(boxGeo, chromeMat);
             curbBollard.scale.set(0.22, 0.85, 0.22);
-            curbBollard.position.set(side * 13.15, 0.52, bz - 1.5);
+            curbBollard.position.set(side * 13.15, 0.425, bz - 1.5);
             this.root.add(curbBollard);
           }
 
@@ -1286,8 +1386,16 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
       if (h % 2 === 0 && hw.y < 38) {
         const hwySign = this.createLedMarqueeSign(10.5, 1.85, 4.5, 1, h * 0.9, texSeedTicker);
+        hwySign.mesh.name = `HighwayGantrySign_${h}`;
+        hwySign.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
         hwySign.mesh.position.set(0, hw.y + 3.2, hw.z + hw.depth * 0.5 + 0.15);
         this.root.add(hwySign.mesh);
+        for (const sx of [-4.2, 4.2]) {
+          const post = new THREE.Mesh(boxGeo, darkMetalMat);
+          post.scale.set(0.2, 1.6, 0.2);
+          post.position.set(sx, hw.y + 1.8, hw.z + hw.depth * 0.5 - 0.12);
+          this.root.add(post);
+        }
       }
 
       // Populate moving highway cars along this X-axis viaduct
@@ -1304,7 +1412,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // Parallel north-south high expressways flanking the city blocks (`x = ±42`, `y = 26.5 & 41.5`)
+    // Parallel north-south high expressways flanking the city blocks (`x = ±44`, `y = 26.5 & 41.5`)
     for (const ex of [-44, 44]) {
       for (const ey of [26.5, 41.5]) {
         const longDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(7.2, 1.5, 680)), highwayConcreteMat);
@@ -1326,8 +1434,20 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // Instanced moving elevated-highway vehicle headlights & crimson taillights
-    const hwLightGeo = this.trackGeo(new THREE.BoxGeometry(1.15, 0.42, 2.2));
+    // Instanced moving elevated-highway 3D cars (chassis body + tinted glass cabin + headlights + crimson taillights)
+    const hwBodyGeo = this.trackGeo(new THREE.BoxGeometry(1.75, 0.68, 3.85));
+    const hwCabinGeo = this.trackGeo(new THREE.BoxGeometry(1.42, 0.48, 1.95));
+    const hwLightGeo = this.trackGeo(new THREE.BoxGeometry(1.18, 0.24, 0.24));
+    this.highwayBodyMesh = new THREE.InstancedMesh(
+      hwBodyGeo,
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x161920, metalness: 0.72, roughness: 0.26 })),
+      this.highwayCars.length,
+    );
+    this.highwayCabinMesh = new THREE.InstancedMesh(
+      hwCabinGeo,
+      this.trackMat(new THREE.MeshPhysicalMaterial({ color: 0x090b10, metalness: 0.84, roughness: 0.08, clearcoat: 1.0 })),
+      this.highwayCars.length,
+    );
     this.highwayHeadMesh = new THREE.InstancedMesh(
       hwLightGeo,
       this.trackMat(new THREE.MeshBasicMaterial({ color: 0xffebc2 })),
@@ -1338,21 +1458,32 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.trackMat(new THREE.MeshBasicMaterial({ color: 0xd80b1c })),
       this.highwayCars.length,
     );
-    this.root.add(this.highwayHeadMesh, this.highwayTailMesh);
+    this.root.add(this.highwayBodyMesh, this.highwayCabinMesh, this.highwayHeadMesh, this.highwayTailMesh);
 
     // -------------------------------------------------------------------------
-    // 360-DEGREE HORIZON MEGACITY SKYLINE RING (`R = 160 .. 395m`)
+    // 360-DEGREE HORIZON MEGACITY SKYLINE RING (`R = 165 .. 395m`)
     // -------------------------------------------------------------------------
     for (let s = 0; s < 56; s++) {
       const ang = (s / 56) * Math.PI * 2;
       const rad = 165 + (s % 4) * 58;
-      const sx = Math.sin(ang) * rad;
+      let sx = Math.sin(ang) * rad;
       const sz = -345 + Math.cos(ang) * (rad * 1.15);
       const sw = 18 + (s % 5) * 6;
       const sh = 52 + ((s * 17) % 88);
       const sd = 18 + ((s * 3) % 12);
-      const tower = new THREE.Mesh(boxGeo, brickMats[s % brickMats.length]);
-      tower.scale.set(sw, sh, sd);
+      // Keep central canyon corridor (`|x| < 105`) and far-end backdrop (`z = -715..45`) completely clear of horizon towers
+      if (Math.abs(sx) < 105 && sz > -740 && sz < 45) {
+        const pushSide = sx >= 0 ? 1 : -1;
+        sx = pushSide * (108 + (s % 4) * 24);
+      }
+      const tower = this.createTiledBuildingMesh(
+        sw,
+        sh,
+        sd,
+        brickMats[s % brickMats.length],
+        this.roofCapMat,
+        `HorizonTower_${s}`,
+      );
       tower.position.set(sx, sh * 0.5, sz);
       this.root.add(tower);
       const beacon = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.55, 6, 6)), redLedMat);
@@ -1363,8 +1494,14 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     // Horizon skyline backdrop at far end (-698)
     for (let hx = -64; hx <= 64; hx += 12) {
       const bh = 44 + Math.abs((hx * 3) % 52);
-      const hb = new THREE.Mesh(boxGeo, brickMats[Math.abs(hx) % brickMats.length]);
-      hb.scale.set(11.5, bh, 10.5);
+      const hb = this.createTiledBuildingMesh(
+        11.5,
+        bh,
+        10.5,
+        brickMats[Math.abs(hx) % brickMats.length],
+        this.roofCapMat,
+        `FarBackdropTower_${hx}`,
+      );
       hb.position.set(hx, bh * 0.5, -698);
       this.root.add(hb);
     }
@@ -1554,53 +1691,80 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }),
     );
     // Main 68m stepped black glass skyscraper rising out of street level (`y: -22.8 -> +45.2` relative to empireGroup)
-    const empireBase = new THREE.Mesh(boxGeo, empireTowerMat);
-    empireBase.scale.set(22.0, 56.0, 12.0);
-    empireBase.position.set(0, 5.2, -6.5);
+    const empireBase = this.createTiledBuildingMesh(
+      22.0,
+      56.0,
+      12.0,
+      empireTowerMat,
+      this.roofCapMat,
+      'EmpireMegatowerBase',
+    );
+    empireBase.position.set(0, 5.2, -8.2);
     empireGroup.add(empireBase);
 
-    const empireUpper = new THREE.Mesh(boxGeo, empireTowerMat);
-    empireUpper.scale.set(15.6, 20.0, 9.2);
-    empireUpper.position.set(0, 42.0, -6.5);
+    const empireUpper = this.createTiledBuildingMesh(
+      15.6,
+      20.0,
+      9.2,
+      empireTowerMat,
+      this.roofCapMat,
+      'EmpireMegatowerUpper',
+    );
+    empireUpper.position.set(0, 42.0, -8.2);
+    empireUpper.userData.expectedFloorY = 54.8;
     empireGroup.add(empireUpper);
 
     const empireCrown = new THREE.Mesh(boxGeo, redLedMat);
     empireCrown.scale.set(16.0, 0.32, 9.6);
-    empireCrown.position.set(0, 52.2, -6.5);
+    empireCrown.position.set(0, 52.2, -8.2);
     empireGroup.add(empireCrown);
 
     const empSpire = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.55, 18.0, 8)), chromeMat);
-    empSpire.position.set(0, 61.2, -6.5);
+    empSpire.position.set(0, 61.2, -8.2);
     const empBeacon = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.42, 8, 8)), redLedMat);
-    empBeacon.position.set(0, 70.4, -6.5);
+    empBeacon.position.set(0, 70.4, -8.2);
     empireGroup.add(empSpire, empBeacon);
+
+    // Steel structural I-beam struts bridging tower front wall (`z = -2.2`) to cantilevered EMPIRE billboard frame (`z = -0.63`)
+    for (const bx of [-5.8, 0, 5.8]) {
+      for (const by of [-2.8, 2.8]) {
+        const strut = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 0.32, 1.56)), darkMetalMat);
+        strut.position.set(bx, by, -1.42);
+        empireGroup.add(strut);
+      }
+    }
 
     // Twin exterior glass elevator shafts on left & right of Empire Tower with glowing moving cabs
     for (const side of [-1, 1]) {
       const shaftGlass = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.1, 52.0, 2.1)), clearGlassMat);
-      shaftGlass.position.set(side * 12.2, 5.0, -4.6);
+      shaftGlass.position.set(side * 12.2, 5.0, -6.3);
       const shaftFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.22, 52.0, 0.22)), chromeMat);
-      shaftFrame.position.set(side * 13.25, 5.0, -3.6);
+      shaftFrame.position.set(side * 13.25, 5.0, -5.3);
       const shaftStrip = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.1, 52.0, 0.1)), redLedMat);
-      shaftStrip.position.set(side * 11.15, 5.0, -3.55);
+      shaftStrip.position.set(side * 11.15, 5.0, -5.25);
       empireGroup.add(shaftGlass, shaftFrame, shaftStrip);
 
       const cab = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(1.75, 2.8, 1.75)),
         this.trackMat(new THREE.MeshBasicMaterial({ color: side < 0 ? 0xffb85c : 0xd81224 })),
       );
-      cab.position.set(side * 12.2, 0, -4.6);
+      cab.position.set(side * 12.2, 0, -6.3);
       empireGroup.add(cab);
       this.empireElevators.push({ mesh: cab, x: side * 12.2, phase: side < 0 ? 0 : 1.7, minY: -18, maxY: 28 });
     }
 
+    const empireBillboardGroup = new THREE.Group();
+    empireBillboardGroup.name = 'EmpireHeroBillboard';
+    empireBillboardGroup.userData = { checkerRole: 'billboard', supportType: 'mounted', heroLabel: 'EMPIRE' };
+    empireGroup.add(empireBillboardGroup);
+
     const empireFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(16.2, 9.1, 0.58)), darkMetalMat);
     empireFrame.position.set(0, 0, -0.34);
-    empireGroup.add(empireFrame);
+    empireBillboardGroup.add(empireFrame);
 
     const empireRedRim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(16.5, 9.4, 0.25)), redLedMat);
     empireRedRim.position.set(0, 0, -0.45);
-    empireGroup.add(empireRedRim);
+    empireBillboardGroup.add(empireRedRim);
 
     this.empireMissingTex = this.createEmpireBillboardTexture(maxAniso);
     this.empireFaceMat = this.trackMat(
@@ -1613,7 +1777,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     );
     const empireFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(15.2, 8.2)), this.empireFaceMat);
     empireFace.position.set(0, 0, 0.04);
-    empireGroup.add(empireFace);
+    empireBillboardGroup.add(empireFace);
 
     const sweepGeo = this.trackGeo(new THREE.ConeGeometry(2.2, 26, 12, 1, true));
     sweepGeo.translate(0, 13, 0);
@@ -1638,7 +1802,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     // -------------------------------------------------------------------------
     // LABEL 2: ARG MANAGEMENT VIDEO SIGN (`sign-arg-management-90s.mp4` / PNG, big & bright, FrontSide)
-    // Placed unobstructed in the open avenue past empireTower's rear face (`z = -296.5`)
+    // Placed unobstructed in the open avenue past empireTower's rear face (`z = -296.5`), grounded on twin steel gantry pylons
     // -------------------------------------------------------------------------
     this.argSignGroup = new THREE.Group();
     this.argSignGroup.position.set(0.0, 14.8, -296.5);
@@ -1646,8 +1810,19 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     const texArgFallback = this.createProceduralMarqueeTexture('ARG MANAGEMENT', 'MUSIC  MEDIA  FILMS', maxAniso);
     const argBuilt = this.createLedMarqueeSign(11.6, 5.2, 2.8, 0, 0, texArgFallback);
+    argBuilt.mesh.name = 'ArgManagementSign';
+    argBuilt.mesh.userData = { checkerRole: 'sign', supportType: 'mounted', heroLabel: 'ARG MANAGEMENT' };
     this.argManagementSlots.push(argBuilt);
     this.argSignGroup.add(argBuilt.mesh);
+
+    const argGantryBeam = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11.8, 0.36, 0.42)), darkMetalMat);
+    argGantryBeam.position.set(0, 12.1, -296.75);
+    this.root.add(argGantryBeam);
+    for (const ax of [-5.2, 5.2]) {
+      const argPylon = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.45, 12.2, 0.45)), darkMetalMat);
+      argPylon.position.set(ax, 6.1, -296.75);
+      this.root.add(argPylon);
+    }
 
     // -------------------------------------------------------------------------
     // 6. DEEP VISIBLE SUBWAY STATION -> GLASS/CHROME SUPERTUBE (`z: -302 .. -366`)
@@ -1668,6 +1843,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     portalArch.position.set(0, 9.2, 31.0);
     const texPortalFallback = this.createProceduralMarqueeTexture('SUBWAY SUPERTUBE', 'EXPRESS LINE', maxAniso, true);
     const portalBuilt = this.createLedMarqueeSign(11.6, 2.8, 4.4, 4, 2.2, texPortalFallback);
+    portalBuilt.mesh.name = 'SubwaySupertubeSign';
+    portalBuilt.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
     portalBuilt.mesh.position.set(0, 10.9, 31.4);
     this.subwaySignSlots.push(portalBuilt);
     subwayGroup.add(portalArch, portalBuilt.mesh);
@@ -1682,7 +1859,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         metalness: 0.26,
       }),
     );
-    const subFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.5, 0.45, 72)), this.subTileMat);
+    const subFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.5, 0.45, 112)), this.subTileMat);
     subFloor.position.set(0, -0.22, 0);
     subwayGroup.add(subFloor);
 
@@ -1705,6 +1882,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       subwayGroup.add(tubeGlassSide);
 
       const routeBuilt = this.createLedMarqueeSign(16.0, 2.3, 4.6, side < 0 ? 1 : 6, side < 0 ? 0.5 : 2.1, texRouteFallback);
+      routeBuilt.mesh.name = `SubwayRouteSign_${side > 0 ? 'R' : 'L'}`;
+      routeBuilt.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
       routeBuilt.mesh.position.set(side * 9.0, 5.2, 4);
       routeBuilt.mesh.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
       this.subwaySignSlots.push(routeBuilt);
@@ -1748,18 +1927,47 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       subwayGroup.add(retaining);
     }
 
-    // Detailed multi-car articulated stainless-steel metro trains with headlights, destination LED & undercarriage bogies
-    for (let tr = 0; tr < 2; tr++) {
-      const metro = this.buildMetroTrain(chromeMat, darkMetalMat, cyanGlowMat, redLedMat, goldGlowMat, tr, maxAniso);
-      const tx = tr === 0 ? -4.1 : 4.1;
-      const z0 = tr === 0 ? -8 : 10;
-      metro.group.position.set(tx, 0.1, z0);
-      metro.x = tx;
-      metro.z0 = z0;
-      metro.speed = tr === 0 ? 19.5 : -19.5;
-      subwayGroup.add(metro.group);
-      this.subwayTrains.push(metro);
+    // ONE Continuous Ballasted Track Bed + Timber/Concrete Crossties + Steel Rails (railTopY = 0.14 local / -8.36 world)
+    const trackGroup = new THREE.Group();
+    trackGroup.name = 'SubwayBallastedTrack';
+    trackGroup.userData = { checkerRole: 'track', railTopY: -8.36 };
+    const trackLen = 112;
+    const trackX = -3.8;
+    const ballastMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x17181d, roughness: 0.92, metalness: 0.18 }));
+    const tieMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x262320, roughness: 0.88, metalness: 0.14 }));
+    const railMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xb6bec8, roughness: 0.24, metalness: 0.92 }));
+    const ballast = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.8, 0.08, trackLen)), ballastMat);
+    ballast.position.set(trackX, 0.04, 0);
+    trackGroup.add(ballast);
+    const tieGeo = this.trackGeo(new THREE.BoxGeometry(2.9, 0.06, 0.28));
+    const tieCount = Math.floor(trackLen / 0.8);
+    const tieMesh = new THREE.InstancedMesh(tieGeo, tieMat, tieCount);
+    for (let ti = 0; ti < tieCount; ti++) {
+      this._tmpPos.set(trackX, 0.07, -trackLen * 0.5 + 0.4 + ti * 0.8);
+      this._tmpQuat.identity();
+      this._tmpScale.setScalar(1);
+      this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+      tieMesh.setMatrixAt(ti, this._tmpMat);
     }
+    tieMesh.instanceMatrix.needsUpdate = true;
+    trackGroup.add(tieMesh);
+    for (const rOff of [-1.18, 1.18]) {
+      const rail = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, 0.08, trackLen)), railMat);
+      rail.position.set(trackX + rOff, 0.10, 0);
+      trackGroup.add(rail);
+    }
+    subwayGroup.add(trackGroup);
+
+    // Strictly ONE long 7-car articulated stainless-steel express metro train flush on rails (`y = 0.14` -> world `-8.36`)
+    const metro = this.buildMetroTrain(chromeMat, darkMetalMat, cyanGlowMat, redLedMat, goldGlowMat, 0, maxAniso);
+    metro.group.name = 'MetroExpressTrain';
+    metro.group.userData = { checkerRole: 'train', railTopY: -8.36 };
+    metro.group.position.set(trackX, 0.14, 0);
+    metro.x = trackX;
+    metro.z0 = -6;
+    metro.speed = 24.0;
+    subwayGroup.add(metro.group);
+    this.subwayTrains.push(metro);
 
     // -------------------------------------------------------------------------
     // 7. DEEP MULTI-BAY UNDERWATER MALL (`z: -370 .. -434`, `y: -12.0 .. 0`)
@@ -1816,6 +2024,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       mallGroup.add(texturedBay);
 
       const mallBuilt = this.createLedMarqueeSign(10.0, 2.8, 3.8, side < 0 ? 3 : 4, side < 0 ? 1.1 : 3.4, texUnderFallback);
+      mallBuilt.mesh.name = `UnderwaterMallSign_${side > 0 ? 'R' : 'L'}`;
+      mallBuilt.mesh.userData = { checkerRole: 'sign', supportType: 'mounted' };
       mallBuilt.mesh.position.set(side * 11.3, 6.5, 3);
       mallBuilt.mesh.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
       this.underwaterMallSignSlots.push(mallBuilt);
@@ -2315,9 +2525,16 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     const texAlexFallback = this.createProceduralMarqueeTexture('EXECUTIVE PRODUCED BY', 'ALEXANDER CLARK', maxAniso);
     const alexBuilt = this.createLedMarqueeSign(13.2, 4.1, 4.2, 2, 0.8, texAlexFallback);
+    alexBuilt.mesh.name = 'AlexanderClarkSign';
+    alexBuilt.mesh.userData = { checkerRole: 'sign', supportType: 'mounted', heroLabel: 'ALEXANDER CLARK' };
     this.alexSignSlots.push(alexBuilt);
-    alexBuilt.mesh.position.set(0, 13.8, 1.5);
+    alexBuilt.mesh.position.set(0, 13.7, 0.2);
     showGroup.add(alexBuilt.mesh);
+    for (const sx of [-4.8, 4.8]) {
+      const mountStrut = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.24, 1.8, 0.24)), darkMetalMat);
+      mountStrut.position.set(sx, 12.6, 0.05);
+      showGroup.add(mountStrut);
+    }
 
     const beamGeo = this.trackGeo(new THREE.ConeGeometry(2.6, 19, 14, 1, true));
     beamGeo.translate(0, -9.5, 0);
@@ -2356,29 +2573,49 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
     this.root.add(this.confettiMesh);
 
+    const addCreditSignGantry = (cx: number, cz: number) => {
+      const crossbar = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(8.8, 0.28, 0.28)), darkMetalMat);
+      crossbar.position.set(cx, 3.25, cz - 0.14);
+      this.root.add(crossbar);
+      for (const px of [-3.9, 3.9]) {
+        const pylon = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 3.4, 0.32)), darkMetalMat);
+        pylon.position.set(cx + px, 1.7, cz - 0.14);
+        this.root.add(pylon);
+      }
+    };
+
     const texLottyFallback = this.createProceduralMarqueeTexture('LOTTYDARKO', 'RAINDROPS IN THE NIGHT', maxAniso);
     this.lottyPrism = new THREE.Group();
+    this.lottyPrism.name = 'LottydarkoCreditSign';
+    this.lottyPrism.userData = { checkerRole: 'sign', supportType: 'mounted', heroLabel: 'lottydarko' };
     this.lottyPrism.position.set(-4.2, 5.2, -601.0);
     this.root.add(this.lottyPrism);
     const lottyBuilt = this.createLedMarqueeSign(10.2, 4.0, 3.6, 0, 1.2, texLottyFallback);
     this.lottyFaceSlots.push(lottyBuilt);
     this.lottyPrism.add(lottyBuilt.mesh);
+    addCreditSignGantry(-4.2, -601.0);
 
     const texDirFallback = this.createProceduralMarqueeTexture('DIRECTED BY', 'JOLAADE ADELEYE', maxAniso);
     this.directorPrism = new THREE.Group();
+    this.directorPrism.name = 'DirectorCreditSign';
+    this.directorPrism.userData = { checkerRole: 'sign', supportType: 'mounted', heroLabel: 'JOLAADE ADELEYE' };
     this.directorPrism.position.set(4.2, 5.2, -616.5);
     this.root.add(this.directorPrism);
     const directorBuilt = this.createLedMarqueeSign(10.6, 3.6, 4.2, 1, 2.3, texDirFallback);
     this.directorSignSlots.push(directorBuilt);
     this.directorPrism.add(directorBuilt.mesh);
+    addCreditSignGantry(4.2, -616.5);
 
     const texWriFallback = this.createProceduralMarqueeTexture('WRITTEN & COMPOSED', 'BY LOTTYDARKO', maxAniso);
     this.writtenPrism = new THREE.Group();
+    this.writtenPrism.name = 'WrittenComposedCreditSign';
+    this.writtenPrism.userData = { checkerRole: 'sign', supportType: 'mounted', heroLabel: 'WRITTEN BY LOTTYDARKO' };
     this.writtenPrism.position.set(-4.2, 5.2, -634.0);
     this.root.add(this.writtenPrism);
     const writtenBuilt = this.createLedMarqueeSign(10.6, 3.6, 4.2, 3, 3.4, texWriFallback);
     this.writtenSignSlots.push(writtenBuilt);
     this.writtenPrism.add(writtenBuilt.mesh);
+    addCreditSignGantry(-4.2, -634.0);
 
     // -------------------------------------------------------------------------
     // 12. VIP DINNER BOOTH (ONE PHONE ONLY — in real baddie-blonde-phone-meshy.glb's hand!)
@@ -2514,12 +2751,22 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     const texFinaleFallback = this.createProceduralMarqueeTexture('RAINDROPS IN THE NIGHT', 'OUT NOW', maxAniso);
     this.finaleGroup = new THREE.Group();
+    this.finaleGroup.name = 'RaindropsFinaleSign';
+    this.finaleGroup.userData = { checkerRole: 'sign', supportType: 'mounted', heroLabel: 'RAINDROPS IN THE NIGHT' };
     this.finaleGroup.position.set(0, 12.2, -686.0);
     this.root.add(this.finaleGroup);
 
     const finaleBuilt = this.createLedMarqueeSign(16.8, 5.2, 4.2, 2, 0.5, texFinaleFallback);
     this.finaleSignSlots.push(finaleBuilt);
     this.finaleGroup.add(finaleBuilt.mesh);
+    const finBeam = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(16.2, 0.4, 0.4)), darkMetalMat);
+    finBeam.position.set(0, 9.7, -686.25);
+    this.root.add(finBeam);
+    for (const fx of [-7.6, 7.6]) {
+      const finPylon = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.48, 9.8, 0.48)), darkMetalMat);
+      finPylon.position.set(fx, 4.9, -686.25);
+      this.root.add(finPylon);
+    }
 
     // -------------------------------------------------------------------------
     // 14. TV IN THE DARK -> TV STATIC -> PITCH-BLACK EYE ROOM (`z: -704 .. -746`)
@@ -2565,7 +2812,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     tvGlow.position.set(0, 3.0, -713.5);
     darkChamber.add(tvGlow);
 
-    const eyeGraze = new THREE.DirectionalLight(0xc8bedc, 0.28);
+    const eyeGraze = new THREE.DirectionalLight(0xc2ccd8, 0.28);
     eyeGraze.position.set(0.4, 3.8, -722);
     darkChamber.add(eyeGraze);
 
@@ -2670,36 +2917,98 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       assets.status.argVideoName ?? '',
       assets.signTextures.map((s) => s.filename).join(','),
       assets.customTextures.map((t) => t.filename).join(','),
+      assets.skyTextures.map((t) => t.filename).join(','),
+      assets.skylineTextures.map((t) => t.filename).join(','),
+      assets.pbrTextures ? Object.keys(assets.pbrTextures).sort().join(',') : '',
+      assets.infraGlbs ? Object.keys(assets.infraGlbs).sort().join(',') : '',
       geminiKeys,
     ].join('|');
 
     if (sig === this.lastPeopleSignature) return;
     this.lastPeopleSignature = sig;
 
-    // 1) Bind Gemini PS2-poly graphics AND cycle ALL loaded custom tex-* textures across city/stage surfaces
+    if (this.blimpGroup) {
+      this.blimpGroup.name = 'HollywoodSunshineBlimp';
+      this.blimpGroup.userData = { checkerRole: 'blimp', supportType: 'aerial', heroLabel: 'HOLLYWOOD SUNSHINE' };
+    }
+
+    // 1) Wire Realism Pack JPG sky dome + panoramic skyline ring + PBR facades/ground + Gemini graphics
+    if (this.skyDomeMat) {
+      const skyEntry = assets.skyTextures[0];
+      if (skyEntry?.texture) {
+        skyEntry.texture.wrapS = THREE.RepeatWrapping;
+        skyEntry.texture.wrapT = THREE.ClampToEdgeWrapping;
+        skyEntry.texture.rotation = 0;
+        skyEntry.texture.needsUpdate = true;
+        this.skyDomeMat.uniforms.uSkyTex.value = skyEntry.texture;
+        this.skyDomeMat.uniforms.uHasSkyTex.value = 1;
+      } else {
+        this.skyDomeMat.uniforms.uHasSkyTex.value = 0;
+      }
+      this.skyDomeMat.needsUpdate = true;
+    }
+
+    if (this.skylineRingMat && this.skylineRingMesh) {
+      const skylineEntry = assets.skylineTextures[0];
+      if (skylineEntry?.texture) {
+        skylineEntry.texture.wrapS = THREE.RepeatWrapping;
+        skylineEntry.texture.wrapT = THREE.ClampToEdgeWrapping;
+        skylineEntry.texture.repeat.set(3, 1);
+        skylineEntry.texture.rotation = 0;
+        skylineEntry.texture.needsUpdate = true;
+        this.skylineRingMat.map = skylineEntry.texture;
+        this.skylineRingMat.opacity = 0.85;
+        this.skylineRingMat.needsUpdate = true;
+        this.skylineRingMesh.visible = true;
+      } else {
+        this.skylineRingMesh.visible = false;
+      }
+    }
+
+    const pbrEntries = Object.values(assets.pbrTextures || {});
+    const pbrFacadeMaps = pbrEntries.filter((e) =>
+      /(facade|building|window|brick|glass|tower|skyline|store|concrete[-_ ]?wall)/.test(e.key) &&
+      !/(normal|rough|metal|ao|bump|height)/.test(e.key),
+    );
+    const pbrGroundMaps = pbrEntries.filter((e) =>
+      /(ground|asphalt|road|street|pave|sidewalk)/.test(e.key) &&
+      !/(normal|rough|metal|ao|bump|height)/.test(e.key),
+    );
+    const prepRepeatTex = (t: THREE.Texture | null | undefined, rx = 1, ry = 1): THREE.Texture | null => {
+      if (!t) return null;
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.rotation = 0;
+      if (rx !== 1 || ry !== 1) t.repeat.set(rx, ry);
+      t.needsUpdate = true;
+      return t;
+    };
+
     const g = assets.geminiTextures;
     const texCycle = (idx: number): THREE.Texture | null =>
       assets.customTextures.length > 0 ? assets.customTextures[idx % assets.customTextures.length].texture : null;
 
     if (this.brickMats.length >= 3) {
-      const m0 = texCycle(1) ?? g['ps2_ghetto_storefronts.jpg'];
-      const m2 = texCycle(0) ?? g['ps2_ghetto_neon_mural.jpg'] ?? g['ps2_ghetto_storefronts.jpg'];
+      const m0 = prepRepeatTex(pbrFacadeMaps[0]?.texture ?? texCycle(1) ?? g['ps2_ghetto_storefronts.jpg']);
+      const m1 = prepRepeatTex(pbrFacadeMaps[1]?.texture ?? texCycle(2) ?? g['ps2_arcade_mall_front.jpg']);
+      const m2 = prepRepeatTex(pbrFacadeMaps[2]?.texture ?? texCycle(0) ?? g['ps2_ghetto_neon_mural.jpg'] ?? g['ps2_ghetto_storefronts.jpg']);
       if (m0) { this.brickMats[0].map = m0; this.brickMats[0].needsUpdate = true; }
+      if (m1) { this.brickMats[1].map = m1; this.brickMats[1].needsUpdate = true; }
       if (m2) { this.brickMats[2].map = m2; this.brickMats[2].needsUpdate = true; }
     }
-    const arcTex = texCycle(2) ?? g['ps2_arcade_mall_front.jpg'];
+    const arcTex = prepRepeatTex(pbrFacadeMaps[1]?.texture ?? texCycle(2) ?? g['ps2_arcade_mall_front.jpg']);
     if (arcTex && this.arcadeMat) { this.arcadeMat.map = arcTex; this.arcadeMat.needsUpdate = true; }
-    const roofTex = texCycle(3) ?? g['ps2_rooftop_alley_grime.jpg'];
+    const roofTex = prepRepeatTex(texCycle(3) ?? g['ps2_rooftop_alley_grime.jpg']);
     if (roofTex && this.rooftopMat) { this.rooftopMat.map = roofTex; this.rooftopMat.needsUpdate = true; }
-    const subTex = texCycle(4) ?? g['ps2_subway_supertube.jpg'];
+    const subTex = prepRepeatTex(texCycle(4) ?? g['ps2_subway_supertube.jpg']);
     if (subTex && this.subTileMat) { this.subTileMat.map = subTex; this.subTileMat.needsUpdate = true; }
-    const mallTex = texCycle(5) ?? g['ps2_underwater_mall.jpg'];
+    const mallTex = prepRepeatTex(texCycle(5) ?? g['ps2_underwater_mall.jpg']);
     if (mallTex && this.mallFacadeMat) { this.mallFacadeMat.map = mallTex; this.mallFacadeMat.needsUpdate = true; }
-    const stgTex = texCycle(6) ?? texCycle(0);
+    const stgTex = prepRepeatTex(texCycle(6) ?? texCycle(0));
     if (stgTex && this.stageDeckMat) { this.stageDeckMat.map = stgTex; this.stageDeckMat.needsUpdate = true; }
-    const rdTex = texCycle(7);
+    const rdTex = prepRepeatTex(pbrGroundMaps[0]?.texture ?? texCycle(7), 1, 24);
     if (rdTex && this.roadMat) { this.roadMat.map = rdTex; this.roadMat.needsUpdate = true; }
-    const swTex = texCycle(8);
+    const swTex = prepRepeatTex(pbrGroundMaps[1]?.texture ?? texCycle(8), 2, 48);
     if (swTex && this.sidewalkMat) { this.sidewalkMat.map = swTex; this.sidewalkMat.needsUpdate = true; }
 
     if (g['ps2_dirtbike_motocross.jpg'] && this.dirtbikeMat) {
@@ -2714,6 +3023,83 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.earthMat.map = g['ps2_earth_night_lights.jpg'];
       this.earthMat.emissiveMap = g['ps2_earth_night_lights.jpg'];
       this.earthMat.needsUpdate = true;
+    }
+
+    // Wire Realism Pack Infrastructure GLBs (barriers, streetlights, traffic cones, recolored guardrails, signal gantry, tunnel portal)
+    while (this.realInfraContainer.children.length > 0) {
+      this.realInfraContainer.remove(this.realInfraContainer.children[0]);
+    }
+    const infraEntries = Object.values(assets.infraGlbs || {});
+    if (infraEntries.length > 0) {
+      const findInfra = (needle: string) => infraEntries.find((m) => m.key.includes(needle) || m.filename.toLowerCase().includes(needle));
+      const recolorGuardRail = (grp: THREE.Group) => {
+        grp.traverse((child) => {
+          if (child instanceof THREE.Mesh && child.material) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            for (const m of mats) {
+              if (m instanceof THREE.MeshStandardMaterial || m instanceof THREE.MeshPhysicalMaterial) {
+                m.color.setHex(0x1c2026);
+                m.metalness = 0.72;
+                m.roughness = 0.34;
+                m.needsUpdate = true;
+              }
+            }
+          }
+        });
+      };
+
+      const barrierGlb = findInfra('barrier');
+      const guardGlb = findInfra('guard-rail');
+      const lampGlb = findInfra('streetlight');
+      const coneGlb = findInfra('traffic-cone');
+      const gantryGlb = findInfra('signal-gantry');
+      const portalGlb = findInfra('tunnel-portal');
+
+      if (barrierGlb || guardGlb) {
+        for (let bz = -24; bz >= -288; bz -= 18) {
+          for (const side of [-1, 1]) {
+            const src = guardGlb && Math.abs(bz) % 36 === 0 ? guardGlb : barrierGlb;
+            if (!src) continue;
+            const inst = cloneSkeleton(src.scene) as THREE.Group;
+            if (src === guardGlb) recolorGuardRail(inst);
+            inst.position.set(side * 12.6, 0.02, bz);
+            inst.rotation.y = Math.PI * 0.5;
+            inst.userData = { checkerRole: 'prop', supportType: 'ground' };
+            this.realInfraContainer.add(inst);
+          }
+        }
+      }
+      if (lampGlb) {
+        for (let lz = -30; lz >= -285; lz -= 34) {
+          for (const side of [-1, 1]) {
+            const inst = cloneSkeleton(lampGlb.scene) as THREE.Group;
+            inst.position.set(side * 13.4, 0.0, lz);
+            inst.rotation.y = side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
+            inst.userData = { checkerRole: 'prop', supportType: 'ground' };
+            this.realInfraContainer.add(inst);
+          }
+        }
+      }
+      if (coneGlb) {
+        for (const [cx, cz] of [[-11.4, -36], [11.4, -36], [-11.4, -90], [11.4, -90], [-11.4, -142], [11.4, -142]]) {
+          const inst = cloneSkeleton(coneGlb.scene) as THREE.Group;
+          inst.position.set(cx, 0.01, cz);
+          inst.userData = { checkerRole: 'prop', supportType: 'ground' };
+          this.realInfraContainer.add(inst);
+        }
+      }
+      if (gantryGlb) {
+        const gInst = cloneSkeleton(gantryGlb.scene) as THREE.Group;
+        gInst.position.set(-3.8, -8.5, -310.0);
+        gInst.userData = { checkerRole: 'prop', supportType: 'mounted' };
+        this.realInfraContainer.add(gInst);
+      }
+      if (portalGlb) {
+        const pInst = cloneSkeleton(portalGlb.scene) as THREE.Group;
+        pInst.position.set(-3.8, -8.5, -366.0);
+        pInst.userData = { checkerRole: 'prop', supportType: 'mounted' };
+        this.realInfraContainer.add(pInst);
+      }
     }
 
     // 2) Mount real loaded Meshy dirtbike + rider GLBs cleanly onto ALL street & stunt-jumping dirtbikes (real rider on every bike!)
@@ -3049,6 +3435,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.skyDomeMesh.position.set(0, 0, camZ * 0.4);
       this.skyDomeMesh.visible = inDarkRoom < 0.92;
     }
+    if (this.skylineRingMesh && this.skylineRingMat.map) {
+      this.skylineRingMesh.position.set(0, 56, camZ * 0.5);
+      this.skylineRingMesh.visible = !inSpaceEnv && inUnder < 0.55 && inDarkRoom < 0.75;
+    }
 
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (this.scene.background instanceof THREE.Color) {
@@ -3296,7 +3686,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
       this.trafficMesh.instanceMatrix.needsUpdate = true;
     }
-    if (this.highwayHeadMesh && this.highwayTailMesh) {
+    if (this.highwayHeadMesh && this.highwayTailMesh && this.highwayBodyMesh && this.highwayCabinMesh) {
       for (let i = 0; i < this.highwayCars.length; i++) {
         const c = this.highwayCars[i];
         if (c.axis === 'x') {
@@ -3304,30 +3694,50 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           if (x < 0) x += 190;
           x -= 95;
           const dirSign = c.speed >= 0 ? 1 : -1;
-          this._tmpPos.set(x + dirSign * 0.6, c.y, c.laneOffset);
-          this._tmpQuat.identity();
-          this._tmpScale.set(1.2, 0.7, 1.5);
+          this._tmpEuler.set(0, dirSign > 0 ? Math.PI * 0.5 : -Math.PI * 0.5, 0);
+          this._tmpQuat.setFromEuler(this._tmpEuler);
+          this._tmpPos.set(x, c.y + 0.14, c.z);
+          this._tmpScale.setScalar(1);
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          this.highwayBodyMesh.setMatrixAt(i, this._tmpMat);
+
+          this._tmpPos.set(x - dirSign * 0.18, c.y + 0.62, c.z);
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          this.highwayCabinMesh.setMatrixAt(i, this._tmpMat);
+
+          this._tmpPos.set(x + dirSign * 1.9, c.y + 0.16, c.z);
           this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
           this.highwayHeadMesh.setMatrixAt(i, this._tmpMat);
 
-          this._tmpPos.set(x - dirSign * 1.4, c.y, c.laneOffset);
+          this._tmpPos.set(x - dirSign * 1.9, c.y + 0.16, c.z);
           this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
           this.highwayTailMesh.setMatrixAt(i, this._tmpMat);
         } else {
           let z = ((c.pos0 + t * c.speed) % 520);
           if (z > 0) z -= 520;
           const dirSign = c.speed >= 0 ? 1 : -1;
-          this._tmpPos.set(c.laneOffset, c.y, z + dirSign * 0.8);
-          this._tmpQuat.identity();
-          this._tmpScale.set(1.5, 0.7, 1.2);
+          this._tmpEuler.set(0, dirSign > 0 ? Math.PI : 0, 0);
+          this._tmpQuat.setFromEuler(this._tmpEuler);
+          this._tmpPos.set(c.x, c.y + 0.14, z);
+          this._tmpScale.setScalar(1);
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          this.highwayBodyMesh.setMatrixAt(i, this._tmpMat);
+
+          this._tmpPos.set(c.x, c.y + 0.62, z - dirSign * 0.18);
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          this.highwayCabinMesh.setMatrixAt(i, this._tmpMat);
+
+          this._tmpPos.set(c.x, c.y + 0.16, z + dirSign * 1.9);
           this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
           this.highwayHeadMesh.setMatrixAt(i, this._tmpMat);
 
-          this._tmpPos.set(c.laneOffset, c.y, z - dirSign * 1.6);
+          this._tmpPos.set(c.x, c.y + 0.16, z - dirSign * 1.9);
           this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
           this.highwayTailMesh.setMatrixAt(i, this._tmpMat);
         }
       }
+      this.highwayBodyMesh.instanceMatrix.needsUpdate = true;
+      this.highwayCabinMesh.instanceMatrix.needsUpdate = true;
       this.highwayHeadMesh.instanceMatrix.needsUpdate = true;
       this.highwayTailMesh.instanceMatrix.needsUpdate = true;
     }
@@ -3369,12 +3779,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // 5. Multi-car Subway Metro trains & Deep Underwater Mall bubbles + caustic light
+    // 5. ONE long 7-car express metro train on ballasted rails (y = 0.14 local / -8.36 world)
     for (let i = 0; i < this.subwayTrains.length; i++) {
       const tr = this.subwayTrains[i];
-      let tz = ((tr.z0 + t * tr.speed + 36) % 72) - 36;
-      if (tz < -36) tz += 72;
-      tr.group.position.set(tr.x, 0.1, tz);
+      let tz = ((tr.z0 + t * tr.speed + 54) % 108) - 54;
+      if (tz < -54) tz += 108;
+      tr.group.position.set(tr.x, 0.14, tz);
       for (let w = 0; w < tr.wheels.length; w++) {
         tr.wheels[w].rotation.x = -t * tr.speed * 1.25;
       }
@@ -3798,10 +4208,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     );
     const tailMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xc80d1e }));
     const headBeamMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xffecc8 }));
-    const wheelGeo = this.trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10));
+    const wheelGeo = this.trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 14));
     wheelGeo.rotateZ(Math.PI * 0.5);
+    const wheelHubGeo = this.trackGeo(new THREE.BoxGeometry(0.28, 0.44, 0.14));
 
-    const carPositions = [-11.4, 0, 11.4];
+    const carPositions = [-34.2, -22.8, -11.4, 0, 11.4, 22.8, 34.2];
     for (let c = 0; c < carPositions.length; c++) {
       const cz = carPositions[c];
       const car = new THREE.Group();
@@ -3848,7 +4259,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           for (const ax of [-0.55, 0.55]) {
             const w = new THREE.Mesh(wheelGeo, chromeMat);
             w.position.set(side * 1.18, 0.36, bz + ax);
-            wheels.push(w);
+            const hub = new THREE.Mesh(wheelHubGeo, darkMat);
+            w.add(hub);
+            wheels.push(hub);
             car.add(w);
           }
         }
@@ -3864,7 +4277,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     // Sloped aerodynamic operator cab noses + twin headlights + crimson LED destination sign
     const fwdDir = variant === 0 ? 1 : -1;
     for (const endDir of [-1, 1] as const) {
-      const noseZ = endDir * 17.0;
+      const noseZ = endDir * 39.8;
       const cab = new THREE.Group();
       cab.position.set(0, 0, noseZ);
       const cabLower = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.76, 1.2, 0.9)), darkMat);
@@ -4598,7 +5011,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
     const rand = seededRand(441);
     for (let i = 0; i < 140; i++) {
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(92,242,255,0.28)' : i % 2 === 0 ? 'rgba(255,68,210,0.20)' : 'rgba(160,255,255,0.16)';
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(92,242,255,0.28)' : i % 2 === 0 ? 'rgba(200,24,38,0.22)' : 'rgba(160,255,255,0.16)';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(rand() * 512, rand() * 512, 14 + rand() * 46, 0, Math.PI * 2);
@@ -4683,9 +5096,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     const irisR = R * 0.54;
     const ig = ctx.createRadialGradient(c, c, R * 0.2, c, c, irisR);
-    ig.addColorStop(0, '#6a4c8e');
-    ig.addColorStop(0.8, '#281c38');
-    ig.addColorStop(1, '#120e1c');
+    ig.addColorStop(0, '#7c1a24');
+    ig.addColorStop(0.8, '#2c0b10');
+    ig.addColorStop(1, '#10080a');
     ctx.fillStyle = ig;
     ctx.beginPath();
     ctx.arc(c, c, irisR, 0, Math.PI * 2);
@@ -4719,7 +5132,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const bctx = bcv.getContext('2d')!;
     const rand = seededRand(500 + kind * 97);
 
-    const bases = ['#25162b', '#1a162e', '#171326'];
+    const bases = ['#14161c', '#101218', '#171416'];
     ctx.fillStyle = bases[kind % bases.length];
     ctx.fillRect(0, 0, w, h);
     bctx.fillStyle = '#a0a0a0';
@@ -4739,11 +5152,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       bctx.fillRect(px, 0, 14, h);
     }
 
-    const winPalette = ['#ffd578', '#ff64d2', '#9b64ff', '#6edaff', '#160d24', '#ffe9b2'];
+    const winPalette = ['#ffd578', '#c81c28', '#8a9fb5', '#76a4bf', '#0e1015', '#ffe9b2'];
     for (let r = 0; r < 10; r++) {
       // Floor cornice / spandrel ledge
       const floorY = 24 + r * 96;
-      ctx.fillStyle = 'rgba(10, 6, 18, 0.45)';
+      ctx.fillStyle = 'rgba(8, 9, 12, 0.45)';
       ctx.fillRect(0, floorY + 80, w, 8);
       bctx.fillStyle = '#e8e8e8';
       bctx.fillRect(0, floorY + 80, w, 6);
@@ -4753,7 +5166,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         const wy = floorY + 8;
         const wcol = winPalette[Math.floor(rand() * winPalette.length)];
         // Outer recessed sill + lintel
-        ctx.fillStyle = '#07040e';
+        ctx.fillStyle = '#06070a';
         ctx.fillRect(wx - 6, wy - 6, 84, 72);
         bctx.fillStyle = '#383838';
         bctx.fillRect(wx - 4, wy - 4, 80, 68);
@@ -4761,23 +5174,23 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         ctx.fillStyle = wcol;
         ctx.fillRect(wx, wy, 72, 60);
         // Venetian blinds or curtains inside lit rooms
-        if (wcol !== '#160d24') {
-          ctx.fillStyle = 'rgba(20, 10, 36, 0.35)';
+        if (wcol !== '#0e1015') {
+          ctx.fillStyle = 'rgba(12, 13, 18, 0.35)';
           const blindRows = 2 + Math.floor(rand() * 4);
           for (let bl = 0; bl < blindRows; bl++) {
             ctx.fillRect(wx, wy + bl * 7, 72, 3);
           }
           if (rand() > 0.4) {
-            ctx.fillStyle = 'rgba(14, 8, 24, 0.52)';
+            ctx.fillStyle = 'rgba(10, 11, 16, 0.52)';
             ctx.fillRect(wx, wy, 24, 60);
           }
         }
         // Center mullion bar + AC louver box below occasional windows
-        ctx.fillStyle = '#0a0612';
+        ctx.fillStyle = '#07080b';
         ctx.fillRect(wx + 34, wy, 4, 60);
         ctx.fillRect(wx, wy + 28, 72, 3);
         if (rand() > 0.7) {
-          ctx.fillStyle = '#322b44';
+          ctx.fillStyle = '#252930';
           ctx.fillRect(wx + 42, wy + 44, 24, 15);
           bctx.fillStyle = '#e0e0e0';
           bctx.fillRect(wx + 42, wy + 44, 24, 15);
@@ -4787,8 +5200,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     const map = new THREE.CanvasTexture(cv);
     map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
     map.anisotropy = maxAniso;
     const bumpMap = new THREE.CanvasTexture(bcv);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
     bumpMap.anisotropy = maxAniso;
     this.disposableTexs.push(map, bumpMap);
     return { map, bumpMap };
@@ -4813,7 +5230,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     rcv.height = size;
     const rctx = rcv.getContext('2d')!;
 
-    ctx.fillStyle = '#0e0a18';
+    ctx.fillStyle = '#090a0d';
     ctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, size, size);
@@ -4826,7 +5243,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       const x = rand() * size;
       const y = rand() * size;
       const bright = rand() > 0.5;
-      ctx.fillStyle = bright ? 'rgba(180,170,220,0.05)' : 'rgba(4,2,10,0.16)';
+      ctx.fillStyle = bright ? 'rgba(170,180,192,0.05)' : 'rgba(3,4,6,0.18)';
       ctx.fillRect(x, y, 2, 2);
       bctx.fillStyle = bright ? '#989898' : '#646464';
       bctx.fillRect(x, y, 2, 2);
@@ -4835,21 +5252,21 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     // Dual worn tire track polish bands per traffic lane
     for (const laneX of [130, 380, 644, 894]) {
       for (const tireOff of [-36, 36]) {
-        ctx.fillStyle = 'rgba(20, 14, 34, 0.42)';
+        ctx.fillStyle = 'rgba(14, 15, 19, 0.42)';
         ctx.fillRect(laneX + tireOff - 14, 0, 28, size);
         rctx.fillStyle = '#525252';
         rctx.fillRect(laneX + tireOff - 14, 0, 28, size);
       }
     }
 
-    // Glossy rain puddles reflecting sky/neon + smooth low roughness masks
+    // Glossy rain puddles reflecting sky/crimson + smooth low roughness masks
     for (let i = 0; i < 95; i++) {
       const px = rand() * size;
       const py = rand() * size;
       const rx = 24 + rand() * 72;
       const ry = 10 + rand() * 26;
       ctx.fillStyle =
-        i % 3 === 0 ? 'rgba(92,164,255,0.10)' : i % 2 === 0 ? 'rgba(255,58,154,0.10)' : 'rgba(130,68,255,0.10)';
+        i % 3 === 0 ? 'rgba(92,134,168,0.10)' : i % 2 === 0 ? 'rgba(196,24,38,0.11)' : 'rgba(110,122,138,0.10)';
       ctx.beginPath();
       ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -4862,11 +5279,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     // Manhole covers & gutter storm grates
     for (const my of [180, 690]) {
-      ctx.fillStyle = '#252134';
+      ctx.fillStyle = '#1e2126';
       ctx.beginPath();
       ctx.arc(330, my, 24, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#120f1c';
+      ctx.strokeStyle = '#0e1014';
       ctx.lineWidth = 3;
       ctx.stroke();
       bctx.fillStyle = '#b4b4b4';
@@ -4875,9 +5292,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       bctx.fill();
 
       for (const gx of [46, size - 78]) {
-        ctx.fillStyle = '#1b1828';
+        ctx.fillStyle = '#16181d';
         ctx.fillRect(gx, my - 22, 32, 44);
-        ctx.fillStyle = '#07050c';
+        ctx.fillStyle = '#060709';
         for (let sl = 0; sl < 5; sl++) {
           ctx.fillRect(gx + 4, my - 18 + sl * 8, 24, 4);
         }
@@ -4887,25 +5304,25 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // Double amber center divider + reflective raised road studs
-    ctx.fillStyle = '#ffcf4d';
+    ctx.fillStyle = '#d89a34';
     ctx.fillRect(496, 0, 11, size);
     ctx.fillRect(517, 0, 11, size);
     for (let y = 32; y < size; y += 128) {
-      ctx.fillStyle = '#fff5b0';
+      ctx.fillStyle = '#ffe5a0';
       ctx.fillRect(508, y, 8, 8);
       bctx.fillStyle = '#f0f0f0';
       bctx.fillRect(508, y, 8, 8);
     }
 
     // Dashed white lane dividers
-    ctx.fillStyle = 'rgba(242,248,255,0.78)';
+    ctx.fillStyle = 'rgba(218,226,236,0.72)';
     for (const lx of [252, 768]) {
       for (let y = 24; y < size; y += 128) {
         ctx.fillRect(lx, y, 10, 66);
       }
     }
-    // Neon shoulder lines
-    ctx.fillStyle = 'rgba(255,96,214,0.58)';
+    // Crimson shoulder lines
+    ctx.fillStyle = 'rgba(186,20,34,0.64)';
     ctx.fillRect(26, 0, 9, size);
     ctx.fillRect(size - 35, 0, 9, size);
 
@@ -4943,7 +5360,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     bcv.height = size;
     const bctx = bcv.getContext('2d')!;
 
-    ctx.fillStyle = '#251c38';
+    ctx.fillStyle = '#181a1f';
     ctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#909090';
     bctx.fillRect(0, 0, size, size);
@@ -4952,7 +5369,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     for (let y = 0; y < size; y += 128) {
       for (let x = 0; x < size; x += 128) {
         const delta = Math.floor((rand() - 0.5) * 14);
-        ctx.fillStyle = `rgb(${37 + delta}, ${28 + delta}, ${56 + delta})`;
+        ctx.fillStyle = `rgb(${28 + delta}, ${30 + delta}, ${34 + delta})`;
         ctx.fillRect(x + 3, y + 3, 122, 122);
       }
     }
@@ -4965,7 +5382,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       bctx.fillRect(gx, gy, 2, 2);
     }
 
-    ctx.strokeStyle = 'rgba(10,6,18,0.82)';
+    ctx.strokeStyle = 'rgba(8,9,12,0.82)';
     ctx.lineWidth = 4;
     bctx.strokeStyle = '#262626';
     bctx.lineWidth = 5;
@@ -5011,13 +5428,13 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     bcv.height = 512;
     const bctx = bcv.getContext('2d')!;
 
-    ctx.fillStyle = '#231838';
+    ctx.fillStyle = '#181a1f';
     ctx.fillRect(0, 0, 512, 512);
     bctx.fillStyle = '#707070';
     bctx.fillRect(0, 0, 512, 512);
 
     for (let y = 0; y < 512; y += 16) {
-      ctx.fillStyle = y % 32 === 0 ? '#3a2c58' : '#2a1e44';
+      ctx.fillStyle = y % 32 === 0 ? '#2b2f38' : '#1f2229';
       ctx.fillRect(0, y, 512, 6);
       bctx.fillStyle = '#d4d4d4';
       bctx.fillRect(0, y, 512, 5);
@@ -5045,22 +5462,22 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const acc = '#' + accentHex.toString(16).padStart(6, '0');
 
     const baseGrad = ctx.createLinearGradient(0, 0, size, size);
-    baseGrad.addColorStop(0, '#140b24');
-    baseGrad.addColorStop(0.5, '#201238');
-    baseGrad.addColorStop(1, '#10081c');
+    baseGrad.addColorStop(0, '#0e1015');
+    baseGrad.addColorStop(0.5, '#181b22');
+    baseGrad.addColorStop(1, '#090a0e');
     ctx.fillStyle = baseGrad;
     ctx.fillRect(0, 0, size, size);
 
     // Dual racing stripes + crisp metallic highlight bevels + carbon intake vents
     ctx.fillStyle = acc;
     ctx.fillRect(0, 140, size, 108);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#d8dee8';
     ctx.fillRect(0, 252, size, 24);
     ctx.fillStyle = acc;
     ctx.fillRect(0, 282, size, 18);
 
     // Carbon-fiber diagonal weave strip
-    ctx.fillStyle = 'rgba(10, 8, 18, 0.55)';
+    ctx.fillStyle = 'rgba(8, 9, 12, 0.55)';
     ctx.fillRect(0, 350, size, 68);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
     for (let x = 0; x < size; x += 12) {
@@ -5080,13 +5497,13 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     cv.height = 256;
     const ctx = cv.getContext('2d')!;
     const ocean = ctx.createLinearGradient(0, 0, 0, 256);
-    ocean.addColorStop(0, '#14265a');
-    ocean.addColorStop(0.5, '#0c1842');
-    ocean.addColorStop(1, '#101d4d');
+    ocean.addColorStop(0, '#0e1d36');
+    ocean.addColorStop(0.5, '#091428');
+    ocean.addColorStop(1, '#0c182e');
     ctx.fillStyle = ocean;
     ctx.fillRect(0, 0, 512, 256);
 
-    ctx.fillStyle = '#281648';
+    ctx.fillStyle = '#181418';
     const blobs: [number, number, number, number][] = [
       [110, 95, 58, 42], [140, 165, 34, 48], [265, 86, 52, 34],
       [285, 145, 42, 46], [375, 98, 72, 44], [415, 178, 34, 24],
@@ -5101,10 +5518,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       const b = blobs[i % blobs.length];
       const gx = b[0] + (rand() - 0.5) * b[2] * 1.4;
       const gy = b[1] + (rand() - 0.5) * b[3] * 1.4;
-      ctx.fillStyle = i % 3 === 0 ? '#ffd86b' : i % 2 === 0 ? '#ff6ad8' : '#7ae4ff';
+      ctx.fillStyle = i % 3 === 0 ? '#ffd86b' : i % 2 === 0 ? '#d82834' : '#96c4df';
       ctx.fillRect(gx, gy, 3, 3);
     }
-    ctx.fillStyle = 'rgba(210, 224, 255, 0.22)';
+    ctx.fillStyle = 'rgba(200, 214, 232, 0.22)';
     ctx.fillRect(0, 0, 512, 18);
     ctx.fillRect(0, 238, 512, 18);
 
@@ -5121,9 +5538,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     cv.height = 256;
     const ctx = cv.getContext('2d')!;
     const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 122);
-    g.addColorStop(0, 'rgba(130, 95, 195, 0.72)');
-    g.addColorStop(0.55, 'rgba(65, 38, 118, 0.42)');
-    g.addColorStop(1, 'rgba(20, 10, 44, 0.0)');
+    g.addColorStop(0, 'rgba(92, 98, 112, 0.72)');
+    g.addColorStop(0.55, 'rgba(42, 46, 56, 0.42)');
+    g.addColorStop(1, 'rgba(12, 14, 18, 0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
     const tex = new THREE.CanvasTexture(cv);
@@ -5132,8 +5549,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.disposableTexs.push(tex);
     return tex;
   }
-
-
 
   private createCourtHardwoodTexture(maxAniso: number): { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } {
     const size = 1024;
@@ -5146,7 +5561,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     bcv.height = size;
     const bctx = bcv.getContext('2d')!;
 
-    ctx.fillStyle = '#321b42';
+    ctx.fillStyle = '#181412';
     ctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#a0a0a0';
     bctx.fillRect(0, 0, size, size);
@@ -5157,11 +5572,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       let x = -Math.floor(rand() * 90);
       while (x < size) {
         const len = 96 + Math.floor(rand() * 140);
-        const shade = Math.floor((rand() - 0.5) * 28);
-        ctx.fillStyle = `rgb(${78 + shade}, ${42 + Math.floor(shade * 0.6)}, ${104 + shade})`;
+        const shade = Math.floor((rand() - 0.5) * 20);
+        ctx.fillStyle = `rgb(${44 + shade}, ${32 + Math.floor(shade * 0.7)}, ${26 + Math.floor(shade * 0.5)})`;
         ctx.fillRect(x + 1, y + 1, len - 2, plankH - 2);
         // Subtle wood grain line
-        ctx.fillStyle = 'rgba(255, 206, 134, 0.10)';
+        ctx.fillStyle = 'rgba(216, 168, 108, 0.12)';
         ctx.fillRect(x + 4, y + 4, len - 8, 2);
         bctx.fillStyle = '#505050';
         bctx.fillRect(x, y, 2, plankH);
@@ -5172,7 +5587,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // Court boundary, center circle, key boxes & three-point arcs
-    ctx.strokeStyle = '#ff52d8';
+    ctx.strokeStyle = '#c81422';
     ctx.lineWidth = 10;
     ctx.strokeRect(56, 56, 912, 912);
     ctx.beginPath();
@@ -5184,11 +5599,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     ctx.stroke();
 
     // Free-throw lanes
-    ctx.fillStyle = 'rgba(255, 62, 198, 0.18)';
+    ctx.fillStyle = 'rgba(168, 11, 24, 0.24)';
     ctx.fillRect(392, 56, 240, 220);
     ctx.fillRect(392, 748, 240, 220);
 
-    ctx.strokeStyle = '#ffd356';
+    ctx.strokeStyle = '#d8882a';
     ctx.lineWidth = 8;
     ctx.strokeRect(392, 56, 240, 220);
     ctx.strokeRect(392, 748, 240, 220);
@@ -5206,6 +5621,199 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     bumpMap.anisotropy = maxAniso;
     this.disposableTexs.push(map, bumpMap);
     return { map, bumpMap };
+  }
+
+  private createTiledBuildingMesh(
+    w: number,
+    h: number,
+    d: number,
+    sideMat: THREE.Material,
+    roofMat: THREE.Material,
+    name: string,
+  ): THREE.Mesh {
+    const geo = this.trackGeo(new THREE.BoxGeometry(w, h, d));
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const norm = geo.attributes.normal as THREE.BufferAttribute;
+    const uv = geo.attributes.uv as THREE.BufferAttribute;
+
+    const uTileW = Math.max(0.5, w / 9.0);
+    const uTileD = Math.max(0.5, d / 9.0);
+    const vTileH = Math.max(0.5, h / 18.0);
+
+    for (let i = 0; i < pos.count; i++) {
+      const nx = norm.getX(i);
+      const ny = norm.getY(i);
+      const nz = norm.getZ(i);
+      if (Math.abs(ny) > 0.5) continue;
+      const py = (pos.getY(i) + h * 0.5) / h;
+      const vCoord = py * vTileH;
+      let uCoord = 0;
+      if (nx > 0.5) uCoord = ((d * 0.5 - pos.getZ(i)) / d) * uTileD;
+      else if (nx < -0.5) uCoord = ((pos.getZ(i) + d * 0.5) / d) * uTileD;
+      else if (nz > 0.5) uCoord = ((pos.getX(i) + w * 0.5) / w) * uTileW;
+      else uCoord = ((w * 0.5 - pos.getX(i)) / w) * uTileW;
+      uv.setXY(i, uCoord, vCoord);
+    }
+    uv.needsUpdate = true;
+
+    // Assign vertical side groups to material 0 (sideMat) and top/bottom caps to material 1 (roofMat)
+    if (geo.groups.length >= 6) {
+      geo.groups[0].materialIndex = 0;
+      geo.groups[1].materialIndex = 0;
+      geo.groups[2].materialIndex = 1;
+      geo.groups[3].materialIndex = 1;
+      geo.groups[4].materialIndex = 0;
+      geo.groups[5].materialIndex = 0;
+    }
+
+    const mesh = new THREE.Mesh(geo, [sideMat, roofMat]);
+    mesh.name = name;
+    mesh.userData = { checkerRole: 'building', hasWindows: true, isRoofCapped: true };
+    return mesh;
+  }
+
+  private createProceduralMarqueeTexture(
+    title: string,
+    subtitle: string,
+    maxAniso: number,
+    singleLine = false,
+  ): THREE.CanvasTexture {
+    const w = 1024;
+    const h = 256;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d')!;
+
+    ctx.fillStyle = '#060102';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ff2214';
+    if (singleLine || !subtitle) {
+      ctx.font = 'bold 88px "IBM Plex Mono", monospace';
+      ctx.fillText(title, w * 0.5, h * 0.5, w - 64);
+    } else {
+      ctx.font = 'bold 74px "IBM Plex Mono", monospace';
+      ctx.fillText(title, w * 0.5, h * 0.34, w - 64);
+      ctx.fillStyle = '#ff5430';
+      ctx.font = 'bold 52px "IBM Plex Mono", monospace';
+      ctx.fillText(subtitle, w * 0.5, h * 0.72, w - 64);
+    }
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = maxAniso;
+    this.disposableTexs.push(tex);
+    return tex;
+  }
+
+  private createBlimpScoreboardTextTexture(maxAniso: number): THREE.CanvasTexture {
+    return this.createProceduralMarqueeTexture(
+      'HOLLYWOOD SUNSHINE   *   RAINDROPS IN THE NIGHT   *',
+      '',
+      maxAniso,
+      true,
+    );
+  }
+
+  private createEmpireTowerTexture(maxAniso: number): {
+    map: THREE.CanvasTexture;
+    bumpMap: THREE.CanvasTexture;
+    emissiveMap: THREE.CanvasTexture;
+  } {
+    const w = 512;
+    const h = 1024;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d')!;
+    const bcv = document.createElement('canvas');
+    bcv.width = w;
+    bcv.height = h;
+    const bctx = bcv.getContext('2d')!;
+    const ecv = document.createElement('canvas');
+    ecv.width = w;
+    ecv.height = h;
+    const ectx = ecv.getContext('2d')!;
+
+    ctx.fillStyle = '#0a0b10';
+    ctx.fillRect(0, 0, w, h);
+    bctx.fillStyle = '#909090';
+    bctx.fillRect(0, 0, w, h);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, w, h);
+
+    const rand = seededRand(2401);
+    const cols = 12;
+    const rows = 32;
+    const cw = w / cols;
+    const ch = h / rows;
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = c * cw + 4;
+        const y = r * ch + 4;
+        const ww = cw - 8;
+        const wh = ch - 8;
+        bctx.fillStyle = '#404040';
+        bctx.fillRect(x, y, ww, wh);
+        const lit = rand();
+        if (lit > 0.62) {
+          const col = lit > 0.9 ? '#ff3a2a' : lit > 0.78 ? '#ffd890' : '#96a8c0';
+          ctx.fillStyle = col;
+          ctx.fillRect(x, y, ww, wh);
+          ectx.fillStyle = col;
+          ectx.fillRect(x, y, ww, wh);
+        } else {
+          ctx.fillStyle = '#12151e';
+          ctx.fillRect(x, y, ww, wh);
+        }
+      }
+    }
+
+    const map = new THREE.CanvasTexture(cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = maxAniso;
+    const bumpMap = new THREE.CanvasTexture(bcv);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.anisotropy = maxAniso;
+    const emissiveMap = new THREE.CanvasTexture(ecv);
+    emissiveMap.colorSpace = THREE.SRGBColorSpace;
+    emissiveMap.wrapS = THREE.RepeatWrapping;
+    emissiveMap.wrapT = THREE.RepeatWrapping;
+    emissiveMap.anisotropy = maxAniso;
+    this.disposableTexs.push(map, bumpMap, emissiveMap);
+    return { map, bumpMap, emissiveMap };
+  }
+
+  private createSubwayTrainTexture(maxAniso: number): THREE.CanvasTexture {
+    const size = 512;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const ctx = cv.getContext('2d')!;
+
+    ctx.fillStyle = '#6c737d';
+    ctx.fillRect(0, 0, size, size);
+    for (let y = 0; y < size; y += 16) {
+      ctx.fillStyle = y % 32 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.22)';
+      ctx.fillRect(0, y, size, 6);
+    }
+    ctx.fillStyle = '#9e0b18';
+    ctx.fillRect(0, 224, size, 32);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    this.disposableTexs.push(tex);
+    return tex;
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {

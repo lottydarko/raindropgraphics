@@ -51,7 +51,7 @@ function createLuminousStainedGlassTexture(maxAniso: number): THREE.CanvasTextur
     ['#9c2228', '#ea5850'], // ruby crimson
     ['#b47e22', '#f7c85c'], // amber gold
     ['#1e6a4a', '#48b882'], // emerald
-    ['#4f348c', '#9874e4'], // amethyst
+    ['#3c4e66', '#6b85a8'], // slate steel
   ];
   const rows = 9;
   const cols = 4;
@@ -101,7 +101,7 @@ function createRoseWindowTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.fillRect(0, 0, size, size);
 
   const petals = 12;
-  const ringCols = ['#e8b64c', '#c83e3e', '#3a74d8', '#46a878', '#8a62d0'];
+  const ringCols = ['#e8b64c', '#c83e3e', '#3a74d8', '#46a878', '#627894'];
   for (let ring = 4; ring >= 0; ring--) {
     const rad = half * (0.2 + ring * 0.19);
     for (let p = 0; p < petals; p++) {

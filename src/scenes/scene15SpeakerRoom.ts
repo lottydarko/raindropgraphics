@@ -926,9 +926,9 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     ceiling.position.set(0, 12, 2);
     this.root.add(ceiling);
 
-    // Ceiling beams + pink/violet/gold luminaire strips + overhead stage trusses
+    // Ceiling beams + crimson luminaire strips + overhead stage trusses
     this.stripMat = new THREE.MeshStandardMaterial({
-      color: 0xff66cc, emissive: 0xd938b8, emissiveIntensity: 1.5, roughness: 0.45,
+      color: 0xb81822, emissive: 0xa80b18, emissiveIntensity: 1.5, roughness: 0.45,
     });
     for (let i = 0; i < 6; i++) {
       const z = -8.5 + i * 4.6;
@@ -944,16 +944,16 @@ export class SpeakerRoomSimulation implements RoomSimulation {
       }
     }
 
-    // Lighting rigging truss bridges + glowing pink/violet truss rails
+    // Lighting rigging truss bridges + glowing crimson/amber truss rails
     for (const tz of [-4.2, 4.2]) {
       const truss = new THREE.Mesh(this.geos.box, darkMat);
       truss.scale.set(28, 0.36, 0.42);
       truss.position.set(0, 9.6, tz);
       this.root.add(truss);
-      addLedStrip(this.extraGroup, 26, 0.032, 0.036, 0, 9.39, tz, tz < 0 ? 0xff3ea5 : 0x9b4dff, 0, 0, 0, false);
+      addLedStrip(this.extraGroup, 26, 0.032, 0.036, 0, 9.39, tz, tz < 0 ? 0xa80b18 : 0xd8882a, 0, 0, 0, false);
     }
 
-    // Retrofuturist acoustic lounge furniture, smoked glass dividers, frosted pink panels, plaques & butterflies (ZERO cables in Speaker Room)
+    // Acoustic lounge furniture, smoked glass dividers, crimson panels, plaques & butterflies (ZERO cables in Speaker Room)
     addFrostedPinkPanel(this.extraGroup, retroKit, -16.86, 4.2, 1.5, Math.PI / 2, 2.8, 3.8);
     addFrostedPinkPanel(this.extraGroup, retroKit, 16.86, 4.2, 1.5, -Math.PI / 2, 2.8, 3.8);
     addSmokedGlassPartition(this.extraGroup, retroKit, -8.8, 1.4, 2.2, 0.45, 2.6, 2.6);
@@ -976,32 +976,32 @@ export class SpeakerRoomSimulation implements RoomSimulation {
         col.castShadow = true;
         col.receiveShadow = true;
         this.root.add(col);
-        addAcousticBassTrapPillar(this.extraGroup, sx * 15.8, 0, z, 11.5, z === 1.5 ? 0x9b4dff : 0xff3ea5);
+        addAcousticBassTrapPillar(this.extraGroup, sx * 15.8, 0, z, 11.5, z === 1.5 ? 0xd8882a : 0xa80b18);
       }
-      addWallTelemetryScreen(this.extraGroup, sx * 16.9, 3.6, -3.0, -sx * Math.PI / 2, 2.2, 1.25, '#ff45b4', '#b460ff');
-      addWallTelemetryScreen(this.extraGroup, sx * 16.9, 3.6, 5.8, -sx * Math.PI / 2, 2.2, 1.25, '#ffd24d', '#ff45b4');
-      addServerTelemetryRack(this.extraGroup, sx * 16.0, 0, -5.0, -sx * Math.PI / 2, 0xff3ea5, 0x9b4dff, 0.9, 2.6, 0.72);
-      addServerTelemetryRack(this.extraGroup, sx * 16.0, 0, 3.8, -sx * Math.PI / 2, 0x9b4dff, 0xffcc48, 0.9, 2.6, 0.72);
-      addIndustrialPumpTower(this.extraGroup, sx * 15.6, 0, -0.6, -sx * Math.PI / 2, 0xff3ea5);
-      addFlightCaseCluster(this.extraGroup, sx * 13.6, 0, 5.4, -sx * 0.55, 0x9b4dff);
+      addWallTelemetryScreen(this.extraGroup, sx * 16.9, 3.6, -3.0, -sx * Math.PI / 2, 2.2, 1.25, '#a80b18', '#d8882a');
+      addWallTelemetryScreen(this.extraGroup, sx * 16.9, 3.6, 5.8, -sx * Math.PI / 2, 2.2, 1.25, '#ffd24d', '#a80b18');
+      addServerTelemetryRack(this.extraGroup, sx * 16.0, 0, -5.0, -sx * Math.PI / 2, 0xa80b18, 0xd8882a, 0.9, 2.6, 0.72);
+      addServerTelemetryRack(this.extraGroup, sx * 16.0, 0, 3.8, -sx * Math.PI / 2, 0xd8882a, 0xffcc48, 0.9, 2.6, 0.72);
+      addIndustrialPumpTower(this.extraGroup, sx * 15.6, 0, -0.6, -sx * Math.PI / 2, 0xa80b18);
+      addFlightCaseCluster(this.extraGroup, sx * 13.6, 0, 5.4, -sx * 0.55, 0xd8882a);
       addFlightCaseCluster(this.extraGroup, sx * 13.8, 0, -4.4, sx * 0.45, 0xffcc48);
-      addLedStrip(this.extraGroup, 0.03, 0.03, 28, sx * 16.92, 0.28, 2, 0xff3ea5, 0, 0, 0, false);
-      addLedStrip(this.extraGroup, 0.03, 0.03, 28, sx * 16.92, 6.8, 2, 0x9b4dff, 0, 0, 0, false);
+      addLedStrip(this.extraGroup, 0.03, 0.03, 28, sx * 16.92, 0.28, 2, 0xa80b18, 0, 0, 0, false);
+      addLedStrip(this.extraGroup, 0.03, 0.03, 28, sx * 16.92, 6.8, 2, 0xd8882a, 0, 0, 0, false);
     }
 
     for (const bx of [-12.2, -5.5, 5.5, 12.2]) {
-      addAcousticBassTrapPillar(this.extraGroup, bx, 0, -10.1, 11.5, Math.abs(bx) > 8 ? 0x9b4dff : 0xff3ea5);
+      addAcousticBassTrapPillar(this.extraGroup, bx, 0, -10.1, 11.5, Math.abs(bx) > 8 ? 0xd8882a : 0xa80b18);
     }
-    addWallTelemetryScreen(this.extraGroup, -12.6, 4.2, -10.42, 0, 2.2, 1.25, '#ff45b4', '#b460ff');
-    addWallTelemetryScreen(this.extraGroup, 12.6, 4.2, -10.42, 0, 2.2, 1.25, '#ffd24d', '#ff45b4');
-    addServerTelemetryRack(this.extraGroup, -13.4, 0, -9.4, 0.32, 0xff3ea5, 0x9b4dff, 0.95, 2.7, 0.74);
-    addServerTelemetryRack(this.extraGroup, 13.4, 0, -9.4, -0.32, 0x9b4dff, 0xffcc48, 0.95, 2.7, 0.74);
-    addFlightCaseCluster(this.extraGroup, -8.2, 0, 14.4, 0.35, 0xff3ea5);
-    addFlightCaseCluster(this.extraGroup, 8.2, 0, 14.4, -0.35, 0x9b4dff);
-    addWallTelemetryScreen(this.extraGroup, -5.2, 3.8, 17.42, Math.PI, 2.2, 1.25, '#ff45b4', '#ffd24d');
-    addWallTelemetryScreen(this.extraGroup, 5.2, 3.8, 17.42, Math.PI, 2.2, 1.25, '#b460ff', '#ff45b4');
-    addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 0.28, -10.42, 0xff3ea5, 0, 0, 0, false);
-    addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 6.8, -10.42, 0x9b4dff, 0, 0, 0, false);
+    addWallTelemetryScreen(this.extraGroup, -12.6, 4.2, -10.42, 0, 2.2, 1.25, '#a80b18', '#d8882a');
+    addWallTelemetryScreen(this.extraGroup, 12.6, 4.2, -10.42, 0, 2.2, 1.25, '#ffd24d', '#a80b18');
+    addServerTelemetryRack(this.extraGroup, -13.4, 0, -9.4, 0.32, 0xa80b18, 0xd8882a, 0.95, 2.7, 0.74);
+    addServerTelemetryRack(this.extraGroup, 13.4, 0, -9.4, -0.32, 0xd8882a, 0xffcc48, 0.95, 2.7, 0.74);
+    addFlightCaseCluster(this.extraGroup, -8.2, 0, 14.4, 0.35, 0xa80b18);
+    addFlightCaseCluster(this.extraGroup, 8.2, 0, 14.4, -0.35, 0xd8882a);
+    addWallTelemetryScreen(this.extraGroup, -5.2, 3.8, 17.42, Math.PI, 2.2, 1.25, '#a80b18', '#ffd24d');
+    addWallTelemetryScreen(this.extraGroup, 5.2, 3.8, 17.42, Math.PI, 2.2, 1.25, '#d8882a', '#a80b18');
+    addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 0.28, -10.42, 0xa80b18, 0, 0, 0, false);
+    addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 6.8, -10.42, 0xd8882a, 0, 0, 0, false);
     addLedStrip(this.extraGroup, 34, 0.032, 0.032, 0, 0.28, 17.42, 0xffcc48, 0, 0, 0, false);
 
     const skirt = new THREE.Mesh(this.geos.box, darkMat);
@@ -1041,13 +1041,13 @@ export class SpeakerRoomSimulation implements RoomSimulation {
 
     const warmPoolMat = new THREE.MeshBasicMaterial({
       map: getSharedSoftGlowTexture(),
-      color: 0xb642ff,
+      color: 0xa80b18,
       transparent: true,
       opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    for (const [x, col] of [[-4.8, 0xff3ea5], [0, 0x9b4dff], [4.8, 0xff3ea5]] as const) {
+    for (const [x, col] of [[-4.8, 0xa80b18], [0, 0xd8882a], [4.8, 0xa80b18]] as const) {
       const m = warmPoolMat.clone();
       m.color.setHex(col);
       const wp = new THREE.Mesh(this.geos.plane, m);
@@ -1059,10 +1059,10 @@ export class SpeakerRoomSimulation implements RoomSimulation {
   }
 
   private buildLights(): void {
-    this.hemi = new THREE.HemisphereLight(0x9a6bff, 0x120c24, 0.56);
+    this.hemi = new THREE.HemisphereLight(0xb2c0d2, 0x0d0e12, 0.56);
     this.root.add(this.hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xf3ecff, 1.85);
+    this.keyLight = new THREE.DirectionalLight(0xeef2f8, 1.85);
     this.keyLight.position.set(-10, 12, 8);
     this.keyLight.castShadow = !this.software;
     this.keyLight.shadow.mapSize.set(this.software ? 1024 : 2048, this.software ? 1024 : 2048);
@@ -1077,17 +1077,17 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     this.root.add(this.keyLight);
     this.root.add(this.keyLight.target);
 
-    const fill = new THREE.DirectionalLight(0xff4ac6, 0.65);
+    const fill = new THREE.DirectionalLight(0x8b0a14, 0.65);
     fill.position.set(11, 7, 6);
     this.root.add(fill);
 
-    // Crisp cool-pink overhead accent so Lotty reads cleanly in the dark navy-violet hall
-    const heroLight = new THREE.PointLight(0xffdff6, 15, 12, 1.8);
+    // Crisp cold silver overhead accent so Lotty reads cleanly in the dark cathedral hall
+    const heroLight = new THREE.PointLight(0xeef2f6, 15, 12, 1.8);
     heroLight.position.set(0, 4.4, 1.6);
     this.root.add(heroLight);
 
-    // Chromatic violet & deep pink floor bounce in front of the speaker wall
-    for (const [x, col] of [[-5.5, 0xff3ca8], [5.5, 0x8f44ff]] as const) {
+    // Restrained crimson & warm amber floor bounce in front of the speaker wall
+    for (const [x, col] of [[-5.5, 0xa80b18], [5.5, 0xd8882a]] as const) {
       const p = new THREE.PointLight(col, 16, 16, 2);
       p.position.set(x, 0.85, -3.4);
       this.root.add(p);
@@ -1208,7 +1208,7 @@ export class SpeakerRoomSimulation implements RoomSimulation {
     build(this.ledReqs, this.geos.led, this.ledMat);
     const ringInst = build(this.ledRingReqs, this.geos.ledRing, this.ledRingMat);
     if (ringInst) {
-      const ringPalette = [0xff3ea5, 0xa84dff, 0xffcc48, 0x4be2ff, 0xff62d4];
+      const ringPalette = [0xa80b18, 0xd8882a, 0xc8ccd4, 0x4be2ff, 0x8b0a14];
       const col = new THREE.Color();
       for (let i = 0; i < this.ledRingReqs.length; i++) {
         col.setHex(ringPalette[i % ringPalette.length]);

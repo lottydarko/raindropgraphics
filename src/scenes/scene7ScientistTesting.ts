@@ -495,12 +495,12 @@ export class ScientistTestingSimulation implements RoomSimulation {
     const trimMat = this.retroKit.brushedGoldMat;
     const consoleMat = this.retroKit.navyLeatherMat;
     const deskTopMat = new THREE.MeshStandardMaterial({
-      color: 0x24184a,
+      color: 0x161a20,
       roughness: 0.28,
       metalness: 0.55,
       roughnessMap: metalTex.roughnessMap,
     });
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0xff2da4 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0xb81220 });
     const grimeMat = new THREE.MeshBasicMaterial({
       map: grimeTex, transparent: true, opacity: 0.55, depthWrite: false,
     });
@@ -509,7 +509,7 @@ export class ScientistTestingSimulation implements RoomSimulation {
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const screenPoolMat = new THREE.MeshBasicMaterial({
-      map: glowPoolTex, color: 0xb64aff, transparent: true, opacity: 0.16,
+      map: glowPoolTex, color: 0xd8882a, transparent: true, opacity: 0.16,
       depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const rubberMat = new THREE.MeshStandardMaterial({ color: 0x0b0d1b, roughness: 0.85, metalness: 0.1 });
@@ -568,7 +568,7 @@ export class ScientistTestingSimulation implements RoomSimulation {
       const sg = plane(scene, grimeMat, 11, 0.9, sx * 5.7, 0.004, 0.6, sx * Math.PI / 2);
       sg.rotation.x = -Math.PI / 2;
     }
-    const fixtureMat = new THREE.MeshBasicMaterial({ color: 0xff82d2 });
+    const fixtureMat = new THREE.MeshBasicMaterial({ color: 0xe6ecf2 });
     this.disposables.push(fixtureMat);
     for (const z of [-2.4, 0.4, 3.2]) {
       box(scene, trimMat, 7.6, 0.06, 0.26, 0, 6.45, z);

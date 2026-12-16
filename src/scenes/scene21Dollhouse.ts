@@ -158,24 +158,24 @@ export class DollhouseSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x0c0a24);
-    scene.fog = new THREE.FogExp2(0x0c0a24, 0.04);
+    scene.background = new THREE.Color(0x060709);
+    scene.fog = new THREE.FogExp2(0x060709, 0.04);
 
-    const hemi = new THREE.HemisphereLight(0xf6aae2, 0x161236, 1.0);
+    const hemi = new THREE.HemisphereLight(0xb2c0d2, 0x101014, 1.0);
     scene.add(hemi);
 
-    this.roomKeyLight = new THREE.DirectionalLight(0xffe0f4, 1.55);
+    this.roomKeyLight = new THREE.DirectionalLight(0xeef2f6, 1.55);
     this.roomKeyLight.position.set(3.4, 5.4, 4.2);
     this.roomKeyLight.castShadow = true;
     this.roomKeyLight.shadow.mapSize.set(1024, 1024);
     this.roomKeyLight.shadow.bias = -0.0005;
     scene.add(this.roomKeyLight);
 
-    const rim = new THREE.DirectionalLight(0xa266ff, 0.85);
+    const rim = new THREE.DirectionalLight(0x8b0a14, 0.85);
     rim.position.set(-4.2, 3.6, -2.5);
     scene.add(rim);
 
-    this.houseWarmLight = new THREE.PointLight(0xff4cc4, 2.35, 4.8, 1.4);
+    this.houseWarmLight = new THREE.PointLight(0xd8882a, 2.35, 4.8, 1.4);
     this.houseWarmLight.position.set(0, 1.95, 0.45);
     scene.add(this.houseWarmLight);
 
@@ -239,7 +239,7 @@ export class DollhouseSimulation implements RoomSimulation {
       scene.add(swWain);
       D.push(sw.geometry, swWain.geometry);
     });
-    const nurseryCeil = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), mat(0x0d0b24, 0.88, 0.14));
+    const nurseryCeil = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), mat(0x0c0d10, 0.88, 0.14));
     nurseryCeil.rotation.x = Math.PI / 2;
     nurseryCeil.position.set(0, 5.2, 1.5);
     scene.add(nurseryCeil);
@@ -344,7 +344,7 @@ export class DollhouseSimulation implements RoomSimulation {
 
     // ---- Cutaway Japanese Retrofuturist Dollhouse (width 1.56, depth 0.62, open +Z)
     const creamPaint = this.retroKit.frostedPinkGlassMat;
-    const sidingPaint = mat(0x3a1c5c, 0.55, 0.25, {
+    const sidingPaint = mat(0x281e20, 0.55, 0.25, {
       map: clapboardSet.map,
       bumpMap: clapboardSet.bumpMap,
       bumpScale: 0.012,
@@ -354,7 +354,7 @@ export class DollhouseSimulation implements RoomSimulation {
     const butterWall = this.retroKit.navyLeatherMat;
     const slateTrim = this.retroKit.chromeMat;
     const oakTrim = this.retroKit.brushedGoldMat;
-    const roofShingle = mat(0x281242, 0.65, 0.22, {
+    const roofShingle = mat(0x181a20, 0.65, 0.22, {
       map: shingleSet.map,
       bumpMap: shingleSet.bumpMap,
       bumpScale: 0.018,
@@ -459,7 +459,7 @@ export class DollhouseSimulation implements RoomSimulation {
       new THREE.PlaneGeometry(0.45, 0.4),
       new THREE.MeshBasicMaterial({
         map: glowTex,
-        color: 0xff4cc4,
+        color: 0xa80b18,
         transparent: true,
         opacity: 0.24,
         blending: THREE.AdditiveBlending,

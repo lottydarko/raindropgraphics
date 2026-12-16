@@ -268,7 +268,7 @@ export class TubeRowSimulation implements RoomSimulation {
       scene.add(sw);
     });
     const trussGeo = new THREE.BoxGeometry(17.2, 0.18, 0.24);
-    const trussPalette = [0x1ef2df, 0xe042ff, 0x2f88ff];
+    const trussPalette = [0x1ef2df, 0xd8882a, 0x2f88ff];
     [-1.8, 0.8, 3.4].forEach((tz, ti) => {
       const tr = new THREE.Mesh(trussGeo, trimMat);
       tr.position.set(0, 6.2, tz);
@@ -277,12 +277,12 @@ export class TubeRowSimulation implements RoomSimulation {
     });
 
     // Glowing chromatic LED architecture everywhere: back & side wall vertical columns, baseboards, floor rails
-    const chromaColors = [0x1ef2df, 0xe042ff, 0x2f88ff, 0x24ffbd];
+    const chromaColors = [0x1ef2df, 0xa80b18, 0x2f88ff, 0x24ffbd];
     [-7.6, -5.8, -4.0, 4.0, 5.8, 7.6].forEach((cx, ci) => {
       addLedStrip(scene, 0.026, 5.8, 0.026, cx, 3.0, -3.14, chromaColors[ci % chromaColors.length]);
     });
     addLedStrip(scene, 16.8, 0.026, 0.026, 0, 0.19, -3.14, 0x1ef2df);
-    addLedStrip(scene, 16.8, 0.026, 0.026, 0, 5.95, -3.14, 0xe042ff);
+    addLedStrip(scene, 16.8, 0.026, 0.026, 0, 5.95, -3.14, 0xa80b18);
     addLedStrip(scene, 11.4, 0.014, 0.024, 0, 0.008, -0.72, 0x1ef2df, 0, 0, 0, false);
     addLedStrip(scene, 11.4, 0.014, 0.024, 0, 0.008, 0.72, 0x2f88ff, 0, 0, 0, false);
     for (const sx of [-1, 1]) {
@@ -294,28 +294,28 @@ export class TubeRowSimulation implements RoomSimulation {
     }
 
     // Fill back flanking bays & side corridors with servers, coolant towers, cryo bays, screens, carts & flight cases
-    addServerTelemetryRack(scene, -4.45, 0, -2.78, 0.08, 0x1ef2df, 0xe042ff, 0.84, 2.6, 0.68);
-    addServerTelemetryRack(scene, 4.45, 0, -2.78, -0.08, 0xe042ff, 0x1ef2df, 0.84, 2.6, 0.68);
+    addServerTelemetryRack(scene, -4.45, 0, -2.78, 0.08, 0x1ef2df, 0xd8882a, 0.84, 2.6, 0.68);
+    addServerTelemetryRack(scene, 4.45, 0, -2.78, -0.08, 0xa80b18, 0x1ef2df, 0.84, 2.6, 0.68);
     addIndustrialPumpTower(scene, -5.85, 0, -2.65, 0.3, 0x1ef2df);
     addIndustrialPumpTower(scene, 5.85, 0, -2.65, -0.3, 0x2f88ff);
     addServerTelemetryRack(scene, -7.25, 0, -2.7, 0.38, 0x2f88ff, 0x1ef2df, 0.82, 2.4, 0.64);
-    addServerTelemetryRack(scene, 7.25, 0, -2.7, -0.38, 0xe042ff, 0x2f88ff, 0.82, 2.4, 0.64);
-    addWallTelemetryScreen(scene, -5.35, 3.1, -3.12, 0, 1.35, 0.78, '#1ef2df', '#e042ff');
-    addWallTelemetryScreen(scene, 5.35, 3.1, -3.12, 0, 1.35, 0.78, '#e042ff', '#2f88ff');
+    addServerTelemetryRack(scene, 7.25, 0, -2.7, -0.38, 0xd8882a, 0x2f88ff, 0.82, 2.4, 0.64);
+    addWallTelemetryScreen(scene, -5.35, 3.1, -3.12, 0, 1.35, 0.78, '#1ef2df', '#d8882a');
+    addWallTelemetryScreen(scene, 5.35, 3.1, -3.12, 0, 1.35, 0.78, '#a80b18', '#2f88ff');
 
     // Left & right walls + floor machinery bays (outside tube row x = ±4.95)
-    addCryoMorgueWallBay(scene, -8.22, 0, 0.3, Math.PI / 2, 0x1ef2df, 0xe042ff);
-    addCryoMorgueWallBay(scene, 8.22, 0, 0.3, -Math.PI / 2, 0x2f88ff, 0xe042ff);
+    addCryoMorgueWallBay(scene, -8.22, 0, 0.3, Math.PI / 2, 0x1ef2df, 0xd8882a);
+    addCryoMorgueWallBay(scene, 8.22, 0, 0.3, -Math.PI / 2, 0x2f88ff, 0xa80b18);
     addWallTelemetryScreen(scene, -8.32, 2.45, -1.6, Math.PI / 2, 1.15, 0.68, '#1ef2df', '#2f88ff');
-    addWallTelemetryScreen(scene, 8.32, 2.45, -1.6, -Math.PI / 2, 1.15, 0.68, '#e042ff', '#1ef2df');
+    addWallTelemetryScreen(scene, 8.32, 2.45, -1.6, -Math.PI / 2, 1.15, 0.68, '#d8882a', '#1ef2df');
     addIndustrialPumpTower(scene, -7.1, 0, -0.9, 0.4, 0x1ef2df);
-    addIndustrialPumpTower(scene, 7.1, 0, -0.9, -0.4, 0xe042ff);
+    addIndustrialPumpTower(scene, 7.1, 0, -0.9, -0.4, 0xa80b18);
     addSurgicalCart(scene, -6.25, 0, 1.55, 0.55, 0x1ef2df);
     addSurgicalCart(scene, 6.25, 0, 1.55, -0.55, 0x2f88ff);
-    addServerTelemetryRack(scene, -7.5, 0, 2.8, Math.PI / 2, 0x1ef2df, 0xe042ff);
-    addServerTelemetryRack(scene, 7.5, 0, 2.8, -Math.PI / 2, 0xe042ff, 0x2f88ff);
+    addServerTelemetryRack(scene, -7.5, 0, 2.8, Math.PI / 2, 0x1ef2df, 0xd8882a);
+    addServerTelemetryRack(scene, 7.5, 0, 2.8, -Math.PI / 2, 0xa80b18, 0x2f88ff);
     addFlightCaseCluster(scene, -6.65, 0, 3.9, 0.42, 0x1ef2df);
-    addFlightCaseCluster(scene, 6.65, 0, 3.9, -0.42, 0xe042ff);
+    addFlightCaseCluster(scene, 6.65, 0, 3.9, -0.42, 0xd8882a);
 
     addBaseboardBox(scene, 17, 0.15, 0.06, 0, 0.075, -3.17, 0, 0x18202c, this.disposables);
     for (const sx of [-1, 1]) {

@@ -57,10 +57,10 @@ const TOTAL_BARS = 94;
 const CHORUS_ANCHORS: readonly SceneId[] = [17, 2, 16, 3, 22, 23, 1];
 
 // Comedy / narrative demonstration scenes given breathing room in verses
-const VERSE_FAVORITES: readonly SceneId[] = [25, 23, 22, 18, 19, 20, 21, 14, 11, 8, 15];
+const VERSE_FAVORITES: readonly SceneId[] = [27, 25, 23, 22, 18, 19, 20, 21, 14, 11, 8, 15];
 
 // High-intensity / visceral / surreal scenes for build & 1:18 climax
-const PEAK_FAVORITES: readonly SceneId[] = [25, 17, 23, 2, 16, 4, 5, 6, 7, 9, 12, 22];
+const PEAK_FAVORITES: readonly SceneId[] = [26, 25, 17, 23, 2, 16, 4, 5, 6, 7, 9, 12, 22];
 
 // Contemplative / haunting scenes for the 2:06-2:54 valley
 const VALLEY_FAVORITES: readonly SceneId[] = [13, 10, 17, 23, 14, 9, 1, 2, 22];
@@ -156,13 +156,13 @@ export function generateCinematicMix(seed: number): CinematicMixPlan {
     }
 
     let pool: readonly SceneId[];
-    if (role === 'establish') pool = [24, 25, 1, 2, 17, 3, 22, 23];
+    if (role === 'establish') pool = [26, 24, 25, 27, 1, 2, 17, 3, 22, 23];
     else if (role === 'verse') pool = VERSE_FAVORITES;
     else if (role === 'lift') pool = [anchors[0], 17, 16, 2, 22, 23];
-    else if (role === 'climax') pool = [17, 23, 2, 16, 22, 9];
+    else if (role === 'climax') pool = [17, 26, 23, 2, 16, 22, 9];
     else if (role === 'surge') pool = [anchors[1], 17, 23, 7, 15, 22];
     else if (role === 'valley') pool = VALLEY_FAVORITES;
-    else if (role === 'outro') pool = [anchors[0], 17, 23, 16, 2, 22];
+    else if (role === 'outro') pool = [27, anchors[0], 17, 23, 16, 2, 22];
     else if (role === 'chorus' && slotIdx % 2 === 0) pool = anchors;
     else pool = PEAK_FAVORITES;
 

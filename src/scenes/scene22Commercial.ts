@@ -128,7 +128,7 @@ function createWarmSunburstArchTexture(): THREE.CanvasTexture {
   const cx = cv.width * 0.5;
   const cy = cv.height * 0.88;
 
-  ctx.fillStyle = '#180d38';
+  ctx.fillStyle = '#0c090d';
   ctx.fillRect(0, 0, cv.width, cv.height);
 
   const rays = 18;
@@ -140,14 +140,14 @@ function createWarmSunburstArchTexture(): THREE.CanvasTexture {
     ctx.lineTo(cx + Math.cos(a0) * 620, cy + Math.sin(a0) * 620);
     ctx.lineTo(cx + Math.cos(a1) * 620, cy + Math.sin(a1) * 620);
     ctx.closePath();
-    ctx.fillStyle = i % 3 === 0 ? '#ff2da4' : i % 3 === 1 ? '#8c34ff' : '#e6a828';
+    ctx.fillStyle = i % 3 === 0 ? '#a80b18' : i % 3 === 1 ? '#20242c' : '#d8882a';
     ctx.fill();
   }
 
   const grad = ctx.createRadialGradient(cx, cy * 0.72, 15, cx, cy * 0.72, 280);
-  grad.addColorStop(0, 'rgba(255, 118, 214, 0.88)');
-  grad.addColorStop(0.55, 'rgba(130, 40, 220, 0.35)');
-  grad.addColorStop(1, 'rgba(16, 12, 48, 0.25)');
+  grad.addColorStop(0, 'rgba(216, 136, 42, 0.72)');
+  grad.addColorStop(0.55, 'rgba(139, 10, 20, 0.35)');
+  grad.addColorStop(1, 'rgba(10, 10, 14, 0.25)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, cv.width, cv.height);
 
@@ -214,16 +214,16 @@ function createWovenRugTexture(): THREE.CanvasTexture {
   cv.width = 512;
   cv.height = 512;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#3b145c';
+  ctx.fillStyle = '#1e1b20';
   ctx.fillRect(0, 0, 512, 512);
-  ctx.strokeStyle = '#e5b248';
+  ctx.strokeStyle = '#d8882a';
   ctx.lineWidth = 18;
   ctx.strokeRect(26, 26, 460, 460);
-  ctx.strokeStyle = '#ff36a3';
+  ctx.strokeStyle = '#a80b18';
   ctx.lineWidth = 10;
   ctx.strokeRect(56, 56, 400, 400);
   for (let i = 0; i < 4000; i++) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,140,220,0.06)' : 'rgba(18,8,38,0.09)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(216,136,42,0.06)' : 'rgba(12,12,16,0.09)';
     ctx.fillRect((i * 137) % 512, (i * 251) % 512, 3, 2);
   }
   const tex = new THREE.CanvasTexture(cv);
@@ -290,7 +290,7 @@ function createMonitorFallbackTexture(): THREE.CanvasTexture {
   cv.width = 320;
   cv.height = 240;
   const ctx = cv.getContext('2d')!;
-  const bars = ['#f0f0f0', '#ffe135', '#27e5e5', '#4ae54a', '#e84ae8', '#f03b3b', '#2b55f0'];
+  const bars = ['#f0f0f0', '#ffe135', '#27e5e5', '#4ae54a', '#d8882a', '#f03b3b', '#2b55f0'];
   const bw = cv.width / bars.length;
   bars.forEach((col, i) => {
     ctx.fillStyle = col;
@@ -384,36 +384,36 @@ export class CommercialSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x0f0b2a);
-    scene.fog = new THREE.FogExp2(0x110c2e, 0.016);
+    scene.background = new THREE.Color(0x07070a);
+    scene.fog = new THREE.FogExp2(0x09090d, 0.016);
 
     this.retroKit = createRetroMaterials(this.maxAniso);
     const D = this.disposables;
     D.push(this.retroKit);
 
-    // Japanese retrofuturist pink / purple / violet / royal navy studio illumination
-    this.hemiLight = new THREE.HemisphereLight(0xf09dff, 0x15143c, 1.05);
+    // High-contrast studio noir: cold steel key, restrained crimson rim, sodium lamp warmth
+    this.hemiLight = new THREE.HemisphereLight(0xd0d6de, 0x14171c, 1.0);
     scene.add(this.hemiLight);
 
-    this.studioKey = new THREE.DirectionalLight(0xffd2ee, 1.48);
+    this.studioKey = new THREE.DirectionalLight(0xeef2f6, 1.48);
     this.studioKey.position.set(3.2, 6.2, 5.8);
     this.studioKey.castShadow = true;
     this.studioKey.shadow.mapSize.set(1024, 1024);
     this.studioKey.shadow.bias = -0.0005;
     scene.add(this.studioKey);
 
-    this.studioFill = new THREE.DirectionalLight(0x9a48ff, 0.92);
+    this.studioFill = new THREE.DirectionalLight(0x8b0a14, 0.78);
     this.studioFill.position.set(-4.8, 4.4, 3.8);
     scene.add(this.studioFill);
 
-    this.fireplaceLight = new THREE.PointLight(0xff3aa8, 2.4, 7.5, 1.4);
+    this.fireplaceLight = new THREE.PointLight(0xa80b18, 2.2, 7.5, 1.4);
     this.fireplaceLight.position.set(-4.6, 0.72, -1.35);
     scene.add(this.fireplaceLight);
 
-    // Practical table lamp lights (pink/violet/gold retro glow at 2:47 AM ending)
+    // Practical table lamp lights
     const lampCoords: [number, number, number, number][] = [
-      [-1.95, 1.38, -0.35, 0xff4cc4],
-      [1.95, 1.38, -0.35, 0xa848ff],
+      [-1.95, 1.38, -0.35, 0xa80b18],
+      [1.95, 1.38, -0.35, 0xd8882a],
       [-4.1, 1.25, 1.65, 0xffcc48],
     ];
     lampCoords.forEach(([lx, ly, lz, lcol]) => {
@@ -423,7 +423,7 @@ export class CommercialSimulation implements RoomSimulation {
       this.lampLights.push(lp);
     });
 
-    const chaseColors = [0xff2da4, 0xa83cff, 0xffd23f];
+    const chaseColors = [0xa80b18, 0xd8882a, 0xffd23f];
     chaseColors.forEach((col, i) => {
       const pl = new THREE.PointLight(col, 0.75, 11, 1.2);
       pl.position.set((i - 1) * 3.4, 3.9, 0.9);
@@ -470,7 +470,7 @@ export class CommercialSimulation implements RoomSimulation {
       map: rugTex,
       roughness: 0.88,
       sheen: 0.85,
-      sheenColor: new THREE.Color(0xff5ed2),
+      sheenColor: new THREE.Color(0x9a101b),
     });
     const mainRug = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.022, 3.8), rugMat);
     mainRug.position.set(0, 0.011, 0.25);
@@ -480,9 +480,9 @@ export class CommercialSimulation implements RoomSimulation {
     scene.add(mainRug, rugGoldBorder);
     D.push(rugMat, mainRug.geometry, rugGoldBorder.geometry);
 
-    // ---- Deep royal navy & purple studio walls + smoked glass wainscoting + brushed gold baseboards
+    // ---- Deep charcoal studio walls + smoked glass wainscoting + brushed gold baseboards
     const plasterMat = this.retroKit.navyWallMat;
-    const woodPanelMat = mat(0x27124d, 0.42, 0.28);
+    const woodPanelMat = mat(0x1e1818, 0.42, 0.28);
     const trimMat = this.retroKit.brushedGoldMat;
 
     const backWall = new THREE.Mesh(new THREE.PlaneGeometry(18, 6.2), plasterMat);
@@ -517,9 +517,9 @@ export class CommercialSimulation implements RoomSimulation {
     addFrostedPinkPanel(scene, this.retroKit, 5.25, 2.7, -5.1, 0, 1.45, 2.35);
     addSmokedGlassPartition(scene, this.retroKit, -2.55, 1.35, -1.8, 0.25, 1.9, 2.4);
     addSmokedGlassPartition(scene, this.retroKit, 2.55, 1.35, -1.8, -0.25, 1.9, 2.4);
-    addLedStrip(scene, 13.0, 0.028, 0.028, 0, 5.28, -5.12, 0xff2da4);
-    addLedStrip(scene, 13.4, 0.024, 0.024, -6.52, 5.28, -0.5, 0xa83cff, 0, Math.PI / 2, 0);
-    addLedStrip(scene, 13.4, 0.024, 0.024, 6.52, 5.28, -0.5, 0xff2da4, 0, Math.PI / 2, 0);
+    addLedStrip(scene, 13.0, 0.028, 0.028, 0, 5.28, -5.12, 0xa80b18);
+    addLedStrip(scene, 13.4, 0.024, 0.024, -6.52, 5.28, -0.5, 0xd8882a, 0, Math.PI / 2, 0);
+    addLedStrip(scene, 13.4, 0.024, 0.024, 6.52, 5.28, -0.5, 0xa80b18, 0, Math.PI / 2, 0);
 
     addChromeJewelryCables(
       scene,
@@ -570,7 +570,7 @@ export class CommercialSimulation implements RoomSimulation {
     scene.add(backGrime);
     D.push(grimeMat, backGrime.geometry);
 
-    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(18, 16), mat(0x0c0a24, 0.85, 0.18));
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(18, 16), mat(0x0b0c10, 0.85, 0.18));
     ceiling.position.set(0, 5.4, -0.5);
     ceiling.rotation.x = Math.PI / 2;
     scene.add(ceiling);
@@ -608,14 +608,14 @@ export class CommercialSimulation implements RoomSimulation {
       D,
     );
 
-    // ---- Pink/Purple/Violet Retrofuturist Sunburst Arch + LOTTY Marquee Sign behind hero pedestal
+    // ---- Crimson/Amber Noir Sunburst Arch + LOTTY Marquee Sign behind hero pedestal
     const archGroup = new THREE.Group();
     archGroup.position.set(0, 0, -1.95);
     scene.add(archGroup);
 
     const archMat = new THREE.MeshStandardMaterial({
       map: archTex,
-      emissive: new THREE.Color(0xff2da4),
+      emissive: new THREE.Color(0xa80b18),
       emissiveMap: archTex,
       emissiveIntensity: 0.55,
       roughness: 0.42,
@@ -669,7 +669,7 @@ export class CommercialSimulation implements RoomSimulation {
     const bulbGeo = new THREE.SphereGeometry(0.055, 8, 8);
     D.push(archMat, archDisc.geometry, archBase.geometry, marqueeMat, marqueeSign.geometry, bulbGeo);
     for (let i = -6; i <= 6; i++) {
-      const bulbCol = i % 3 === 0 ? 0xff3ca8 : i % 3 === 1 ? 0xa848ff : 0xffd23f;
+      const bulbCol = i % 3 === 0 ? 0xa80b18 : i % 3 === 1 ? 0xd8882a : 0xffd23f;
       const bMat = new THREE.MeshStandardMaterial({
         color: bulbCol,
         emissive: bulbCol,
@@ -707,14 +707,14 @@ export class CommercialSimulation implements RoomSimulation {
     hearth.position.set(-5.35, 0, -1.35);
     hearth.rotation.y = Math.PI / 2;
     scene.add(hearth);
-    const brickMat = mat(0x281340, 0.8);
+    const brickMat = mat(0x1e1818, 0.8);
     const mantle = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.35, 0.42), this.retroKit.wetBlackTileMat);
     mantle.position.y = 0.675;
     hearth.add(mantle);
-    const firebox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.3), mat(0x100820, 0.92));
+    const firebox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.3), mat(0x0c0a0c, 0.92));
     firebox.position.set(0, 0.42, 0.1);
     hearth.add(firebox);
-    const emberMat = new THREE.MeshBasicMaterial({ color: 0xff3ea8 });
+    const emberMat = new THREE.MeshBasicMaterial({ color: 0xc82418 });
     const ember = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.14), emberMat);
     ember.position.set(0, 0.2, 0.18);
     hearth.add(ember);
@@ -728,7 +728,7 @@ export class CommercialSimulation implements RoomSimulation {
     shelfBody.position.y = 1.025;
     shelfBody.castShadow = true;
     shelf.add(shelfBody);
-    const bookColors = [0xff2da4, 0x9c3cff, 0xffd23f, 0x3be4ff];
+    const bookColors = [0xa8101c, 0x3b4454, 0xffd23f, 0x3be4ff];
     for (let r = 0; r < 3; r++) {
       for (let b = 0; b < 5; b++) {
         const bMat = mat(bookColors[(r + b) % bookColors.length], 0.6);
@@ -757,7 +757,7 @@ export class CommercialSimulation implements RoomSimulation {
     });
     const warmPoolMat = new THREE.MeshBasicMaterial({
       map: glowTex,
-      color: 0xff3ca8,
+      color: 0xd8882a,
       transparent: true,
       opacity: 0.26,
       blending: THREE.AdditiveBlending,
@@ -834,8 +834,8 @@ export class CommercialSimulation implements RoomSimulation {
       D.push(mSh.geometry, post.geometry, base.geometry, frame.geometry, scr.geometry, scrMat);
     });
 
-    // ---- Stacked Cardboard LOTTY Boxes tinted in deep violet-purple
-    const boxMat = new THREE.MeshStandardMaterial({ map: boxTex, color: 0xa266d8, roughness: 0.72 });
+    // ---- Stacked Cardboard LOTTY Boxes tinted in dark crimson/charcoal
+    const boxMat = new THREE.MeshStandardMaterial({ map: boxTex, color: 0x5c363a, roughness: 0.72 });
     const boxGeo = new THREE.BoxGeometry(0.62, 1.48, 0.62);
     D.push(boxMat, boxGeo);
     const boxCoords: [number, number, number, number][] = [
@@ -867,7 +867,7 @@ export class CommercialSimulation implements RoomSimulation {
       }
     });
 
-    // ---- Rotating Display Pedestals (wet black tile + brushed gold top + pink/purple/gold LED rims)
+    // ---- Rotating Display Pedestals (wet black tile + brushed gold top + crimson/amber/steel LED rims)
     const pedSpecs: {
       x: number;
       z: number;
@@ -878,11 +878,11 @@ export class CommercialSimulation implements RoomSimulation {
       facingYaw: number;
       rimColor: number;
     }[] = [
-      { x: 0, z: 0.15, appearAt: -1, retireAt: 999, spinSpeed: 0.48, isHero: true, facingYaw: 0, rimColor: 0xff2da4 },
-      { x: 1.42, z: 0.28, appearAt: 19.5, retireAt: 204, spinSpeed: -0.58, isHero: false, facingYaw: -0.1, rimColor: 0xa83cff },
+      { x: 0, z: 0.15, appearAt: -1, retireAt: 999, spinSpeed: 0.48, isHero: true, facingYaw: 0, rimColor: 0xa80b18 },
+      { x: 1.42, z: 0.28, appearAt: 19.5, retireAt: 204, spinSpeed: -0.58, isHero: false, facingYaw: -0.1, rimColor: 0xd8882a },
       { x: -1.42, z: -0.52, appearAt: 32, retireAt: 202, spinSpeed: 0.54, isHero: false, facingYaw: 0.14, rimColor: 0xffd23f },
-      { x: -0.78, z: -1.55, appearAt: 45, retireAt: 201, spinSpeed: -0.52, isHero: false, facingYaw: 0.08, rimColor: 0xff5ed2 },
-      { x: 0.88, z: -1.55, appearAt: 58, retireAt: 200, spinSpeed: 0.58, isHero: false, facingYaw: -0.08, rimColor: 0x8d42ff },
+      { x: -0.78, z: -1.55, appearAt: 45, retireAt: 201, spinSpeed: -0.52, isHero: false, facingYaw: 0.08, rimColor: 0x8b0a14 },
+      { x: 0.88, z: -1.55, appearAt: 58, retireAt: 200, spinSpeed: 0.58, isHero: false, facingYaw: -0.08, rimColor: 0xc27022 },
       { x: 0.02, z: -2.2, appearAt: 71, retireAt: 199, spinSpeed: -0.66, isHero: false, facingYaw: 0, rimColor: 0x52e0ff },
     ];
 
@@ -1005,11 +1005,11 @@ export class CommercialSimulation implements RoomSimulation {
     this.confettiMesh = new THREE.InstancedMesh(confGeo, confMat, COUNT);
     this.confettiMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const palette = [
-      new THREE.Color(0xff2da4),
-      new THREE.Color(0xa83cff),
+      new THREE.Color(0xa80b18),
+      new THREE.Color(0xd8882a),
       new THREE.Color(0xffd23f),
       new THREE.Color(0x52e0ff),
-      new THREE.Color(0xff7ce2),
+      new THREE.Color(0xc84028),
     ];
     for (let i = 0; i < COUNT; i++) {
       this.confettiMesh.setColorAt(i, palette[i % palette.length]);
@@ -1118,7 +1118,7 @@ export class CommercialSimulation implements RoomSimulation {
     bay.add(table, tableTrim);
     D.push(armChair.geometry, table.geometry, tableTrim.geometry);
 
-    const signTex = createBaySignTexture('IN THE LIVING ROOM!', 'FAMILY DELIGHTED', '#2d0c54', '#ff92e2', '#ffd23f');
+    const signTex = createBaySignTexture('IN THE LIVING ROOM!', 'FAMILY DELIGHTED', '#16080a', '#eef0f4', '#ffd23f');
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.52), signMat);
     sign.position.set(-0.15, 2.25, -0.75);
@@ -1187,38 +1187,38 @@ export class CommercialSimulation implements RoomSimulation {
     const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.2, 14), chromeMat);
     kettle.position.set(-0.52, 1.0, 0.16);
     bay.add(kettle);
-    const mugMat = new THREE.MeshStandardMaterial({ color: 0xff2da4, roughness: 0.25 });
+    const mugMat = new THREE.MeshStandardMaterial({ color: 0xa80b18, roughness: 0.25 });
     [-0.12, 0.05].forEach((mx) => {
       const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.04, 0.1, 12), mugMat);
       mug.position.set(mx, 0.95, 0.25);
       bay.add(mug);
       D.push(mug.geometry);
     });
-    const cerealMat = new THREE.MeshStandardMaterial({ color: 0x9c3cff, roughness: 0.35 });
+    const cerealMat = new THREE.MeshStandardMaterial({ color: 0xd8882a, roughness: 0.35 });
     const cereal = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.08), cerealMat);
     cereal.position.set(0.52, 1.05, 0.2);
     cereal.rotation.y = -0.25;
     bay.add(cereal);
 
-    const underCabinetMat = new THREE.MeshBasicMaterial({ color: 0xff3ca8 });
+    const underCabinetMat = new THREE.MeshBasicMaterial({ color: 0xd8882a });
     const underLight = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 0.05), underCabinetMat);
     underLight.position.set(0, 1.48, -0.45);
     bay.add(underLight);
 
-    const signTex = createBaySignTexture('IN THE KITCHEN!', 'NEXT TO THE FRIDGE', '#3a0b4a', '#ffd23f', '#ff2da4');
+    const signTex = createBaySignTexture('IN THE KITCHEN!', 'NEXT TO THE FRIDGE', '#18080a', '#ffd23f', '#a80b18');
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.75, 0.52), signMat);
     sign.position.set(0, 2.25, -0.52);
     bay.add(sign);
 
     // Durability test bumper + oscillating foam mallet
-    const testStandMat = new THREE.MeshStandardMaterial({ color: 0xff2da4, roughness: 0.35 });
+    const testStandMat = new THREE.MeshStandardMaterial({ color: 0xa80b18, roughness: 0.35 });
     const testPad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), testStandMat);
     testPad.position.set(-1.38, 0.66, 0.28);
     testPad.castShadow = true;
     bay.add(testPad);
 
-    const durSignTex = createBaySignTexture('BUILT TO LAST', 'DURABILITY TESTED!', '#260a4a', '#ff8fe0', '#ffd23f');
+    const durSignTex = createBaySignTexture('BUILT TO LAST', 'DURABILITY TESTED!', '#121418', '#eef0f4', '#ffd23f');
     const durSignMat = new THREE.MeshBasicMaterial({ map: durSignTex });
     const durSign = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.32), durSignMat);
     durSign.position.set(-1.28, 1.62, 0.16);
@@ -1294,7 +1294,7 @@ export class CommercialSimulation implements RoomSimulation {
     bay.rotation.y = 0.24;
     scene.add(bay);
 
-    const dullMat = new THREE.MeshStandardMaterial({ color: 0x1b1d36, roughness: 0.85 });
+    const dullMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.85 });
     const brightMat = this.retroKit.frostedPinkGlassMat;
 
     const beforeBooth = new THREE.Mesh(new THREE.BoxGeometry(1.32, 2.35, 0.12), dullMat);
@@ -1309,8 +1309,8 @@ export class CommercialSimulation implements RoomSimulation {
     divider.position.set(0, 1.2, -0.18);
     bay.add(divider);
 
-    const bSignTex = createBaySignTexture('BEFORE', 'EMPTY ROOM', '#191b30', '#a6afd6', '#545b82');
-    const aSignTex = createBaySignTexture('AFTER', 'WITH LOTTY!', '#2b0848', '#ffd23f', '#ff2da4');
+    const bSignTex = createBaySignTexture('BEFORE', 'EMPTY ROOM', '#14161c', '#a6b0bc', '#545b68');
+    const aSignTex = createBaySignTexture('AFTER', 'WITH LOTTY!', '#1c080c', '#ffd23f', '#a80b18');
     const bMat = new THREE.MeshBasicMaterial({ map: bSignTex });
     const aMat = new THREE.MeshBasicMaterial({ map: aSignTex });
     const bSign = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.38), bMat);
@@ -1374,14 +1374,14 @@ export class CommercialSimulation implements RoomSimulation {
 
     const deskMat = this.retroKit.smokedGlassMat;
     const apronMat = this.retroKit.navyLeatherMat;
-    const phoneMat = new THREE.MeshStandardMaterial({ color: 0x161232, roughness: 0.3 });
+    const phoneMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.3 });
     const headsetMat = this.retroKit.brushedGoldMat;
 
     const signTex = createBaySignTexture(
       'OPERATORS STANDING BY',
       'CALL 1-800-LOTTY NOW!',
-      '#3a0a56',
-      '#ff8fe0',
+      '#18080c',
+      '#eef0f4',
       '#ffd23f',
     );
     const signMat = new THREE.MeshBasicMaterial({ map: signTex });
@@ -1412,7 +1412,7 @@ export class CommercialSimulation implements RoomSimulation {
       phone.position.set(dx + 0.16, 0.82, 0.25);
       bay.add(phone);
 
-      const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2da4 });
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0xa80b18 });
       this.phoneLedMats.push(ledMat);
       D.push(ledMat);
       const led = new THREE.Mesh(ledGeo, ledMat);

@@ -1,0 +1,43 @@
+{
+  "title": "RAINDROPS IN THE NIGHT — Production Blueprint",
+  "bpm": 99,
+  "totalDurationSec": 227.83,
+  "totalScenes": 27,
+  "exportResolutions": {
+    "720p": "960x720",
+    "1080p": "1440x1080",
+    "1080p-wide": "1920x1080",
+    "4k": "3840x2160",
+    "8k": "7680x4320"
+  },
+  "scenes": [
+    { "id": 1, "title": "Eye Room" },
+    { "id": 2, "title": "Possessed Levitation" },
+    { "id": 3, "title": "Clone Room" },
+    { "id": 4, "title": "Autopsy" },
+    { "id": 5, "title": "Funeral" },
+    { "id": 6, "title": "Tube Row" },
+    { "id": 7, "title": "Scientist Testing" },
+    { "id": 8, "title": "Lineup" },
+    { "id": 9, "title": "Flood" },
+    { "id": 10, "title": "Church" },
+    { "id": 11, "title": "Lecture" },
+    { "id": 12, "title": "Glass Box" },
+    { "id": 13, "title": "Baptism" },
+    { "id": 14, "title": "Phone" },
+    { "id": 15, "title": "Speaker Room" },
+    { "id": 16, "title": "Door" },
+    { "id": 17, "title": "White Computer Room" },
+    { "id": 18, "title": "Conveyor Belt" },
+    { "id": 19, "title": "Vending Machine" },
+    { "id": 20, "title": "Elevator" },
+    { "id": 21, "title": "Dollhouse" },
+    { "id": 22, "title": "Commercial" },
+    { "id": 23, "title": "Hot Lotty Near You" },
+    { "id": 24, "title": "Raindrops Intro" },
+    { "id": 25, "title": "Dirt Bikes" },
+    { "id": 26, "title": "EMPIRE 3D" },
+    { "id": 27, "title": "Take The Stairs" }
+  ],
+  "checkerRules": ["CLIP", "CROP", "UPRIGHT", "ONE TRAIN", "ASSETS", "REALISM FLOOR", "GROUNDING"]
+}
