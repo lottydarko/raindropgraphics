@@ -174,6 +174,16 @@ export class PossessedLevitationSimulation implements RoomSimulation {
   private heroSpreadTex2L!: THREE.CanvasTexture;
   private heroSpreadTex2R!: THREE.CanvasTexture;
   private maxAniso = 1;
+  private stormBackdropMat!: THREE.MeshBasicMaterial;
+  private stormFlashMat!: THREE.MeshBasicMaterial;
+  private stormBoltMesh!: THREE.Mesh;
+  private stormRainMesh!: THREE.InstancedMesh;
+  private stormBounceLight!: THREE.PointLight;
+  private stormRainData: { x: number; y: number; z: number; speed: number; phase: number; len: number }[] = [];
+  private readonly _stormMat = new THREE.Matrix4();
+  private readonly _stormPos = new THREE.Vector3();
+  private readonly _stormQuat = new THREE.Quaternion();
+  private readonly _stormScale = new THREE.Vector3(1, 1, 1);
   private disposables: { dispose(): void }[] = [];
 
   init(
@@ -227,6 +237,10 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.lampLight = new THREE.PointLight(0xffbd6b, 2.35, 8.5, 1.45);
     this.lampLight.position.set(-1.22, 1.12, -0.94);
     scene.add(this.lampLight);
+
+    this.stormBounceLight = new THREE.PointLight(0x9bc6ff, 0, 7.5, 1.5);
+    this.stormBounceLight.position.set(-2.85, 1.85, -0.35);
+    scene.add(this.stormBounceLight);
 
     // Warm hallway spill from cracked bedroom door on back-left wall (-1.95), visible in side-profile shots
     this.hallwayLight = new THREE.SpotLight(0xffb563, 3.8, 10.0, 0.8, 0.68, 1.25);
@@ -500,18 +514,35 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     frontWall.receiveShadow = true;
     this.bedroomGroup.add(frontWall);
 
-    const sideWallGeo = new THREE.PlaneGeometry(roomD, wallH);
-    const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
-    leftWall.rotation.y = Math.PI / 2;
-    leftWall.position.set(-halfW, wallH / 2, centerZ);
-    leftWall.receiveShadow = true;
-    this.bedroomGroup.add(leftWall);
+    // Left wall with genuine window opening around `z: -1.09 .. +0.39`, `y: 0.95 .. 2.73` so exterior storm sky, lightning & rain shine inside
+    const winZ0 = -1.09;
+    const winZ1 = 0.39;
+    const winY0 = 0.95;
+    const winY1 = 2.73;
+    const leftWallSegs: { w: number; h: number; y: number; z: number }[] = [
+      { w: winZ0 - backZ, h: wallH, y: wallH / 2, z: (backZ + winZ0) / 2 },
+      { w: frontZ - winZ1, h: wallH, y: wallH / 2, z: (winZ1 + frontZ) / 2 },
+      { w: winZ1 - winZ0, h: winY0, y: winY0 / 2, z: (winZ0 + winZ1) / 2 },
+      { w: winZ1 - winZ0, h: wallH - winY1, y: (wallH + winY1) / 2, z: (winZ0 + winZ1) / 2 },
+    ];
+    for (const seg of leftWallSegs) {
+      if (seg.w <= 0.01 || seg.h <= 0.01) continue;
+      const segGeo = new THREE.PlaneGeometry(seg.w, seg.h);
+      const segMesh = new THREE.Mesh(segGeo, wallMat);
+      segMesh.rotation.y = Math.PI / 2;
+      segMesh.position.set(-halfW, seg.y, seg.z);
+      segMesh.receiveShadow = true;
+      this.bedroomGroup.add(segMesh);
+      D.push(segGeo);
+    }
 
-    const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
+    const rightSideWallGeo = new THREE.PlaneGeometry(roomD, wallH);
+    const rightWall = new THREE.Mesh(rightSideWallGeo, wallMat);
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.position.set(halfW, wallH / 2, centerZ);
     rightWall.receiveShadow = true;
     this.bedroomGroup.add(rightWall);
+    D.push(rightSideWallGeo);
 
     // Baseboards & chair rail molding so walls & corners read clearly
     const baseBackGeo = new THREE.BoxGeometry(roomW, 0.14, 0.04);
@@ -581,23 +612,109 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     winGroup.rotation.y = Math.PI / 2;
 
     const winPaneGeo = new THREE.PlaneGeometry(1.48, 1.78);
-    const nightTex = makeCanvasTexture(256, 256, (c, w, h) => {
+    const stormSkyTex = makeCanvasTexture(256, 256, (c, w, h) => {
       const g = c.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, '#6a93cf');
-      g.addColorStop(0.55, '#a1c6fa');
-      g.addColorStop(1, '#445e8c');
+      g.addColorStop(0, '#101829');
+      g.addColorStop(0.55, '#1b2b47');
+      g.addColorStop(1, '#09101c');
       c.fillStyle = g;
       c.fillRect(0, 0, w, h);
-      // Distant tree branch silhouettes outside window
-      c.strokeStyle = 'rgba(14,20,34,0.65)';
-      c.lineWidth = 6;
-      c.beginPath(); c.moveTo(0, h); c.quadraticCurveTo(80, 140, 190, 50); c.stroke();
-      c.lineWidth = 3;
+      // Storm cloud mass
+      for (let ci = 0; ci < 7; ci++) {
+        const cx = 35 + ci * 34;
+        const cy = 48 + (ci % 3) * 28;
+        const cg = c.createRadialGradient(cx, cy, 4, cx, cy, 52);
+        cg.addColorStop(0, 'rgba(62, 84, 122, 0.45)');
+        cg.addColorStop(1, 'rgba(16, 24, 41, 0)');
+        c.fillStyle = cg;
+        c.beginPath();
+        c.arc(cx, cy, 52, 0, Math.PI * 2);
+        c.fill();
+      }
+      // Dark tree branch silhouettes outside window
+      c.strokeStyle = 'rgba(6, 9, 16, 0.88)';
+      c.lineWidth = 7;
+      c.beginPath(); c.moveTo(0, h); c.quadraticCurveTo(80, 140, 195, 48); c.stroke();
+      c.lineWidth = 3.5;
       c.beginPath(); c.moveTo(110, 120); c.lineTo(155, 25); c.stroke();
       c.beginPath(); c.moveTo(85, 140); c.lineTo(42, 70); c.stroke();
     });
-    D.push(nightTex);
-    const winPaneMat = new THREE.MeshBasicMaterial({ map: nightTex });
+    const boltTex = makeCanvasTexture(256, 256, (c, w, h) => {
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = '#cfe4ff';
+      c.lineWidth = 4;
+      c.shadowColor = '#7fb6ff';
+      c.shadowBlur = 14;
+      c.beginPath();
+      c.moveTo(138, 8);
+      c.lineTo(116, 56);
+      c.lineTo(146, 82);
+      c.lineTo(104, 134);
+      c.lineTo(128, 158);
+      c.lineTo(88, 226);
+      c.stroke();
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(116, 56);
+      c.lineTo(76, 94);
+      c.lineTo(58, 128);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(104, 134);
+      c.lineTo(154, 178);
+      c.lineTo(168, 212);
+      c.stroke();
+    });
+    D.push(stormSkyTex, boltTex);
+
+    const stormBackdropGeo = new THREE.PlaneGeometry(1.92, 2.24);
+    this.stormBackdropMat = new THREE.MeshBasicMaterial({ map: stormSkyTex, color: 0xd2e4ff });
+    const stormBackdrop = new THREE.Mesh(stormBackdropGeo, this.stormBackdropMat);
+    stormBackdrop.position.set(0, 0, -0.58);
+    winGroup.add(stormBackdrop);
+
+    const stormBoltGeo = new THREE.PlaneGeometry(1.42, 1.72);
+    this.stormFlashMat = new THREE.MeshBasicMaterial({
+      map: boltTex,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.stormBoltMesh = new THREE.Mesh(stormBoltGeo, this.stormFlashMat);
+    this.stormBoltMesh.position.set(0, 0.04, -0.44);
+    winGroup.add(this.stormBoltMesh);
+
+    // Wind-driven exterior rain streaks strictly outside the bedroom glass (`z = -0.36 .. -0.07` in winGroup)
+    const rainGeo = new THREE.BoxGeometry(0.007, 0.16, 0.007);
+    const rainMat = new THREE.MeshBasicMaterial({
+      color: 0xaed0ff,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    });
+    this.stormRainMesh = new THREE.InstancedMesh(rainGeo, rainMat, 96);
+    this.stormRainData = [];
+    for (let r = 0; r < 96; r++) {
+      this.stormRainData.push({
+        x: ((r * 37) % 100) / 100 * 1.56 - 0.78,
+        y: ((r * 61) % 100) / 100 * 1.8 - 0.9,
+        z: -0.34 + ((r * 19) % 10) * 0.026,
+        speed: 3.1 + (r % 5) * 0.42,
+        phase: r * 0.37,
+        len: 0.75 + (r % 4) * 0.25,
+      });
+    }
+    winGroup.add(this.stormRainMesh);
+    D.push(stormBackdropGeo, this.stormBackdropMat, stormBoltGeo, this.stormFlashMat, rainGeo, rainMat);
+
+    // Translucent storm window glass so exterior rain & lightning read clearly behind blinds
+    const winPaneMat = new THREE.MeshBasicMaterial({
+      color: 0x263957,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
     const winPane = new THREE.Mesh(winPaneGeo, winPaneMat);
     winGroup.add(winPane);
 
@@ -616,12 +733,12 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     wSill.position.set(0, -0.91, 0.04);
     winGroup.add(wTop, wSill);
 
-    // Horizontal Venetian blinds slats casting cold light bands
-    const slatGeo = new THREE.BoxGeometry(1.42, 0.008, 0.042);
-    for (let i = 0; i < 16; i++) {
+    // Horizontal Venetian blinds slats tilted open so storm lightning & rain read clearly from inside bedroom
+    const slatGeo = new THREE.BoxGeometry(1.42, 0.007, 0.036);
+    for (let i = 0; i < 12; i++) {
       const slat = new THREE.Mesh(slatGeo, blindsMat);
-      slat.position.set(0, 0.78 - i * 0.098, 0.05);
-      slat.rotation.x = 0.42;
+      slat.position.set(0, 0.78 - i * 0.132, 0.05);
+      slat.rotation.x = 0.16;
       winGroup.add(slat);
     }
     // Blinds pull cord & valances
@@ -1879,7 +1996,7 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       sheetMat, blanketMat, pillowMat, brassMat, blindsMat, winPaneMat,
       hallMat, pMat1, pMat2, cordMat, bedShadowMat, this.lampShadeMat,
       mugMat,
-      floorGeo, backWallGeo, sideWallGeo, baseBackGeo, baseSideGeo, rugGeo,
+      floorGeo, backWallGeo, baseBackGeo, baseSideGeo, rugGeo,
       winPaneGeo, wSideGeo, wTopGeo, wSillGeo, slatGeo, headRailGeo, rayGeo,
       hallPlaneGeo, jambGeo, headerGeo, doorLeafGeo, knobGeo,
       frameOuterGeo, artPlaneGeo, frameOuterGeo2, artPlaneGeo2,
@@ -2147,10 +2264,39 @@ export class PossessedLevitationSimulation implements RoomSimulation {
       setHeroSpread(this.heroSpreadTexIdleL, this.heroSpreadTexIdleR, this.heroSpreadTexIdleR, this.heroSpreadTexIdleL, 0, false);
     }
 
-    // Spooky horror-dark yet ALWAYS readable: bedside lamp flicker + cold moonlight through blinds + warm ajar door
+    // Outside thunderstorm cycle: forked lightning double-strikes + wind-blown exterior rain + synced cool room bounce
+    const stormPeriod = 8.4;
+    const stormPhase = ((t % stormPeriod) + stormPeriod) % stormPeriod;
+    const strike1 = Math.exp(-Math.pow((stormPhase - 1.35) / 0.11, 2));
+    const strike2 = Math.exp(-Math.pow((stormPhase - 1.62) / 0.16, 2)) * 0.85;
+    const strike3 = Math.exp(-Math.pow((stormPhase - 5.85) / 0.14, 2)) * (0.45 + song.climaxFactor * 0.45);
+    const lightningFlash = song.isSilence ? 0 : Math.min(0.95, strike1 + strike2 + strike3);
+
+    this.stormFlashMat.opacity = lightningFlash * 0.92;
+    this.stormBoltMesh.scale.x = Math.floor(t / stormPeriod) % 2 === 0 ? 1 : -1;
+    const skyBright = 0.72 + lightningFlash * 1.15;
+    this.stormBackdropMat.color.setRGB(skyBright * 0.72, skyBright * 0.84, skyBright * 1.05);
+    this.stormBounceLight.intensity = lightningFlash * 3.6;
+
+    // Continuous diagonal storm rain falling outside window glass
+    this._stormQuat.setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.24);
+    for (let r = 0; r < this.stormRainData.length; r++) {
+      const rd = this.stormRainData[r];
+      const travel = (((t * rd.speed + rd.phase) % 1.8) + 1.8) % 1.8;
+      const ry = 0.9 - travel;
+      const rx = rd.x + travel * 0.22 - 0.18;
+      this._stormPos.set(rx, ry, rd.z);
+      this._stormScale.set(1, rd.len, 1);
+      this._stormMat.compose(this._stormPos, this._stormQuat, this._stormScale);
+      this.stormRainMesh.setMatrixAt(r, this._stormMat);
+    }
+    this.stormRainMesh.instanceMatrix.needsUpdate = true;
+
+    // Spooky horror-dark yet ALWAYS readable: bedside lamp flicker + cold storm lightning through blinds + warm ajar door
+    const stormDip = 1 - lightningFlash * 0.28;
     const lampFlicker = song.isSilence
       ? 1
-      : 1 - song.climaxFactor * (0.34 + Math.max(0, Math.sin(t * 19)) * 0.28);
+      : (1 - song.climaxFactor * (0.34 + Math.max(0, Math.sin(t * 19)) * 0.28)) * stormDip;
     const lightLevel = song.isSilence
       ? 0.92
       : clamp01(1 - song.firstLiftFactor * 0.18 - song.peakWindowFactor * 0.36 - song.surgeFactor * 0.22);
@@ -2158,14 +2304,14 @@ export class PossessedLevitationSimulation implements RoomSimulation {
     this.lampLight.intensity = 2.05 * lightLevel * lampFlicker;
     this.lampShadeMat.emissiveIntensity = 1.15 * lightLevel * lampFlicker;
     this.hallwayLight.intensity = 3.5 + (1 - lightLevel) * 1.2;
-    this.keyLight.intensity = 1.32 + (1 - lightLevel) * 0.48;
-    this.moonLight.intensity = 1.65 + (1 - lightLevel) * 0.72;
-    this.fillLight.intensity = 0.44 + (1 - lightLevel) * 0.16;
-    this.roomFillLight.intensity = 0.68 * (0.85 + 0.15 * lightLevel);
-    this.hemiLight.intensity = 0.52 * (0.85 + 0.15 * lightLevel);
+    this.keyLight.intensity = 1.32 + (1 - lightLevel) * 0.48 + lightningFlash * 1.05;
+    this.moonLight.intensity = 1.65 + (1 - lightLevel) * 0.72 + lightningFlash * 0.62;
+    this.fillLight.intensity = 0.44 + (1 - lightLevel) * 0.16 + lightningFlash * 0.22;
+    this.roomFillLight.intensity = 0.68 * (0.85 + 0.15 * lightLevel) + lightningFlash * 0.35;
+    this.hemiLight.intensity = 0.52 * (0.85 + 0.15 * lightLevel) + lightningFlash * 0.22;
 
     for (let i = 0; i < this.moonRays.length; i++) {
-      this.moonRays[i].opacity = 0.075 + (1 - lightLevel) * 0.045;
+      this.moonRays[i].opacity = 0.075 + (1 - lightLevel) * 0.045 + lightningFlash * 0.11;
     }
 
     if (!song.isSilence) {

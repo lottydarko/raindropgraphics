@@ -31,7 +31,11 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
+        zstddec: path.resolve(__dirname, 'src/engine/zstddecLocal.js'),
       },
+    },
+    optimizeDeps: {
+      include: ['@viggle/splat-engine-three'],
     },
     server: {
       host: '0.0.0.0',

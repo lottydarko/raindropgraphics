@@ -20,7 +20,9 @@ export class AudioClock {
   private windGain: GainNode | null = null;
   private crowdGain: GainNode | null = null;
   private staticGain: GainNode | null = null;
+  private thunderGain: GainNode | null = null;
   private engineOsc: OscillatorNode | null = null;
+  private engineHarmOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
 
   private lastBeatTriggered = -1;
@@ -119,20 +121,26 @@ export class AudioClock {
     this.windGain = startNoiseBus('bandpass', 620, 1.1);
     this.crowdGain = startNoiseBus('bandpass', 950, 0.9);
     this.staticGain = startNoiseBus('highpass', 3200, 0.6);
+    this.thunderGain = startNoiseBus('lowpass', 220, 0.9);
 
-    // Dirtbike / rally car exhaust burr
+    // Dirtbike / rally car exhaust burr + 2-stroke overtone
     this.engineOsc = ctx.createOscillator();
     this.engineOsc.type = 'sawtooth';
     this.engineOsc.frequency.value = 54;
+    this.engineHarmOsc = ctx.createOscillator();
+    this.engineHarmOsc.type = 'triangle';
+    this.engineHarmOsc.frequency.value = 108;
     const engFilt = ctx.createBiquadFilter();
     engFilt.type = 'lowpass';
-    engFilt.frequency.value = 210;
+    engFilt.frequency.value = 280;
     this.engineGain = ctx.createGain();
     this.engineGain.gain.value = 0;
     this.engineOsc.connect(engFilt);
+    this.engineHarmOsc.connect(engFilt);
     engFilt.connect(this.engineGain);
     this.engineGain.connect(this.masterFilter);
     this.engineOsc.start();
+    this.engineHarmOsc.start();
   }
 
   public syncMedia(time: number, playing: boolean): void {
@@ -196,6 +204,7 @@ export class AudioClock {
     let windLvl = 0.008;
     let crowdLvl = 0;
     let staticLvl = 0;
+    let thunderLvl = 0;
 
     if (sceneId === 24) {
       const u = clamp01(introU);
@@ -226,7 +235,6 @@ export class AudioClock {
         subwayLvl = 0.056;
         lpHz = 4200;
       } else if (inUnderwater) {
-        // Deep muffled underwater mall lowpass + gentle current
         lpHz = 310;
         rainLvl = 0.005;
         subwayLvl = 0.040;
@@ -251,17 +259,23 @@ export class AudioClock {
       }
     } else if (sceneId === 25) {
       engineLvl = 0.034;
-      engineHz = 72 + Math.sin(time * 5.2) * 28;
+      engineHz = 68 + Math.sin(time * 5.2) * 26;
       crowdLvl = 0.028;
       windLvl = 0.018;
       rainLvl = 0.010;
+    } else if (sceneId === 2) {
+      // Scene 2 Thunderstorm bedroom: rain on glass + delayed thunder rumble after 8.4s lightning flashes
+      const sp = ((time % 8.4) + 8.4) % 8.4;
+      const th1 = Math.exp(-Math.pow((sp - 1.75) / 0.55, 2));
+      const th2 = Math.exp(-Math.pow((sp - 6.25) / 0.50, 2)) * 0.7;
+      rainLvl = 0.030;
+      windLvl = 0.012;
+      thunderLvl = Math.min(0.095, (th1 + th2) * 0.085);
     } else if (sceneId === 9 || sceneId === 13) {
-      // Flood / Baptism deep water & dark ambient rain
       lpHz = sceneId === 9 ? 540 : 2800;
       rainLvl = 0.026;
       subwayLvl = 0.024;
     } else if (sceneId === 1) {
-      // Eye Room hushed void
       lpHz = 1600;
       rainLvl = 0.002;
     } else if (sceneId === 16) {
@@ -278,8 +292,10 @@ export class AudioClock {
     this.windGain?.gain.setTargetAtTime(windLvl, now, 0.08);
     this.crowdGain?.gain.setTargetAtTime(crowdLvl, now, 0.08);
     this.staticGain?.gain.setTargetAtTime(staticLvl, now, 0.04);
+    this.thunderGain?.gain.setTargetAtTime(thunderLvl, now, 0.06);
     this.engineGain?.gain.setTargetAtTime(engineLvl, now, 0.08);
     this.engineOsc?.frequency.setTargetAtTime(engineHz, now, 0.08);
+    this.engineHarmOsc?.frequency.setTargetAtTime(engineHz * 2.02, now, 0.08);
   }
 
   public dispose(): void {
@@ -292,4 +308,149 @@ export class AudioClock {
       this.ctx = null;
     }
   }
+}
+
+/**
+ * Renders the loaded track (if present) + subtle scene-appropriate atmospheric FX
+ * deterministically at 48kHz stereo for Mediabunny offline video export.
+ */
+export async function renderOfflineMixedAudioBuffer(
+  mediaSrc: string | null,
+  durationSec: number,
+  resolveSceneAtTime: (sec: number) => SceneId,
+  signal?: AbortSignal,
+  startOffsetSec = 0,
+): Promise<{ buffer: AudioBuffer | null; note: string }> {
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) {
+    return { buffer: null, note: 'Video-only export (AudioContext unavailable)' };
+  }
+
+  const sampleRate = 48000;
+  const safeOffset = Math.max(0, startOffsetSec);
+  let decodedTrack: AudioBuffer | null = null;
+  let trackSamples = Math.ceil(durationSec * sampleRate);
+
+  if (mediaSrc) {
+    try {
+      const res = await fetch(mediaSrc);
+      const rawBuf = await res.arrayBuffer();
+      if (signal?.aborted) return { buffer: null, note: 'Canceled' };
+      const tmpCtx = new AudioCtx();
+      try {
+        decodedTrack = await tmpCtx.decodeAudioData(rawBuf);
+        const availSec = Math.max(0, decodedTrack.duration - safeOffset);
+        trackSamples = Math.max(
+          sampleRate,
+          Math.min(Math.ceil(durationSec * sampleRate), Math.ceil(availSec * sampleRate)),
+        );
+      } finally {
+        await tmpCtx.close().catch(() => {});
+      }
+    } catch {
+      decodedTrack = null;
+    }
+  }
+
+  if (trackSamples <= 0) {
+    return { buffer: null, note: 'Video-only export (empty duration)' };
+  }
+
+  const offline = new OfflineAudioContext(2, trackSamples, sampleRate);
+
+  if (decodedTrack) {
+    const playLen = Math.max(0.05, Math.min(durationSec, Math.max(0, decodedTrack.duration - safeOffset)));
+    if (safeOffset < decodedTrack.duration) {
+      const musicSrc = offline.createBufferSource();
+      musicSrc.buffer = decodedTrack;
+      const musicGain = offline.createGain();
+      musicGain.gain.value = 0.96;
+      musicSrc.connect(musicGain);
+      musicGain.connect(offline.destination);
+      musicSrc.start(0, safeOffset, playLen);
+    }
+  } else {
+    // Subtle procedural 99 BPM sub-bass bed when no external music file is mounted
+    const osc = offline.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.value = 46;
+    const g = offline.createGain();
+    g.gain.setValueAtTime(0, 0);
+    const firstBeatIdx = Math.ceil(safeOffset / BEAT_INTERVAL);
+    for (
+      let songT = firstBeatIdx * BEAT_INTERVAL;
+      songT < safeOffset + durationSec && songT < AUDIO_END;
+      songT += BEAT_INTERVAL
+    ) {
+      const localT = songT - safeOffset;
+      const down = Math.round(songT / BEAT_INTERVAL) % 4 === 0;
+      const amp = (down ? 0.14 : 0.065) * (0.3 + 0.7 * getIntensityAt(songT));
+      g.gain.setValueAtTime(0.001, localT);
+      g.gain.linearRampToValueAtTime(amp, localT + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0005, Math.min(durationSec, localT + (down ? 0.34 : 0.18)));
+    }
+    osc.connect(g);
+    g.connect(offline.destination);
+    osc.start(0);
+    osc.stop(Math.max(0.05, Math.min(durationSec, Math.max(0.05, AUDIO_END - safeOffset))));
+  }
+
+  // Subtle scene-synced environmental texture bus mixed gently under the music
+  const nLen = Math.min(trackSamples, sampleRate * 4);
+  const nBuf = offline.createBuffer(1, nLen, sampleRate);
+  const nd = nBuf.getChannelData(0);
+  let lastN = 0;
+  for (let i = 0; i < nLen; i++) {
+    const w = Math.random() * 2 - 1;
+    lastN = lastN * 0.68 + w * 0.32;
+    nd[i] = Math.max(-1, Math.min(1, lastN));
+  }
+  const ambSrc = offline.createBufferSource();
+  ambSrc.buffer = nBuf;
+  ambSrc.loop = true;
+  const ambFilt = offline.createBiquadFilter();
+  ambFilt.type = 'bandpass';
+  ambFilt.frequency.value = 800;
+  ambFilt.Q.value = 0.8;
+  const ambGain = offline.createGain();
+  const sfxScale = decodedTrack ? 0.022 : 0.055;
+  ambGain.gain.setValueAtTime(0.008, 0);
+
+  for (let localT = 0; localT < durationSec; localT += 1.0) {
+    const songT = safeOffset + localT;
+    const sid = resolveSceneAtTime(songT);
+    let freq = 900;
+    let lvl = sfxScale * 0.45;
+    if (sid === 2) {
+      const sp = ((songT % 8.4) + 8.4) % 8.4;
+      const th = Math.exp(-Math.pow((sp - 1.75) / 0.7, 2));
+      freq = th > 0.3 ? 190 : 1850;
+      lvl = sfxScale * (0.85 + th * 1.35);
+    } else if (sid === 9 || sid === 13) {
+      freq = 320;
+      lvl = sfxScale * 0.9;
+    } else if (sid === 25) {
+      freq = 240;
+      lvl = sfxScale * 0.85;
+    } else if (sid === 1) {
+      freq = 420;
+      lvl = sfxScale * 0.15;
+    }
+    ambFilt.frequency.setTargetAtTime(freq, localT, 0.25);
+    ambGain.gain.setTargetAtTime(songT >= AUDIO_END ? 0 : lvl, localT, 0.25);
+  }
+  ambSrc.connect(ambFilt);
+  ambFilt.connect(ambGain);
+  ambGain.connect(offline.destination);
+  ambSrc.start(0);
+
+  const rendered = await offline.startRendering();
+  return {
+    buffer: rendered,
+    note: decodedTrack
+      ? 'Synced music + ambient SFX mixed via Mediabunny'
+      : 'Synced 99 BPM procedural bed + ambient SFX muxed via Mediabunny',
+  };
 }

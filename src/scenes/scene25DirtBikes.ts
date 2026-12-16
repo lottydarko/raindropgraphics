@@ -4,6 +4,13 @@ import { RoomSimulation, LensSettings } from '../engine/RoomStage';
 import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode, focalMmToFovDeg } from '../engine/cinematicDirector';
+import {
+  DirtBikeSequence,
+  evaluateDirtBikeBeat,
+  generateDirtBikeBeatSequence,
+  normalizeSeed,
+} from '../engine/beatSequencer';
+import { InstancedCrowdSystem, CrowdPersonSpec } from '../engine/instancedCrowd';
 
 function seededRand(seed: number): () => number {
   let s = seed >>> 0;
@@ -23,6 +30,8 @@ interface CityBikeRig {
   group: THREE.Group;
   tiltGroup: THREE.Group;
   whipGroup: THREE.Group;
+  suspGroup: THREE.Group;
+  frontAssembly: THREE.Group;
   procGroup: THREE.Group;
   glbMount: THREE.Group;
   riderGlbMount: THREE.Group;
@@ -91,6 +100,7 @@ export class DirtBikesSimulation implements RoomSimulation {
   private crowdContainer = new THREE.Group();
   private propsContainer = new THREE.Group();
   private courtContainer = new THREE.Group();
+  private instancedCrowd!: InstancedCrowdSystem;
 
   private cloudDeckGroup = new THREE.Group();
   private cloudPuffs: { mesh: THREE.Mesh; baseX: number; baseY: number; baseZ: number; speed: number; phase: number }[] = [];
@@ -99,6 +109,8 @@ export class DirtBikesSimulation implements RoomSimulation {
   private earthMat!: THREE.MeshStandardMaterial;
 
   private lastAssetSig = '';
+  private activeSeed = 2409;
+  private bikeSeq: DirtBikeSequence = generateDirtBikeBeatSequence(2409, DIRT_BIKES_CYCLE_SEC);
 
   private bikeTexMat!: THREE.MeshStandardMaterial;
   private wingMat!: THREE.MeshBasicMaterial;
@@ -107,6 +119,8 @@ export class DirtBikesSimulation implements RoomSimulation {
 
   private camSmoothPos = new THREE.Vector3(0, 2.5, 36.0);
   private camSmoothLook = new THREE.Vector3(0, 1.35, 66.0);
+  private camSmoothRoll = 0;
+  private camSmoothFov = 50;
   private camInit = false;
 
   private readonly cityBg = new THREE.Color(0x070412);
@@ -120,6 +134,20 @@ export class DirtBikesSimulation implements RoomSimulation {
   private readonly _tmpEuler = new THREE.Euler();
   private readonly _desiredCamPos = new THREE.Vector3();
   private readonly _desiredCamLook = new THREE.Vector3();
+
+  public setSeed(seed: number): void {
+    const s = normalizeSeed(seed);
+    if (s === this.activeSeed) return;
+    this.activeSeed = s;
+    this.bikeSeq = generateDirtBikeBeatSequence(s, DIRT_BIKES_CYCLE_SEC);
+  }
+
+  public getSequenceSummary(): { seed: number; beats: string[] } {
+    return {
+      seed: this.activeSeed,
+      beats: this.bikeSeq.labels,
+    };
+  }
 
   public init(
     scene: THREE.Scene,
@@ -143,6 +171,10 @@ export class DirtBikesSimulation implements RoomSimulation {
     this.butterflies = [];
     this.cloudPuffs = [];
     this.facadeMats = [];
+
+    this.instancedCrowd = new InstancedCrowdSystem();
+    this.root.add(this.instancedCrowd.group);
+    this.buildHighDensityInstancedCrowd();
 
     const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
@@ -185,7 +217,7 @@ export class DirtBikesSimulation implements RoomSimulation {
     // -------------------------------------------------------------------------
     const roadTex = this.createBoulevardAsphaltTexture(maxAniso);
     const roadMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.18, metalness: 0.42 }),
+      new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.38, metalness: 0.32 }),
     );
     const groundDeck = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(240, 295)), roadMat);
     groundDeck.rotation.x = -Math.PI * 0.5;
@@ -198,8 +230,8 @@ export class DirtBikesSimulation implements RoomSimulation {
       this.trackMat(
         new THREE.MeshStandardMaterial({
           map: this.createGrandAvenueTexture(maxAniso),
-          roughness: 0.12,
-          metalness: 0.48,
+          roughness: 0.34,
+          metalness: 0.34,
         }),
       ),
     );
@@ -211,8 +243,8 @@ export class DirtBikesSimulation implements RoomSimulation {
     const crossMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.createCrossStreetTexture(maxAniso),
-        roughness: 0.14,
-        metalness: 0.44,
+        roughness: 0.36,
+        metalness: 0.32,
       }),
     );
     for (const cz of [12, -54, -104, -156]) {
@@ -388,16 +420,7 @@ export class DirtBikesSimulation implements RoomSimulation {
       pylonL.position.set(-13.5, 7.5, az);
       const pylonR = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.9, 15.0, 0.9)), darkMetalMat);
       pylonR.position.set(13.5, 7.5, az);
-      // Giant floating neon basketball icon crowning the city arch
-      const bballCrown = new THREE.Mesh(
-        this.trackGeo(new THREE.SphereGeometry(1.75, 14, 12)),
-        this.trackMat(new THREE.MeshStandardMaterial({ color: 0xff6e24, emissive: 0xaa2800, emissiveIntensity: 0.75, roughness: 0.4 })),
-      );
-      bballCrown.position.set(0, 17.8, az);
-      const crownRim = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(2.3, 0.14, 8, 20)), goldGlowMat);
-      crownRim.rotation.x = Math.PI * 0.5;
-      crownRim.position.set(0, 16.2, az);
-      this.root.add(archRing, pylonL, pylonR, bballCrown, crownRim);
+      this.root.add(archRing, pylonL, pylonR);
     }
 
     // -------------------------------------------------------------------------
@@ -731,8 +754,10 @@ export class DirtBikesSimulation implements RoomSimulation {
     const grp = new THREE.Group();
     const tiltGroup = new THREE.Group();
     const whipGroup = new THREE.Group();
+    const suspGroup = new THREE.Group();
     grp.add(tiltGroup);
     tiltGroup.add(whipGroup);
+    whipGroup.add(suspGroup);
 
     const procGroup = new THREE.Group();
     const glbMount = new THREE.Group();
@@ -740,7 +765,7 @@ export class DirtBikesSimulation implements RoomSimulation {
     const riderGlbMount = new THREE.Group();
     riderGlbMount.position.set(0, 0.42, 0.12);
     riderGlbMount.visible = false;
-    whipGroup.add(procGroup, glbMount);
+    suspGroup.add(procGroup, glbMount);
     tiltGroup.add(riderGlbMount);
 
     const accentMat = this.trackMat(
@@ -752,51 +777,57 @@ export class DirtBikesSimulation implements RoomSimulation {
     tankShroud.position.set(0, 0.92, -0.22);
     const seat = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.32, 0.14, 0.86)), darkMat);
     seat.position.set(0, 1.02, 0.28);
-    const frontFender = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.08, 0.72)), accentMat);
-    frontFender.position.set(0, 0.94, -0.84);
-    frontFender.rotation.x = -0.28;
     const rearFender = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.08, 0.66)), accentMat);
     rearFender.position.set(0, 0.98, 0.84);
     rearFender.rotation.x = 0.22;
-    const fork = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.34, 1.02, 0.12)), chromeMat);
-    fork.position.set(0, 0.82, -0.66);
-    fork.rotation.x = 0.38;
-    const bars = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.96, 0.07, 0.09)), chromeMat);
-    bars.position.set(0, 1.24, -0.48);
-    const head = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(0.26, 0.18, 0.09)),
-      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff8d8 })),
-    );
-    head.position.set(0, 1.0, -0.82);
 
     const tireGeo = this.trackGeo(new THREE.TorusGeometry(0.38, 0.11, 8, 14));
     tireGeo.rotateY(Math.PI * 0.5);
     const hubGeo = this.trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.18, 8));
     hubGeo.rotateZ(Math.PI * 0.5);
+
+    // Steering front assembly pivoted at head tube (0, 0.92, -0.58) for real countersteering
+    const frontAssembly = new THREE.Group();
+    frontAssembly.position.set(0, 0.92, -0.58);
+    const frontFender = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 0.08, 0.72)), accentMat);
+    frontFender.position.set(0, 0.02, -0.26);
+    frontFender.rotation.x = -0.28;
+    const fork = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.34, 1.02, 0.12)), chromeMat);
+    fork.position.set(0, -0.10, -0.08);
+    fork.rotation.x = 0.38;
+    const bars = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.96, 0.07, 0.09)), chromeMat);
+    bars.position.set(0, 0.32, 0.10);
+    const head = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.26, 0.18, 0.09)),
+      this.trackMat(new THREE.MeshBasicMaterial({ color: 0xfff8d8 })),
+    );
+    head.position.set(0, 0.08, -0.24);
     const wheelF = new THREE.Mesh(tireGeo, darkMat);
-    wheelF.position.set(0, 0.42, -0.84);
+    wheelF.position.set(0, -0.50, -0.26);
     wheelF.add(new THREE.Mesh(hubGeo, chromeMat));
+    frontAssembly.add(frontFender, fork, bars, head, wheelF);
+
     const wheelR = new THREE.Mesh(tireGeo, darkMat);
     wheelR.position.set(0, 0.42, 0.82);
     wheelR.add(new THREE.Mesh(hubGeo, chromeMat));
 
-    procGroup.add(frame, tankShroud, seat, frontFender, rearFender, fork, bars, head, wheelF, wheelR);
+    procGroup.add(frame, tankShroud, seat, rearFender, frontAssembly, wheelR);
 
     const smokeMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xd9c8f4, transparent: true, opacity: 0.38, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xd9c8f4, transparent: true, opacity: 0.24, depthWrite: false }),
     );
-    const smoke = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.26, 0.22, 0.26)), smokeMat, 14);
+    const smoke = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.22, 0.18, 0.22)), smokeMat, 8);
 
     const dirtMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xd49654, transparent: true, opacity: 0.84 }),
+      new THREE.MeshBasicMaterial({ color: 0xd49654, transparent: true, opacity: 0.76 }),
     );
-    const dirtSpecks = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.065, 0.065, 0.065)), dirtMat, 20);
+    const dirtSpecks = new THREE.InstancedMesh(this.trackGeo(new THREE.BoxGeometry(0.055, 0.055, 0.055)), dirtMat, 10);
 
     const trailMat = this.trackMat(
       new THREE.MeshBasicMaterial({
         color: paintHex,
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.42,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       }),
@@ -808,6 +839,8 @@ export class DirtBikesSimulation implements RoomSimulation {
       group: grp,
       tiltGroup,
       whipGroup,
+      suspGroup,
+      frontAssembly,
       procGroup,
       glbMount,
       riderGlbMount,
@@ -905,17 +938,18 @@ export class DirtBikesSimulation implements RoomSimulation {
       }
     }
 
-    // Populate dense real crowd behind barricades along BOTH Wide Street Meet (`+28..+84`) AND Grand Avenue (`-14..-136`)
+    // Populate dense real crowd behind barricades along BOTH Wide Street Meet (`+26..+88`) AND Grand Avenue (`-14..-140`)
     while (this.crowdContainer.children.length > 0) this.crowdContainer.remove(this.crowdContainer.children[0]);
     this.spectators = [];
+    this.instancedCrowd.setShowForeground(assets.crowdGlbs.length === 0);
     if (assets.crowdGlbs.length > 0) {
-      // 1) 48 spectators cheering behind Street Meet barricades (`x = ±18.2..19.2`, `z = +27..+85`)
-      for (let i = 0; i < 48; i++) {
+      // 1) 96 spectators cheering behind Street Meet barricades (`x = ±18.0..19.5`, `z = +26..+88`)
+      for (let i = 0; i < 96; i++) {
         const sideX = i % 2 === 0 ? -1 : 1;
-        const row = (i >> 1) % 2;
-        const col = Math.floor(i / 4);
-        const pz = 28 + (col / 11) * 56;
-        const px = sideX * (18.2 + row * 0.95);
+        const row = (i >> 1) % 3;
+        const col = Math.floor(i / 6);
+        const pz = 26 + (col / 15) * 60;
+        const px = sideX * (18.0 + row * 0.95);
         const src = assets.crowdGlbs[i % assets.crowdGlbs.length];
         const inst = cloneSkeleton(src.scene) as THREE.Group;
         const w = new THREE.Group();
@@ -925,14 +959,14 @@ export class DirtBikesSimulation implements RoomSimulation {
         this.crowdContainer.add(w);
         this.spectators.push({ wrapper: w, baseY: 0.02, phase: i * 0.58 });
       }
-      // 2) 56 spectators cheering behind City Boulevard barricades (`x = ±15.8..16.8`, `z = -14..-138`)
-      for (let i = 0; i < 56; i++) {
+      // 2) 112 spectators cheering behind City Boulevard barricades (`x = ±15.6..17.6`, `z = -14..-140`)
+      for (let i = 0; i < 112; i++) {
         const sideX = i % 2 === 0 ? -1 : 1;
-        const row = (i >> 1) % 2;
-        const col = Math.floor(i / 4);
-        const pz = -16 - (col / 13) * 120;
+        const row = (i >> 1) % 3;
+        const col = Math.floor(i / 6);
+        const pz = -15 - (col / 18) * 124;
         if (Math.abs(pz + 54) < 8 || Math.abs(pz + 104) < 8) continue;
-        const px = sideX * (15.8 + row * 0.95);
+        const px = sideX * (15.6 + row * 0.95);
         const src = assets.crowdGlbs[(i + 3) % assets.crowdGlbs.length];
         const inst = cloneSkeleton(src.scene) as THREE.Group;
         const w = new THREE.Group();
@@ -940,7 +974,7 @@ export class DirtBikesSimulation implements RoomSimulation {
         w.position.set(px, 0.02, pz);
         w.rotation.y = sideX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
         this.crowdContainer.add(w);
-        this.spectators.push({ wrapper: w, baseY: 0.02, phase: (48 + i) * 0.58 });
+        this.spectators.push({ wrapper: w, baseY: 0.02, phase: (96 + i) * 0.58 });
       }
     }
 
@@ -1101,16 +1135,24 @@ export class DirtBikesSimulation implements RoomSimulation {
       this.camRef.updateProjectionMatrix();
     }
 
-    // Slow-mo time dilation curves for Wheelies (1.8s), Court Drift Apex (9.4s), & Stratosphere Tail Whip (18.2s)
-    const slowMeet = Math.exp(-Math.pow((cyc - 1.8) / 0.8, 2)) * 0.74;
-    const slowDrift = Math.exp(-Math.pow((cyc - 9.4) / 0.9, 2)) * 0.80;
-    const slowTailWhip = Math.exp(-Math.pow((cyc - 18.2) / 1.15, 2)) * 0.84;
-    const timeScale = Math.max(0.16, 1.0 - slowMeet - slowDrift - slowTailWhip);
+    // Evaluate seeded dynamic stunt/camera beat
+    const seqEval = evaluateDirtBikeBeat(this.bikeSeq, cyc);
+    const activeBeat = seqEval.beat;
+    const nextBeat = seqEval.nextBeat;
+    const timeScale = seqEval.timeScale;
 
-    let heroX = 0;
-    let heroY = 0;
-    let heroZ = 58;
-    let heroYaw = 0;
+    interface ComputedBikePose {
+      px: number;
+      py: number;
+      pz: number;
+      yaw: number;
+      pitch: number;
+      roll: number;
+      tailWhip: number;
+      steer: number;
+      suspDip: number;
+    }
+    const bikePoses: ComputedBikePose[] = [];
 
     for (let i = 0; i < this.bikes.length; i++) {
       const bike = this.bikes[i];
@@ -1123,6 +1165,8 @@ export class DirtBikesSimulation implements RoomSimulation {
       let tailWhip = 0;
       let isMoving = 1;
       let inJump = 0;
+      let steer = 0;
+      let suspDip = 0;
 
       if (bike.role === 'lead-pack') {
         const pose = this.evalLeadPackPose(cyc, i);
@@ -1135,6 +1179,22 @@ export class DirtBikesSimulation implements RoomSimulation {
         tailWhip = pose.tailWhip;
         isMoving = pose.isMoving;
         inJump = pose.inJump;
+
+        // Cornering physics: lean = atan(v^2 / (g * R)) + suspension landing compression
+        if (cyc >= 3.8 && cyc < 11.4) {
+          const speedMps = 13.8;
+          const curveR = 10.5 + (i % 2) * 1.6;
+          const latAccel = (speedMps * speedMps) / curveR;
+          roll = -THREE.MathUtils.clamp(Math.atan2(latAccel, 9.81) * 0.58, 0.18, 0.54);
+          steer = -roll * 0.45 + Math.sin(cyc * 2.4 + i) * 0.08;
+        } else if (cyc >= 21.2 && cyc < 22.1) {
+          const landU = (cyc - 21.2) / 0.9;
+          suspDip = -Math.exp(-landU * 3.8) * Math.sin(landU * Math.PI) * 0.16;
+          pitch -= suspDip * 0.95;
+          steer = -roll * 0.35;
+        } else {
+          steer = -roll * 0.36;
+        }
       } else if (bike.role === 'street-meet') {
         // Kids hanging out & popping wheelies / donuts in Wide Street Meet (`z = +46..+72`)
         const meetDrift = smoothstep(0.8, 2.2, Math.sin(t * 0.7 + bike.phase) + 1.0);
@@ -1143,7 +1203,10 @@ export class DirtBikesSimulation implements RoomSimulation {
         pz = THREE.MathUtils.lerp(bike.parkPos[1], 58 + Math.sin(orbitAng) * 11.0, meetDrift * 0.45);
         yaw = (i % 2 === 0 ? -0.42 : 0.42) + Math.sin(t * 1.5 + bike.phase) * 0.35;
         pitch = 0.34 + Math.max(0, Math.sin(t * 2.5 * timeScale + bike.phase)) * 0.32;
-        roll = -meetDrift * 0.18;
+        const speedMps = 8.4 * meetDrift;
+        const latAccel = (speedMps * speedMps) / 8.5;
+        roll = -THREE.MathUtils.clamp(Math.atan2(latAccel, 9.81) * 0.52, 0, 0.34);
+        steer = -roll * 0.5;
         py = 0.04 + pitch * 0.16;
         isMoving = 0.25 + meetDrift * 0.55;
       } else {
@@ -1155,7 +1218,7 @@ export class DirtBikesSimulation implements RoomSimulation {
         const tz = Math.cos(ang) * bike.baseRadiusZ;
         yaw = Math.atan2(-tx, -tz) + Math.sin(t * 2.2 + bike.phase) * 0.22;
 
-        // Periodic stunt ramp air-time & side whip
+        // Periodic stunt ramp air-time, side whip, & landing suspension compression
         const jCyc = (t * 0.38 + bike.phase) % 4.0;
         if (jCyc < 1.35) {
           const jf = jCyc / 1.35;
@@ -1165,18 +1228,31 @@ export class DirtBikesSimulation implements RoomSimulation {
           tailWhip = air * (i % 2 === 0 ? 1.45 : -1.45);
           inJump = air;
         } else {
-          pitch = Math.max(0, Math.sin(t * 2.1 + bike.phase)) * 0.36;
-          roll = -0.32 - Math.sin(t * 1.8 + bike.phase) * 0.12;
+          if (jCyc < 2.05) {
+            const landU = (jCyc - 1.35) / 0.70;
+            suspDip = -Math.exp(-landU * 3.6) * Math.sin(landU * Math.PI) * 0.15;
+          }
+          const speedMps = 12.2;
+          const latAccel = (speedMps * speedMps) / Math.max(6.0, bike.baseRadiusX);
+          pitch = Math.max(0, Math.sin(t * 2.1 + bike.phase)) * 0.32 - suspDip * 0.85;
+          roll = -THREE.MathUtils.clamp(Math.atan2(latAccel, 9.81) * 0.48, 0.16, 0.44);
+          steer = -roll * 0.46;
           py = 0.04 + pitch * 0.12;
         }
       }
+
+      bikePoses.push({ px, py, pz, yaw, pitch, roll, tailWhip, steer, suspDip });
 
       bike.group.position.set(px, py, pz);
       bike.group.rotation.set(0, yaw, 0);
       bike.tiltGroup.rotation.set(pitch, 0, roll);
       bike.whipGroup.rotation.set(0, tailWhip, 0);
-      // Kid rider shifts grip subtly with the handlebars while the rear frame whips underneath
-      bike.riderGlbMount.rotation.y = Math.PI + tailWhip * 0.16;
+      bike.suspGroup.position.y = suspDip;
+      bike.frontAssembly.rotation.y = steer;
+
+      // Rider body/hips counter-lean cleanly with motorcycle dynamics
+      bike.riderGlbMount.rotation.y = Math.PI + tailWhip * 0.16 + steer * 0.22;
+      bike.riderGlbMount.rotation.z = -roll * 0.34;
 
       // Wheel spins (deterministic fallback when dt === 0 during film still capture!)
       const rearRate = (isMoving * 24.0 + (1 - isMoving) * 32.0) * timeScale;
@@ -1195,45 +1271,52 @@ export class DirtBikesSimulation implements RoomSimulation {
       bike.trail.rotation.y = yaw;
       bike.trail.visible = isMoving > 0.18;
 
-      // Tire burnout smoke (grounded when on asphalt, golden cloud trail when airborne)
+      // Minimal crisp tire burnout smoke (8 instances)
       const rearX = px + Math.sin(yaw) * 0.88;
       const rearZ = pz + Math.cos(yaw) * 0.88;
-      for (let s = 0; s < 14; s++) {
-        const life = (bike.smokeAngle + s * 0.21) % 1;
+      for (let s = 0; s < 8; s++) {
+        const life = (bike.smokeAngle + s * 0.31) % 1;
         this._tmpPos.set(
-          rearX + Math.sin(s * 2.1 + bike.phase) * (0.2 + life * 1.3),
-          Math.max(0.1, py) + life * (inJump > 0.2 ? 0.55 : 1.05),
-          rearZ + Math.cos(s * 1.7 + bike.phase) * (0.2 + life * 1.3),
+          rearX + Math.sin(s * 2.1 + bike.phase) * (0.16 + life * 0.9),
+          Math.max(0.1, py) + life * (inJump > 0.2 ? 0.42 : 0.72),
+          rearZ + Math.cos(s * 1.7 + bike.phase) * (0.16 + life * 0.9),
         );
         this._tmpQuat.identity();
-        this._tmpScale.setScalar(0.65 + life * 1.45);
+        this._tmpScale.setScalar(0.42 + life * 0.72);
         this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
         bike.smoke.setMatrixAt(s, this._tmpMat);
       }
       bike.smoke.instanceMatrix.needsUpdate = true;
 
-      // Slow-mo flying dirt specks & spark embers off knobby rear tire
-      for (let d = 0; d < 20; d++) {
-        const life = (bike.smokeAngle * 0.85 + d * 0.13 + bike.phase) % 1;
-        const arcH = py + 0.15 + life * 1.6 - life * life * 1.25;
-        const ejectX = Math.sin(yaw) * (0.65 + life * 2.5) + Math.sin(d * 2.8) * (0.28 + life * 1.0);
-        const ejectZ = Math.cos(yaw) * (0.65 + life * 2.5) + Math.cos(d * 2.3) * (0.28 + life * 1.0);
+      // Minimal crisp dirt specks off knobby rear tire (10 instances)
+      for (let d = 0; d < 10; d++) {
+        const life = (bike.smokeAngle * 0.85 + d * 0.21 + bike.phase) % 1;
+        const arcH = py + 0.14 + life * 1.25 - life * life * 1.05;
+        const ejectX = Math.sin(yaw) * (0.65 + life * 1.9) + Math.sin(d * 2.8) * (0.22 + life * 0.75);
+        const ejectZ = Math.cos(yaw) * (0.65 + life * 1.9) + Math.cos(d * 2.3) * (0.22 + life * 0.75);
         this._tmpPos.set(px + ejectX, Math.max(0.04, arcH), pz + ejectZ);
         this._tmpEuler.set(d + t * 5.0 * timeScale, d * 0.9, 0);
         this._tmpQuat.setFromEuler(this._tmpEuler);
-        this._tmpScale.setScalar(0.8 + (1 - life) * 0.75);
+        this._tmpScale.setScalar(0.5 + (1 - life) * 0.48);
         this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
         bike.dirtSpecks.setMatrixAt(d, this._tmpMat);
       }
       bike.dirtSpecks.instanceMatrix.needsUpdate = true;
-
-      if (i === 0) {
-        heroX = px;
-        heroY = py;
-        heroZ = pz;
-        heroYaw = yaw;
-      }
     }
+
+    // Select active hero bike for this seeded beat (smooth handoff at end of beat)
+    const inStratJump = cyc >= 15.2 && cyc < 21.2;
+    const hIdxA = inStratJump ? activeBeat.riderIdx % 4 : activeBeat.riderIdx % Math.min(8, bikePoses.length);
+    const hIdxB = inStratJump ? nextBeat.riderIdx % 4 : nextBeat.riderIdx % Math.min(8, bikePoses.length);
+    const poseA = bikePoses[hIdxA] ?? bikePoses[0];
+    const poseB = bikePoses[hIdxB] ?? poseA;
+    const hb = seqEval.handoffBlend;
+    const heroX = THREE.MathUtils.lerp(poseA.px, poseB.px, hb);
+    const heroY = THREE.MathUtils.lerp(poseA.py, poseB.py, hb);
+    const heroZ = THREE.MathUtils.lerp(poseA.pz, poseB.pz, hb);
+    const yawDiff = Math.atan2(Math.sin(poseB.yaw - poseA.yaw), Math.cos(poseB.yaw - poseA.yaw));
+    const heroYaw = poseA.yaw + yawDiff * hb;
+    const heroRoll = THREE.MathUtils.lerp(poseA.roll, poseB.roll, hb);
 
     // Drift cloud puffs gently above the city (`y = 27..42`)
     for (let c = 0; c < this.cloudPuffs.length; c++) {
@@ -1264,46 +1347,24 @@ export class DirtBikesSimulation implements RoomSimulation {
       const sp = this.spectators[s];
       sp.wrapper.position.y = sp.baseY + Math.max(0, Math.sin(t * 5.2 + sp.phase)) * (0.1 + beat * 0.12);
     }
+    this.instancedCrowd.update(t, beat);
 
     // -------------------------------------------------------------------------
-    // MULTI-SHOT CINEMATIC CAMERA (Wide Street Meet -> Far-Up Top-Down City ->
-    // Close Court Drift -> Fast Forward Tracking -> Stratosphere Cloud Tail-Whip -> Down Ramp)
+    // SEEDED MULTI-CAMERA CHOREOGRAPHY (Near-POV Bars, Shoulder Cam,
+    // 2nd-Person Chase, Low Axle Drift, Wide Street Meet, Top-Down Plunge)
     // -------------------------------------------------------------------------
-    let targetMm = 28;
+    let targetMm = 26;
     let rollDeg = 0;
+    const camMode = inStratJump ? 'second_person_chase' : activeBeat.camera;
+    const fwdX = -Math.sin(heroYaw);
+    const fwdZ = -Math.cos(heroYaw);
+    const rightX = Math.cos(heroYaw);
+    const rightZ = -Math.sin(heroYaw);
 
-    if (cyc < 3.8) {
-      // Shot 1: Wide Street Meet (camera at z = +34..+40 looking toward +68, NO basketball court in view!)
-      const f = cyc / 3.8;
-      this._desiredCamPos.set(THREE.MathUtils.lerp(-3.5, 2.2, f), 2.35, THREE.MathUtils.lerp(35.0, 41.0, f));
-      this._desiredCamLook.set(0.0, 1.32, 66.0);
-      targetMm = 22;
-    } else if (cyc < 7.4) {
-      // Shot 2: Far-Up Top-Down Giant Basketball City Bird's-Eye View (`y = 74m`)
-      const f = (cyc - 3.8) / 3.6;
-      this._desiredCamPos.set(Math.sin(f * Math.PI) * 5.0, 74.0, THREE.MathUtils.lerp(-24.0, -44.0, f));
-      this._desiredCamLook.set(0.0, 0.0, THREE.MathUtils.lerp(-42.0, -64.0, f));
-      targetMm = 21;
-    } else if (cyc < 11.4) {
-      // Shot 3: Swoop Down Close + Drifting Chase Around Basketball Courts
-      const f = (cyc - 7.4) / 4.0;
-      const swoopDown = smoothstep(0.0, 0.25, f);
-      const sideSign = -1;
-      const cx = heroX + Math.sin(heroYaw) * 4.8 + Math.cos(heroYaw) * (2.9 * sideSign);
-      const cz = heroZ + Math.cos(heroYaw) * 4.8 - Math.sin(heroYaw) * (2.9 * sideSign);
-      this._desiredCamPos.set(cx, THREE.MathUtils.lerp(18.0, 1.38, swoopDown), cz);
-      this._desiredCamLook.set(heroX - Math.sin(heroYaw) * 0.4, heroY + 0.92, heroZ - Math.cos(heroYaw) * 0.4);
-      targetMm = THREE.MathUtils.lerp(26, 35, 1 - timeScale);
-      rollDeg = Math.sin(t * 1.4) * 4.2;
-    } else if (cyc < 15.2) {
-      // Shot 4: Moderately Fast Forward-Tracking Still Shot racing down Grand Basketball Boulevard
-      this._desiredCamPos.set(heroX + 3.4, 1.75, heroZ - 8.2);
-      this._desiredCamLook.set(heroX * 0.5, 1.25, heroZ + 2.8);
-      targetMm = 32;
-    } else if (cyc < 20.8) {
-      // Shot 5: Mega-Ramp Launch Past Clouds into Stratosphere + Slow-Mo Tail Whip!
-      const af = clamp01((cyc - 15.2) / 5.6);
-      const orbitAng = THREE.MathUtils.lerp(-0.95, 0.85, af);
+    if (inStratJump) {
+      // Stratosphere Cloud Jump + Earth Limb Tail-Whip Showcase
+      const af = clamp01((cyc - 15.2) / 6.0);
+      const orbitAng = THREE.MathUtils.lerp(-0.92, 0.84, af);
       const camDist = heroY > 24 ? 5.6 : 6.4;
       this._desiredCamPos.set(
         heroX + Math.sin(orbitAng) * camDist,
@@ -1313,40 +1374,112 @@ export class DirtBikesSimulation implements RoomSimulation {
       this._desiredCamLook.set(heroX, heroY + 0.72, heroZ - 1.2);
       targetMm = heroY > 24 ? 28 : 26;
       rollDeg = Math.sin(af * Math.PI) * -5.5;
+    } else if (camMode === 'near_pov_bars') {
+      // Tight handlebar / front-fender near-POV looking past the rider's hands & forks down the street
+      this._desiredCamPos.set(
+        heroX + rightX * 0.34 - fwdX * 0.42,
+        heroY + 1.34,
+        heroZ + rightZ * 0.34 - fwdZ * 0.42,
+      );
+      this._desiredCamLook.set(
+        heroX + fwdX * 9.5,
+        heroY + 0.92,
+        heroZ + fwdZ * 9.5,
+      );
+      targetMm = 22;
+      rollDeg = THREE.MathUtils.radToDeg(heroRoll) * 0.55;
+    } else if (camMode === 'near_pov_shoulder') {
+      // Close shoulder-level tracking beside rider's jersey & helmet
+      const sideSign = activeBeat.riderIdx % 2 === 0 ? 1 : -1;
+      this._desiredCamPos.set(
+        heroX + rightX * (0.95 * sideSign) - fwdX * 1.45,
+        heroY + 1.42,
+        heroZ + rightZ * (0.95 * sideSign) - fwdZ * 1.45,
+      );
+      this._desiredCamLook.set(
+        heroX + fwdX * 6.5,
+        heroY + 1.05,
+        heroZ + fwdZ * 6.5,
+      );
+      targetMm = 26;
+      rollDeg = THREE.MathUtils.radToDeg(heroRoll) * 0.45;
+    } else if (camMode === 'low_axle_drift') {
+      // Curb-level close rear-axle panning shot alongside sliding tire
+      const sideSign = activeBeat.riderIdx % 2 === 0 ? -1 : 1;
+      this._desiredCamPos.set(
+        heroX + rightX * (2.6 * sideSign) - fwdX * 2.4,
+        Math.max(0.58, heroY + 0.62),
+        heroZ + rightZ * (2.6 * sideSign) - fwdZ * 2.4,
+      );
+      this._desiredCamLook.set(heroX + fwdX * 0.9, heroY + 0.78, heroZ + fwdZ * 0.9);
+      targetMm = 30;
+      rollDeg = sideSign * 4.5;
+    } else if (camMode === 'wide_street_meet') {
+      // Wide crowd-lined showcase behind barricades
+      const f = seqEval.localU;
+      this._desiredCamPos.set(
+        heroX + THREE.MathUtils.lerp(-4.2, 3.6, f),
+        Math.max(2.35, heroY + 2.2),
+        heroZ + 12.5,
+      );
+      this._desiredCamLook.set(heroX * 0.6, heroY + 1.15, heroZ - 2.0);
+      targetMm = 22;
+      rollDeg = 0;
+    } else if (camMode === 'top_down_plunge') {
+      // High bird's-eye plunging down onto the basketball city & weaving pack
+      const f = seqEval.localU;
+      const alt = THREE.MathUtils.lerp(66.0, 14.0, smoothstep(0.15, 0.95, f));
+      this._desiredCamPos.set(heroX + Math.sin(f * Math.PI) * 5.0, alt, heroZ + 6.0);
+      this._desiredCamLook.set(heroX, heroY + 0.4, heroZ - 4.0);
+      targetMm = 21;
+      rollDeg = 0;
     } else {
-      // Shot 6: Down-Ramp Touchdown & Hard City Drift
-      this._desiredCamPos.set(heroX - 4.4, heroY + 1.85, heroZ + 5.8);
-      this._desiredCamLook.set(heroX, heroY + 0.95, heroZ - 2.0);
-      targetMm = 28;
+      // second_person_chase: Smooth continuous sweeping chase cam (no instantaneous side step-jump)
+      const sideSway = Math.sin(t * 0.34 + activeBeat.riderIdx);
+      this._desiredCamPos.set(
+        heroX + rightX * (2.4 * sideSway) - fwdX * 5.0,
+        heroY + 1.88,
+        heroZ + rightZ * (2.4 * sideSway) - fwdZ * 5.0,
+      );
+      this._desiredCamLook.set(heroX + fwdX * 1.4, heroY + 0.96, heroZ + fwdZ * 1.4);
+      targetMm = THREE.MathUtils.lerp(26, 32, 1 - timeScale);
+      rollDeg = Math.sin(t * 0.6) * 2.2;
     }
 
     if (this.camRef) {
       const snapCam = !this.camInit || song.isSilence || dt === 0;
+      const targetFov = focalMmToFovDeg(targetMm);
       if (snapCam) {
         this.camSmoothPos.copy(this._desiredCamPos);
         this.camSmoothLook.copy(this._desiredCamLook);
+        this.camSmoothRoll = rollDeg;
+        this.camSmoothFov = targetFov;
         this.camInit = true;
       } else {
-        // Quick clean cut when switching shot chapters, smooth tracking inside each shot
         const jumpDist = this.camSmoothPos.distanceTo(this._desiredCamPos);
         if (jumpDist > 16.0) {
           this.camSmoothPos.copy(this._desiredCamPos);
           this.camSmoothLook.copy(this._desiredCamLook);
+          this.camSmoothRoll = rollDeg;
+          this.camSmoothFov = targetFov;
         } else {
-          const alpha = 1 - Math.exp(-safeDt * 6.0);
+          const alpha = 1 - Math.exp(-safeDt * 4.2);
           this.camSmoothPos.lerp(this._desiredCamPos, alpha);
           this.camSmoothLook.lerp(this._desiredCamLook, alpha);
+          this.camSmoothRoll = THREE.MathUtils.lerp(this.camSmoothRoll, rollDeg, alpha);
+          this.camSmoothFov = THREE.MathUtils.lerp(this.camSmoothFov, targetFov, alpha);
         }
       }
 
       this.camRef.position.copy(this.camSmoothPos);
       this.camRef.up.set(0, 1, 0);
       this.camRef.lookAt(this.camSmoothLook);
-      if (rollDeg !== 0) this.camRef.rotateZ(THREE.MathUtils.degToRad(rollDeg));
+      if (Math.abs(this.camSmoothRoll) > 0.01) {
+        this.camRef.rotateZ(THREE.MathUtils.degToRad(this.camSmoothRoll));
+      }
 
-      const targetFov = focalMmToFovDeg(targetMm);
-      if (Math.abs(this.camRef.fov - targetFov) > 0.05) {
-        this.camRef.fov = targetFov;
+      if (Math.abs(this.camRef.fov - this.camSmoothFov) > 0.02) {
+        this.camRef.fov = this.camSmoothFov;
         this.camRef.updateProjectionMatrix();
       }
     }
@@ -1373,12 +1506,12 @@ export class DirtBikesSimulation implements RoomSimulation {
       ? this.camRef.position.distanceTo(new THREE.Vector3(heroX, heroY + 0.8, heroZ))
       : 5.5;
     const rackPull = (Math.sin(t * 1.45) * 0.5 + 0.5) * (1.0 - timeScale * 0.45);
-    const focusDistance = cyc >= 3.8 && cyc < 7.4
-      ? 72.0
-      : THREE.MathUtils.clamp(bikeDist + (rackPull - 0.35) * 4.0, 2.4, 18.0);
-    const aperture = cyc >= 3.8 && cyc < 7.4
+    const focusDistance = camMode === 'top_down_plunge'
+      ? Math.max(14.0, bikeDist)
+      : THREE.MathUtils.clamp(bikeDist + (rackPull - 0.35) * 3.5, 1.4, 18.0);
+    const aperture = camMode === 'top_down_plunge'
       ? 0.08
-      : THREE.MathUtils.lerp(0.28, 0.52, clamp01(1.0 - timeScale * 0.7));
+      : THREE.MathUtils.lerp(0.24, 0.44, clamp01(1.0 - timeScale * 0.65));
 
     return {
       cameraOverride: true,
@@ -1568,17 +1701,27 @@ export class DirtBikesSimulation implements RoomSimulation {
 
   private createCityTowerTexture(kind: number, maxAniso: number): THREE.CanvasTexture {
     const cv = document.createElement('canvas');
-    cv.width = 256;
-    cv.height = 512;
+    cv.width = 512;
+    cv.height = 1024;
     const c = cv.getContext('2d')!;
     const rng = seededRand(901 + kind * 61);
     c.fillStyle = kind === 0 ? '#181028' : kind === 1 ? '#12122a' : '#1e1224';
-    c.fillRect(0, 0, 256, 512);
+    c.fillRect(0, 0, 512, 1024);
+    for (let y = 0; y < 1024; y += 24) {
+      c.fillStyle = 'rgba(255,255,255,0.03)';
+      c.fillRect(0, y, 512, 4);
+    }
     const palette = ['#ffd578', '#ff64d2', '#9b64ff', '#6edaff', '#140c20'];
     for (let r = 0; r < 14; r++) {
       for (let col = 0; col < 5; col++) {
+        const wx = 32 + col * 92;
+        const wy = 34 + r * 68;
+        c.fillStyle = '#070410';
+        c.fillRect(wx - 4, wy - 4, 68, 52);
         c.fillStyle = palette[Math.floor(rng() * palette.length)];
-        c.fillRect(16 + col * 46, 18 + r * 34, 30, 22);
+        c.fillRect(wx, wy, 60, 44);
+        c.fillStyle = 'rgba(12, 8, 22, 0.38)';
+        c.fillRect(wx + 28, wy, 4, 44);
       }
     }
     const tex = new THREE.CanvasTexture(cv);
@@ -1586,6 +1729,55 @@ export class DirtBikesSimulation implements RoomSimulation {
     tex.anisotropy = maxAniso;
     this.disposableTexs.push(tex);
     return tex;
+  }
+
+  private buildHighDensityInstancedCrowd(): void {
+    const specs: CrowdPersonSpec[] = [];
+    // Wide Street Meet barricades (`z = +26..+88`)
+    for (let pz = 26; pz <= 88; pz += 2.2) {
+      for (const sideX of [-1, 1]) {
+        specs.push({
+          x: sideX * (18.0 + ((pz * 7) % 5) * 0.12),
+          y: 0.02,
+          z: pz,
+          rotY: sideX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+          mode: 'cheer',
+          foreground: true,
+        });
+        specs.push({
+          x: sideX * (19.6 + ((pz * 11) % 5) * 0.14),
+          y: 0.02,
+          z: pz - 0.9,
+          rotY: sideX < 0 ? Math.PI * 0.46 : -Math.PI * 0.46,
+          mode: Math.round(pz) % 4 === 0 ? 'walk' : 'cheer',
+          walkSpan: 1.4,
+          foreground: false,
+        });
+      }
+    }
+    // Grand Boulevard barricades (`z = -15..-140`)
+    for (let pz = -15; pz >= -140; pz -= 2.8) {
+      if (Math.abs(pz + 54) < 8 || Math.abs(pz + 104) < 8) continue;
+      for (const sideX of [-1, 1]) {
+        specs.push({
+          x: sideX * (15.6 + ((Math.abs(pz) * 9) % 5) * 0.12),
+          y: 0.02,
+          z: pz,
+          rotY: sideX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+          mode: 'cheer',
+          foreground: true,
+        });
+        specs.push({
+          x: sideX * (17.2 + ((Math.abs(pz) * 5) % 4) * 0.16),
+          y: 0.02,
+          z: pz - 1.1,
+          rotY: sideX < 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+          mode: 'cheer',
+          foreground: false,
+        });
+      }
+    }
+    this.instancedCrowd.setCrowd(specs);
   }
 
   private createCloudPuffTexture(maxAniso: number): THREE.CanvasTexture {
@@ -1695,6 +1887,7 @@ export class DirtBikesSimulation implements RoomSimulation {
       this.camRef.far = this.origCamFar;
       this.camRef.updateProjectionMatrix();
     }
+    this.instancedCrowd?.dispose();
     this.scene.remove(this.root);
     for (const g of this.disposableGeos) g.dispose();
     for (const m of this.disposableMats) m.dispose();

@@ -38,6 +38,8 @@ export interface RoomSimulation {
     assets: AssetStore,
     cameraMode?: CameraMode,
   ): LensSettings | void;
+  setSeed?(seed: number): void;
+  getSequenceSummary?(): { seed: number; beats: string[] } | null;
   onAssetsChanged?(assets: AssetStore): void;
   dispose(): void;
 }
@@ -408,6 +410,24 @@ export class RoomStage {
     this.resize(container.clientWidth, container.clientHeight);
   }
 
+  private activeSeed = 2409;
+
+  public setSeed(seed: number): void {
+    const clean = Math.max(1, Math.floor(Math.abs(seed)) % 999999) || 1;
+    if (this.activeSeed === clean) return;
+    this.activeSeed = clean;
+    this.clearPrewarm();
+    this.activeSim?.setSeed?.(clean);
+  }
+
+  public getSeed(): number {
+    return this.activeSeed;
+  }
+
+  public getActiveSequenceSummary(): { seed: number; beats: string[] } | null {
+    return this.activeSim?.getSequenceSummary?.() ?? null;
+  }
+
   public setSphereForce(value: number | null | 'on' | 'off' | 'auto'): void {
     if (value === null || value === 'auto') {
       this.sphereForce = null;
@@ -743,6 +763,7 @@ export class RoomStage {
 
     const preCam = new THREE.PerspectiveCamera(42, this.camera.aspect, 0.08, 120);
     const sim = createSim();
+    sim.setSeed?.(this.activeSeed);
     sim.init(preScene, preCam, this.renderer, assets, this.isSoftwareGl);
     this.polishEnvironmentMaterials(preScene, sim.id);
     this.renderer.compile(preScene, preCam);
@@ -780,6 +801,7 @@ export class RoomStage {
       this.camera.rotation.z = 0;
       this.camera.updateProjectionMatrix();
       this.activeSim = next.sim;
+      this.activeSim.setSeed?.(this.activeSeed);
       this.applySceneGrade(next.sim.id);
       return;
     }
@@ -808,6 +830,7 @@ export class RoomStage {
     this.camera.updateProjectionMatrix();
 
     this.activeSim = sim;
+    sim.setSeed?.(this.activeSeed);
     sim.init(this.scene, this.camera, this.renderer, assets, this.isSoftwareGl);
     this.polishEnvironmentMaterials(this.scene, sim.id);
     this.applySceneGrade(sim.id);

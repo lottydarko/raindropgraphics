@@ -40,16 +40,18 @@ import {
   nextMixSeed,
 } from './engine/cinematicMix';
 import {
-  EightKCapabilityProbe,
+  ExportContainer,
   ExportFps,
   ExportProgress,
   ExportResolution,
   ExportTarget,
+  HighResCapabilityProbe,
   VideoExportResult,
-  probe8kExportCapability,
+  probeHighResExportCapability,
   renderStillFrame,
   renderVideoDeterministically,
 } from './engine/videoExporter';
+import { normalizeSeed, randomSeed } from './engine/beatSequencer';
 import {
   INTRO_LABEL_STILL_PRESETS,
   exportAllStillsContactSheetAndZip,
@@ -229,16 +231,35 @@ export default function App() {
   const mixEval = useMemo(() => evaluateMixAt(mixPlan, timeSec), [mixPlan, timeSec]);
   const activeDisplaySceneId: SceneId = mixEnabled ? mixEval.cut.sceneId : sceneId;
 
-  // Deterministic Renderer UI state
+  // Dynamic Seeded Sequence System (Scene 24 / 25 & stage)
+  const [seqSeed, setSeqSeed] = useState<number>(2409);
+  const [seqBeatsOpen, setSeqBeatsOpen] = useState<boolean>(false);
+  const [seqSummary, setSeqSummary] = useState<{ seed: number; beats: string[] } | null>(null);
+
+  // Deterministic Renderer UI state (Mediabunny MP4/WebM + 720p/1080p/4K/8K)
   const [exportTarget, setExportTarget] = useState<ExportTarget>('scene');
   const [exportRes, setExportRes] = useState<ExportResolution>('720p');
+  const [exportContainer, setExportContainer] = useState<ExportContainer>('mp4');
   const [exportFps, setExportFps] = useState<ExportFps>(30);
+  const [partialRenderEnabled, setPartialRenderEnabled] = useState<boolean>(false);
+  const [renderStartSec, setRenderStartSec] = useState<number>(0);
+  const [renderEndSec, setRenderEndSec] = useState<number>(42);
+  const [highResConfirmed, setHighResConfirmed] = useState<boolean>(false);
   const [isRendering, setIsRendering] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [exportResult, setExportResult] = useState<VideoExportResult | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
-  const [eightKProbe, setEightKProbe] = useState<EightKCapabilityProbe | null>(null);
+  const [highResProbe, setHighResProbe] = useState<HighResCapabilityProbe | null>(null);
   const exportAbortRef = useRef<AbortController | null>(null);
+
+  const effectiveStartSec = partialRenderEnabled
+    ? Math.max(0, Math.min(TOTAL_DURATION - 0.5, renderStartSec))
+    : 0;
+  const effectiveEndSec = partialRenderEnabled
+    ? Math.max(effectiveStartSec + 0.5, Math.min(TOTAL_DURATION, renderEndSec))
+    : TOTAL_DURATION;
+  const effectiveDurationSec = Math.max(0.5, effectiveEndSec - effectiveStartSec);
+  const effectiveTotalFrames = Math.max(1, Math.ceil(effectiveDurationSec * exportFps));
 
   const playingRef = useRef(playing);
   const timeRef = useRef(timeSec);
@@ -322,7 +343,9 @@ export default function App() {
     });
     setAssetStatus({ ...assets.status });
 
+    stage.setSeed(seqSeed);
     stage.setSimulation(createSimulation(sceneIdRef.current), assets);
+    setSeqSummary(stage.getActiveSequenceSummary());
     assets.hydrateFromIndexedDb().catch((err) => {
       setLoadError(err instanceof Error ? err.message : String(err));
     });
@@ -465,20 +488,22 @@ export default function App() {
     };
   }, [drawLiveScene22Hud]);
 
-  // Switch scene simulation immediately when sceneId or Cinematic Mix changes
+  // Switch scene simulation immediately when sceneId, Cinematic Mix, or seqSeed changes
   useEffect(() => {
     if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
     const t = timeRef.current;
     const targetScene = mixEnabled ? evaluateMixAt(mixPlan, t).cut.sceneId : sceneId;
+    stageRef.current.setSeed(seqSeed);
     stageRef.current.activateScene(
       targetScene,
       () => createSimulation(targetScene),
       assetsRef.current,
     );
+    setSeqSummary(stageRef.current.getActiveSequenceSummary());
     if (targetScene === 22) {
       drawLiveScene22Hud(t);
     }
-  }, [sceneId, mixEnabled, mixPlan, drawLiveScene22Hud]);
+  }, [sceneId, mixEnabled, mixPlan, seqSeed, drawLiveScene22Hud]);
 
   useEffect(() => {
     audioRef.current?.setSoundEnabled(soundOn);
@@ -489,18 +514,18 @@ export default function App() {
   }, [qualityMode]);
 
   useEffect(() => {
-    if (!renderOpen || exportRes !== '8k') {
-      setEightKProbe(null);
+    if (!renderOpen || (exportRes !== '4k' && exportRes !== '8k')) {
+      setHighResProbe(null);
       return;
     }
     let canceled = false;
-    probe8kExportCapability(stageRef.current, exportFps).then((probe) => {
-      if (!canceled) setEightKProbe(probe);
+    probeHighResExportCapability(stageRef.current, exportRes, exportContainer, exportFps).then((probe) => {
+      if (!canceled) setHighResProbe(probe);
     });
     return () => {
       canceled = true;
     };
-  }, [renderOpen, exportRes, exportFps]);
+  }, [renderOpen, exportRes, exportContainer, exportFps]);
 
   // Keyboard shortcuts: 1-9 & 0 (10), [ / ] step scene, Space play/pause, R restart, V camera mode, H/C/Esc clean mode
   useEffect(() => {
@@ -569,6 +594,10 @@ export default function App() {
 
   const handleStartVideoRender = useCallback(async () => {
     if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    if ((exportRes === '4k' || exportRes === '8k') && !highResConfirmed) {
+      setExportNotice(`Confirm ${exportRes.toUpperCase()} render warning before starting native high-res export.`);
+      return;
+    }
     const wasPlaying = playingRef.current;
     const savedTime = timeRef.current;
     setPlaying(false);
@@ -582,11 +611,13 @@ export default function App() {
     setExportProgress({
       phase: 'preparing',
       frame: 0,
-      totalFrames: Math.ceil(TOTAL_DURATION * exportFps),
-      timeSec: 0,
+      totalFrames: effectiveTotalFrames,
+      timeSec: effectiveStartSec,
       percent: 0,
       sceneId: activeDisplaySceneId,
-      statusText: 'Initializing deterministic render...',
+      statusText: partialRenderEnabled
+        ? `Initializing partial render (${formatTimecode(effectiveStartSec)}–${formatTimecode(effectiveEndSec)})...`
+        : 'Initializing Mediabunny deterministic render...',
     });
 
     try {
@@ -598,7 +629,10 @@ export default function App() {
         cameraMode,
         mixPlan,
         resolution: exportRes,
+        container: exportContainer,
         fps: exportFps,
+        startSec: effectiveStartSec,
+        endSec: effectiveEndSec,
         createSimulation,
         signal: abort.signal,
         onProgress: (info) => setExportProgress(info),
@@ -618,7 +652,7 @@ export default function App() {
       audioRef.current?.syncMedia(savedTime, wasPlaying);
       setPlaying(wasPlaying);
     }
-  }, [exportTarget, sceneId, cameraMode, mixPlan, exportRes, exportFps, activeDisplaySceneId]);
+  }, [exportTarget, sceneId, cameraMode, mixPlan, exportRes, exportContainer, exportFps, partialRenderEnabled, effectiveStartSec, effectiveEndSec, effectiveTotalFrames, highResConfirmed, activeDisplaySceneId]);
 
   const handleRenderStill = useCallback(async () => {
     if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
@@ -995,6 +1029,10 @@ export default function App() {
     },
   ];
   const missingSlots = assetChecklist.filter((item) => !item.ok);
+  const exactMissingReport = useMemo(() => {
+    void assetStatus;
+    return assetsRef.current?.getMissingAssetReport('all') ?? { missingCritical: [], missingRecommended: [] };
+  }, [assetStatus]);
 
   return (
     <div
@@ -1084,15 +1122,17 @@ export default function App() {
             </div>
           )}
 
-          {/* Plain Missing-Slots Notice Strip (Hidden in Clean Mode) */}
-          {!cleanMode && !hideMissingBar && !assetsOpen && missingSlots.length > 0 && (
-            <div className="absolute bottom-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-3 rounded border border-amber-500/45 bg-zinc-950/90 px-3 py-1.5 text-[11px] text-amber-100 shadow-lg backdrop-blur-sm">
+          {/* Plain Missing-Assets Notice Strip with Exact Filenames (Hidden in Clean Mode) */}
+          {!cleanMode && !hideMissingBar && !assetsOpen && (exactMissingReport.missingCritical.length > 0 || missingSlots.length > 0) && (
+            <div className="absolute bottom-2.5 left-2.5 right-2.5 z-30 flex items-center justify-between gap-3 rounded border border-amber-500/45 bg-zinc-950/92 px-3 py-1.5 text-[11px] text-amber-100 shadow-lg backdrop-blur-sm">
               <div className="min-w-0 truncate">
                 <span className="font-semibold text-amber-300">
-                  Missing Slots ({missingSlots.length}):
+                  Missing Assets ({exactMissingReport.missingCritical.length > 0 ? exactMissingReport.missingCritical.length : missingSlots.length}):
                 </span>{' '}
-                <span className="text-zinc-200">
-                  {missingSlots.map((m) => m.label).join(', ')}
+                <span className="text-zinc-200 font-mono text-[10px]">
+                  {exactMissingReport.missingCritical.length > 0
+                    ? exactMissingReport.missingCritical.join(', ')
+                    : missingSlots.map((m) => m.label).join(', ')}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -1238,10 +1278,49 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {/* Seeded Sequence Generator Control + Beat List Toggle */}
+              <div className="flex items-center gap-1 rounded bg-zinc-900 px-1.5 py-0.5">
+                <span className="text-[10px] uppercase tracking-wide text-zinc-400">Seed</span>
+                <input
+                  type="number"
+                  aria-label="Sequence seed"
+                  value={seqSeed}
+                  onChange={(e) => setSeqSeed(normalizeSeed(parseInt(e.target.value, 10)))}
+                  className="w-[60px] rounded bg-zinc-950 px-1.5 py-0.5 text-[11px] font-mono-tabular text-zinc-100 outline-none focus:ring-1 focus:ring-sky-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setSeqSeed(randomSeed())}
+                  title="Generate a brand-new seeded sequence order (no two plays identical)"
+                  className="flex items-center gap-1 rounded bg-sky-400/90 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-950 hover:bg-sky-300"
+                >
+                  <Shuffle className="h-3 w-3" />
+                  <span>New Seed</span>
+                </button>
+                {seqSummary && seqSummary.beats.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAssetsOpen(false);
+                      setRenderOpen(false);
+                      setSeqBeatsOpen((v) => !v);
+                    }}
+                    title="Inspect active seeded sequence beats"
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                      seqBeatsOpen
+                        ? 'bg-zinc-200 text-zinc-950'
+                        : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
+                    }`}
+                  >
+                    Beats ({seqSummary.beats.length})
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 onClick={handleToggleMix}
-                title="Automatic bar-aligned Cinematic Mix across all 23 rooms"
+                title="Automatic bar-aligned Cinematic Mix across rooms"
                 className={`flex items-center gap-1.5 px-2.5 py-1 text-xs rounded transition-colors whitespace-nowrap shrink-0 ${
                   mixEnabled
                     ? 'bg-amber-300 text-zinc-950 font-medium'
@@ -1360,6 +1439,42 @@ export default function App() {
             </div>
           </div>
 
+          {/* Seeded Active Sequence Beats Panel */}
+          {seqBeatsOpen && seqSummary && (
+            <div className="absolute bottom-[92px] left-4 z-30 w-[440px] max-w-[calc(100vw-2rem)] rounded-lg border border-zinc-800 bg-zinc-950 p-3.5 text-xs text-zinc-200 shadow-2xl">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="font-medium text-sky-300">
+                  Active Sequence — Seed #{seqSummary.seed} ({seqSummary.beats.length} beats)
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSeqSeed(randomSeed())}
+                    className="rounded bg-sky-400 px-2 py-0.5 text-[10px] font-semibold text-zinc-950 hover:bg-sky-300"
+                  >
+                    New Seed
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSeqBeatsOpen(false)}
+                    aria-label="Close beats panel"
+                    className="rounded p-1 text-zinc-400 hover:bg-zinc-900 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+              <ol className="max-h-56 space-y-1 overflow-y-auto pr-1 text-[11px] font-mono text-zinc-300">
+                {seqSummary.beats.map((b, i) => (
+                  <li key={`${i}-${b}`} className="rounded bg-zinc-900/75 px-2 py-1">
+                    <span className="mr-1.5 text-sky-400">{String(i + 1).padStart(2, '0')}.</span>
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
           {/* Unified Multi-File Assets Loader + IndexedDB Cache Drawer */}
           {assetsOpen && (
             <div className="absolute bottom-[92px] right-4 z-30 w-[680px] max-w-[calc(100vw-2rem)] rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-300 shadow-2xl">
@@ -1411,6 +1526,24 @@ export default function App() {
                   onChange={(e) => handleMultiFiles(e.target.files)}
                 />
               </label>
+
+              {exactMissingReport.missingCritical.length > 0 && (
+                <div className="mb-2.5 rounded border border-red-500/45 bg-red-950/35 px-2.5 py-2 text-[11px]">
+                  <div className="mb-1 flex items-center justify-between font-semibold text-red-200">
+                    <span>Missing Exact Filenames ({exactMissingReport.missingCritical.length})</span>
+                    <span className="font-normal text-[10px] text-red-200/80">
+                      Load via flat zip or multi-file drop
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1 font-mono text-[10px] text-red-100">
+                    {exactMissingReport.missingCritical.map((fname) => (
+                      <span key={fname} className="rounded bg-red-900/60 px-1.5 py-0.5">
+                        {fname}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {missingSlots.length > 0 ? (
                 <div className="mb-2.5 rounded border border-amber-500/45 bg-amber-950/30 px-2.5 py-2 text-[11px]">
@@ -1508,7 +1641,7 @@ export default function App() {
             <div className="absolute bottom-[92px] right-4 z-30 w-[390px] rounded-lg border border-zinc-800 bg-zinc-950 p-4 text-xs text-zinc-300 shadow-2xl">
               <div className="mb-3 flex items-center justify-between">
                 <span className="font-medium text-zinc-100">
-                  Deterministic Render (WebM / PNG)
+                  Mediabunny Studio Render ({exportContainer.toUpperCase()} / PNG)
                 </span>
                 <button
                   type="button"
@@ -1521,43 +1654,227 @@ export default function App() {
               </div>
 
               <div className="space-y-3">
-                <div>
-                  <div className="mb-1 text-[11px] text-zinc-400">Target</div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      disabled={isRendering}
-                      onClick={() => setExportTarget('scene')}
-                      className={`rounded px-2.5 py-1.5 text-left transition-colors ${
-                        exportTarget === 'scene'
-                          ? 'bg-zinc-100 text-zinc-950 font-medium'
-                          : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                      }`}
-                    >
-                      Scene {sceneId}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isRendering}
-                      onClick={() => setExportTarget('mix')}
-                      className={`rounded px-2.5 py-1.5 text-left transition-colors ${
-                        exportTarget === 'mix'
-                          ? 'bg-amber-300 text-zinc-950 font-medium'
-                          : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
-                      }`}
-                    >
-                      Cinematic Mix #{mixSeed}
-                    </button>
+                {exactMissingReport.missingCritical.length > 0 && (
+                  <div className="rounded border border-amber-500/50 bg-amber-950/35 px-2.5 py-1.5 text-[10px] text-amber-200">
+                    <span className="font-semibold">Missing before render:</span>{' '}
+                    <span className="font-mono">{exactMissingReport.missingCritical.join(', ')}</span>
                   </div>
-                </div>
+                )}
 
                 <div className="grid grid-cols-[1.45fr_1fr] gap-2">
                   <div>
+                    <div className="mb-1 text-[11px] text-zinc-400">Target</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        disabled={isRendering}
+                        onClick={() => setExportTarget('scene')}
+                        className={`rounded px-2 py-1.5 text-left transition-colors ${
+                          exportTarget === 'scene'
+                            ? 'bg-zinc-100 text-zinc-950 font-medium'
+                            : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                        }`}
+                      >
+                        Scene {sceneId}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRendering}
+                        onClick={() => setExportTarget('mix')}
+                        className={`rounded px-2 py-1.5 text-left transition-colors ${
+                          exportTarget === 'mix'
+                            ? 'bg-amber-300 text-zinc-950 font-medium'
+                            : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                        }`}
+                      >
+                        Mix #{mixSeed}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1 text-[11px] text-zinc-400">Format</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(['mp4', 'webm'] as const).map((fmt) => (
+                        <button
+                          key={fmt}
+                          type="button"
+                          disabled={isRendering}
+                          onClick={() => setExportContainer(fmt)}
+                          className={`rounded px-2 py-1.5 text-center uppercase ${
+                            exportContainer === fmt
+                              ? 'bg-emerald-400 text-zinc-950 font-semibold'
+                              : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                          }`}
+                        >
+                          {fmt}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Partial / Clip Range Controls */}
+                <div className="space-y-2 rounded border border-zinc-800/80 bg-zinc-900/50 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[11px] text-zinc-400">Clip Range</div>
+                    <div className="grid grid-cols-2 gap-1 text-[11px]">
+                      <button
+                        type="button"
+                        disabled={isRendering}
+                        onClick={() => setPartialRenderEnabled(false)}
+                        className={`rounded px-2 py-0.5 transition-colors ${
+                          !partialRenderEnabled
+                            ? 'bg-zinc-200 text-zinc-950 font-medium'
+                            : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                        }`}
+                      >
+                        Full ({formatTimecode(TOTAL_DURATION)})
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRendering}
+                        onClick={() => setPartialRenderEnabled(true)}
+                        className={`rounded px-2 py-0.5 transition-colors ${
+                          partialRenderEnabled
+                            ? 'bg-amber-300 text-zinc-950 font-medium'
+                            : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
+                        }`}
+                      >
+                        Partial Range
+                      </button>
+                    </div>
+                  </div>
+
+                  {partialRenderEnabled && (
+                    <div className="space-y-2 pt-0.5">
+                      <div className="grid grid-cols-3 gap-1 text-[10px]">
+                        <button
+                          type="button"
+                          disabled={isRendering}
+                          onClick={() => {
+                            setRenderStartSec(0);
+                            setRenderEndSec(42);
+                          }}
+                          className="rounded bg-zinc-800 px-1.5 py-1 text-zinc-200 hover:bg-zinc-700"
+                        >
+                          Intro (0:00–0:42)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRendering}
+                          onClick={() => {
+                            const s = Math.max(0, Math.min(TOTAL_DURATION - 1, Math.round(timeSec)));
+                            setRenderStartSec(s);
+                            setRenderEndSec(Math.min(TOTAL_DURATION, s + 15));
+                          }}
+                          className="rounded bg-zinc-800 px-1.5 py-1 text-zinc-200 hover:bg-zinc-700"
+                        >
+                          Playhead (+15s)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRendering}
+                          onClick={() => {
+                            const s = Math.max(0, Math.round(timeSec) - 12);
+                            const e = Math.min(TOTAL_DURATION, Math.max(s + 1, Math.round(timeSec) + 12));
+                            setRenderStartSec(s);
+                            setRenderEndSec(e);
+                          }}
+                          className="rounded bg-zinc-800 px-1.5 py-1 text-zinc-200 hover:bg-zinc-700"
+                        >
+                          Window (±12s)
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                            <span>Start (s)</span>
+                            <button
+                              type="button"
+                              disabled={isRendering}
+                              onClick={() => {
+                                const next = Math.max(0, Math.min(TOTAL_DURATION - 0.5, Number(timeSec.toFixed(1))));
+                                setRenderStartSec(next);
+                                if (renderEndSec <= next + 0.5) {
+                                  setRenderEndSec(Math.min(TOTAL_DURATION, Number((next + 10).toFixed(1))));
+                                }
+                              }}
+                              className="text-amber-300 hover:underline"
+                            >
+                              Set In ({formatTimecode(timeSec)})
+                            </button>
+                          </div>
+                          <input
+                            type="number"
+                            min={0}
+                            max={TOTAL_DURATION - 0.5}
+                            step={0.5}
+                            disabled={isRendering}
+                            value={renderStartSec}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (!Number.isFinite(v)) return;
+                              const clamped = Math.max(0, Math.min(TOTAL_DURATION - 0.5, v));
+                              setRenderStartSec(clamped);
+                              if (renderEndSec <= clamped + 0.5) {
+                                setRenderEndSec(Math.min(TOTAL_DURATION, clamped + 1));
+                              }
+                            }}
+                            aria-label="Partial render start seconds"
+                            className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono-tabular text-zinc-100"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[10px] text-zinc-400">
+                            <span>End (s)</span>
+                            <button
+                              type="button"
+                              disabled={isRendering}
+                              onClick={() => {
+                                const next = Math.max(renderStartSec + 0.5, Math.min(TOTAL_DURATION, Number(timeSec.toFixed(1))));
+                                setRenderEndSec(next);
+                              }}
+                              className="text-amber-300 hover:underline"
+                            >
+                              Set Out ({formatTimecode(timeSec)})
+                            </button>
+                          </div>
+                          <input
+                            type="number"
+                            min={0.5}
+                            max={TOTAL_DURATION}
+                            step={0.5}
+                            disabled={isRendering}
+                            value={renderEndSec}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              if (!Number.isFinite(v)) return;
+                              setRenderEndSec(Math.max(renderStartSec + 0.5, Math.min(TOTAL_DURATION, v)));
+                            }}
+                            aria-label="Partial render end seconds"
+                            className="w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 font-mono-tabular text-zinc-100"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="font-mono-tabular text-[10px] text-zinc-400">
+                        Slice: {formatTimecode(effectiveStartSec)} → {formatTimecode(effectiveEndSec)} ·{' '}
+                        {effectiveDurationSec.toFixed(1)}s ({effectiveTotalFrames.toLocaleString()} frames)
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-[1.65fr_1fr] gap-2">
+                  <div>
                     <div className="mb-1 text-[11px] text-zinc-400">Resolution</div>
-                    <div className="grid grid-cols-3 gap-1">
+                    <div className="grid grid-cols-4 gap-1">
                       {([
                         { id: '720p', label: '720p', title: '960×720 (4:3 native)' },
                         { id: '1080p', label: '1080p', title: '1440×1080 (4:3 native)' },
+                        { id: '4k', label: '4K', title: '3840×2160 native (GPU intensive)' },
                         { id: '8k', label: '8K', title: '7680×4320 native (no fake upscaling)' },
                       ] as const).map((res) => (
                         <button
@@ -1565,10 +1882,13 @@ export default function App() {
                           type="button"
                           title={res.title}
                           disabled={isRendering}
-                          onClick={() => setExportRes(res.id)}
+                          onClick={() => {
+                            setExportRes(res.id);
+                            setHighResConfirmed(res.id !== '4k' && res.id !== '8k');
+                          }}
                           className={`rounded px-1.5 py-1 text-center ${
                             exportRes === res.id
-                              ? res.id === '8k'
+                              ? res.id === '8k' || res.id === '4k'
                                 ? 'bg-amber-300 text-black font-medium'
                                 : 'bg-zinc-200 text-black font-medium'
                               : 'bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
@@ -1601,17 +1921,28 @@ export default function App() {
                   </div>
                 </div>
 
-                {exportRes === '8k' && (
+                {(exportRes === '4k' || exportRes === '8k') && (
                   <div
-                    className={`rounded px-2.5 py-1.5 text-[11px] ${
-                      eightKProbe?.videoWarning || eightKProbe?.warning
+                    className={`space-y-1.5 rounded px-2.5 py-2 text-[11px] ${
+                      highResProbe?.videoWarning || highResProbe?.warning
                         ? 'border border-amber-500/50 bg-amber-950/40 text-amber-200'
                         : 'border border-zinc-800 bg-zinc-900/70 text-zinc-300'
                     }`}
                   >
-                    {eightKProbe?.videoWarning ??
-                      eightKProbe?.warning ??
-                      'Native 7680×4320 deterministic render (no fake upscaling). Falls back plainly to 1080p if GPU/memory cannot allocate 8K.'}
+                    <div>
+                      {highResProbe?.videoWarning ??
+                        highResProbe?.warning ??
+                        `Native ${exportRes.toUpperCase()} deterministic render uses heavy VRAM and falls back plainly to 1080p if GPU memory fails.`}
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-1.5 text-[10px] font-medium text-amber-100">
+                      <input
+                        type="checkbox"
+                        checked={highResConfirmed}
+                        onChange={(e) => setHighResConfirmed(e.target.checked)}
+                        className="accent-amber-300"
+                      />
+                      <span>Confirm heavy {exportRes.toUpperCase()} render (slow on low-VRAM GPUs)</span>
+                    </label>
                   </div>
                 )}
 
@@ -1705,12 +2036,20 @@ export default function App() {
                       <div className="text-emerald-300/80">
                         {exportResult.width}×{exportResult.height} · {exportResult.fps}fps ·{' '}
                         {exportResult.codec} · {(exportResult.byteSize / (1024 * 1024)).toFixed(1)} MB
+                        {exportResult.durationSec < TOTAL_DURATION - 0.5
+                          ? ` · ${formatTimecode(exportResult.startSec)}–${formatTimecode(exportResult.endSec)}`
+                          : ''}
                       </div>
                       <div className="text-emerald-300/80">{exportResult.audioNote}</div>
                     </div>
                     {exportResult.fallbackWarning && (
                       <div className="rounded border border-amber-500/50 bg-amber-950/40 px-2.5 py-1.5 text-[11px] text-amber-200">
                         {exportResult.fallbackWarning}
+                      </div>
+                    )}
+                    {exportResult.missingAssetsWarning && (
+                      <div className="rounded border border-amber-500/50 bg-amber-950/40 px-2.5 py-1.5 text-[11px] font-mono text-amber-200">
+                        {exportResult.missingAssetsWarning}
                       </div>
                     )}
                   </div>

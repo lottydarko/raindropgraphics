@@ -161,19 +161,49 @@ function createMarqueeLottyTexture(): THREE.CanvasTexture {
   cv.width = 512;
   cv.height = 144;
   const ctx = cv.getContext('2d')!;
-  ctx.fillStyle = '#180b36';
+  ctx.fillStyle = '#070203';
   ctx.fillRect(0, 0, 512, 144);
-  ctx.strokeStyle = '#ff3ca8';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, 496, 128);
-  ctx.strokeStyle = '#ffd23f';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(16, 16, 480, 112);
-  ctx.fillStyle = '#ff8fe0';
-  ctx.font = '900 84px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('LOTTY', 256, 76);
+
+  // Sample Graduate block letterforms into a crisp red dot-matrix LED scoreboard buffer
+  const mask = document.createElement('canvas');
+  mask.width = 512;
+  mask.height = 144;
+  const mctx = mask.getContext('2d')!;
+  mctx.fillStyle = '#000';
+  mctx.fillRect(0, 0, 512, 144);
+  mctx.fillStyle = '#fff';
+  mctx.font = '700 92px "Graduate", Impact, "Arial Black", sans-serif';
+  mctx.textAlign = 'center';
+  mctx.textBaseline = 'middle';
+  mctx.fillText('LOTTY', 256, 74);
+  const px = mctx.getImageData(0, 0, 512, 144).data;
+
+  const step = 6;
+  for (let y = 6; y < 140; y += step) {
+    for (let x = 6; x < 508; x += step) {
+      const lit = px[(y * 512 + x) * 4] > 110;
+      const border = x <= 14 || x >= 496 || y <= 14 || y >= 128;
+      if (lit || border) {
+        ctx.fillStyle = 'rgba(255, 36, 16, 0.34)';
+        ctx.beginPath();
+        ctx.arc(x, y, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = lit ? '#ff2a12' : '#d8160c';
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = lit ? '#ff7648' : '#ff2a12';
+        ctx.beginPath();
+        ctx.arc(x, y, 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#180608';
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -318,6 +348,7 @@ export class CommercialSimulation implements RoomSimulation {
   private phoneLedMats: THREE.MeshBasicMaterial[] = [];
   private malletPivot = new THREE.Group();
   private rockingBoxGroup = new THREE.Group();
+  private marqueeShaderMat: THREE.ShaderMaterial | null = null;
 
   private rainWinCtx!: CanvasRenderingContext2D;
   private rainWinTex!: THREE.CanvasTexture;
@@ -596,7 +627,41 @@ export class CommercialSimulation implements RoomSimulation {
     archBase.position.set(0, 0.225, -0.02);
     archGroup.add(archBase);
 
-    const marqueeMat = new THREE.MeshBasicMaterial({ map: marqueeTex });
+    const marqueeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: marqueeTex },
+        uTime: { value: 0 },
+        uBeat: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform float uTime;
+        uniform float uBeat;
+        varying vec2 vUv;
+        void main() {
+          vec4 tex = texture2D(uMap, vUv);
+          float colWave = 0.65 + 0.55 * pow(0.5 + 0.5 * sin(vUv.x * 16.0 - uTime * 8.5), 2.0);
+          float blinkPulse = 0.85 + 0.35 * pow(0.5 + 0.5 * sin(uTime * 6.2), 4.0) + 0.25 * uBeat;
+          vec2 bDist = min(vUv, 1.0 - vUv);
+          bool onBorder = bDist.x < 0.032 || bDist.y < 0.085;
+          vec3 col = tex.rgb * colWave * blinkPulse;
+          if (onBorder) {
+            float idx = floor(vUv.x * 40.0) + floor(vUv.y * 14.0);
+            float chase = step(0.35, fract(idx / 3.0 - uTime * 4.5));
+            col = max(col, vec3(1.0, 0.10, 0.03) * chase * (0.9 + 0.3 * uBeat));
+          }
+          gl_FragColor = vec4(clamp(col, 0.0, 1.0), tex.a);
+        }
+      `,
+    });
+    this.marqueeShaderMat = marqueeMat;
     const marqueeSign = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 0.66), marqueeMat);
     marqueeSign.position.set(0, 2.92, 0.05);
     archGroup.add(marqueeSign);
@@ -1599,6 +1664,10 @@ export class CommercialSimulation implements RoomSimulation {
       const wave = 0.5 + 0.5 * Math.sin(t * 10 - i * 0.7);
       bm.emissiveIntensity = (0.65 + wave * 0.6 + song.climaxFactor * 1.4) * (1 - lampEndDim * 0.7);
     });
+    if (this.marqueeShaderMat) {
+      this.marqueeShaderMat.uniforms.uTime.value = t;
+      this.marqueeShaderMat.uniforms.uBeat.value = song.beatPulse;
+    }
 
     // 1:18 Studio Confetti Shower; rests on floor at ending
     const showConfetti = t >= 72.5;

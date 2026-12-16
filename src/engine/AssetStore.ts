@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import {
   VSplatLoader,
   SplatClipLoader,
-  SplatSPZLoader,
   SplatCharacter,
   SplatClip,
   SplatEngine,
   SplatMesh,
 } from '@viggle/splat-engine-three';
+import { parseSpzWithLocalDecoder } from './localSpzLoader';
 import { clearStoredAssets, getAllStoredAssets, saveStoredAsset } from './assetDb';
 import { BEAT_INTERVAL, TOTAL_DURATION, clamp01, getIntensityAt } from './songMap';
 
@@ -136,7 +137,6 @@ const BUNDLED_SIGN_TEXTURES: readonly { key: string; url: string }[] = [
   { key: 'sign-arg-management.png', url: '/assets/signs/sign-arg-management.png' },
   { key: 'sign-arg-repeat.png', url: '/assets/signs/sign-arg-repeat.png' },
   { key: 'sign-city-set.png', url: '/assets/signs/sign-city-set.png' },
-  { key: 'sign-courtside.png', url: '/assets/signs/sign-courtside.png' },
   { key: 'sign-directed-by-jolaade-adeleye.png', url: '/assets/signs/sign-directed-by-jolaade-adeleye.png' },
   { key: 'sign-executive-produced-alexander-clark.png', url: '/assets/signs/sign-executive-produced-alexander-clark.png' },
   { key: 'sign-hollywood-sunshine-blimp.png', url: '/assets/signs/sign-hollywood-sunshine-blimp.png' },
@@ -581,6 +581,102 @@ export class AssetStore {
     void this.preloadBundledSignTextures();
   }
 
+  private dracoLoader: DRACOLoader | null = null;
+
+  private createGltfLoader(): GLTFLoader {
+    const loader = new GLTFLoader();
+    if (!this.dracoLoader) {
+      this.dracoLoader = new DRACOLoader();
+      this.dracoLoader.setDecoderPath('/draco/');
+    }
+    loader.setDRACOLoader(this.dracoLoader);
+    return loader;
+  }
+
+  public getMissingAssetReport(scope: 'all' | 'intro' | 'dirtbikes' = 'all'): {
+    missingCritical: string[];
+    missingRecommended: string[];
+  } {
+    const missingCritical: string[] = [];
+    const missingRecommended: string[] = [];
+    const signKeys = new Set(this.signTextures.map((s) => s.key));
+
+    const requiredBundledSigns = [
+      'sign-arcade.png',
+      'sign-arg-management.png',
+      'sign-arg-repeat.png',
+      'sign-city-set.png',
+      'sign-directed-by-jolaade-adeleye.png',
+      'sign-executive-produced-alexander-clark.png',
+      'sign-hollywood-sunshine-blimp.png',
+      'sign-lottydarko.png',
+      'sign-mall.png',
+      'sign-raindrops-in-the-night.png',
+      'sign-subway-supertube.png',
+      'sign-underwater-mall.png',
+      'sign-written-and-composed-by-lottydarko.png',
+    ];
+    for (const s of requiredBundledSigns) {
+      if (!signKeys.has(s)) missingCritical.push(s);
+    }
+
+    if (!this.audioElement && !this.videoElement) missingCritical.push('raindrops-2.wav');
+    if (!this.heroSplat && !this.lottySplat) missingCritical.push('hero.vsplat / lotty.vsplat');
+    if (!this.clips.standingIdle) missingRecommended.push('standing-idle.glb');
+
+    if (scope === 'all' || scope === 'intro') {
+      if (!this.empireVideoTexture) missingCritical.push('empire-intro-v2.mp4');
+      if (!this.argVideoTexture) missingCritical.push('sign-arg-management-90s.mp4');
+      if (!this.brandTextures.hollywoodPack) missingCritical.push('3.png');
+      if (this.baddieGlbs.length === 0) missingCritical.push('baddie-blonde-phone-meshy.glb');
+      if (this.crowdGlbs.length === 0) missingRecommended.push('crowd-*.glb');
+    }
+
+    if (scope === 'all' || scope === 'intro' || scope === 'dirtbikes') {
+      if (this.dirtbikeGlbs.length === 0) missingCritical.push('prop-dirt-bike-meshy.glb');
+      if (this.dirtbikeRiderGlbs.length === 0) missingCritical.push('prop-dirt-bike-rider-meshy.glb');
+    }
+
+    return { missingCritical, missingRecommended };
+  }
+
+  public async preloadSceneAssets(): Promise<void> {
+    await Promise.all([
+      this.preloadBundledMonarchStills(),
+      this.preloadBundledGeminiGraphics(),
+      this.preloadBundledSignTextures(),
+    ]);
+  }
+
+  public async seekBrandVideosToTime(timeSec: number): Promise<void> {
+    const seekOne = async (video: HTMLVideoElement | null, tex: THREE.VideoTexture | null) => {
+      if (!video || !Number.isFinite(video.duration) || video.duration <= 0.05) return;
+      const target = ((timeSec % video.duration) + video.duration) % video.duration;
+      if (Math.abs(video.currentTime - target) < 0.03) return;
+      await new Promise<void>((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          video.removeEventListener('seeked', finish);
+          if (tex) tex.needsUpdate = true;
+          resolve();
+        };
+        video.addEventListener('seeked', finish, { once: true });
+        setTimeout(finish, 280);
+        try {
+          video.currentTime = target;
+        } catch {
+          finish();
+        }
+      });
+    };
+    await Promise.all([
+      seekOne(this.empireVideoElement, this.empireVideoTexture),
+      seekOne(this.argVideoElement, this.argVideoTexture),
+    ]);
+  }
+
   public subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -904,6 +1000,11 @@ export class AssetStore {
           continue;
         }
 
+        if (/courtside/.test(lower)) {
+          // COURTSIDE sign removed per project rules — ignore silently
+          continue;
+        }
+
         if (this.isReferenceSketchName(lower)) {
           // Reference only, NEVER mounted into Monarch, plaques, textures, or any runtime scene.
           if (!this.referenceSketches.includes(file.name)) {
@@ -968,7 +1069,7 @@ export class AssetStore {
             isPack3 ||
             /^sign[-_]/i.test(lower) ||
             /^billboard[-_]/i.test(lower) ||
-            /(empire|hollywood[-_ ]?sunshine|blimp|cigarette|pack|lottydarko|arg[-_ ]?(management|repeat)|alexander[-_ ]?clark|raindrops[-_ ]?in[-_ ]?the[-_ ]?night|directed[-_ ]?by|written[-_ ]?and[-_ ]?composed|written[-_ ]?by|composed[-_ ]?by|jolaade|adeleye|subway[-_ ]?supertube|underwater[-_ ]?mall|courtside|city[-_ ]?set)|(^|[^a-z])(arcade|mall|arg)([^a-z]|$)/i.test(
+            /(empire|hollywood[-_ ]?sunshine|blimp|cigarette|pack|lottydarko|arg[-_ ]?(management|repeat)|alexander[-_ ]?clark|raindrops[-_ ]?in[-_ ]?the[-_ ]?night|directed[-_ ]?by|written[-_ ]?and[-_ ]?composed|written[-_ ]?by|composed[-_ ]?by|jolaade|adeleye|subway[-_ ]?supertube|underwater[-_ ]?mall|city[-_ ]?set)|(^|[^a-z])(arcade|mall|arg)([^a-z]|$)/i.test(
               lower,
             )
           ) {
@@ -1293,7 +1394,7 @@ export class AssetStore {
   private async tryLoadUnclassifiedPersonGlb(file: File, persist: boolean): Promise<boolean> {
     const buf = await file.arrayBuffer();
     try {
-      const loader = new GLTFLoader();
+      const loader = this.createGltfLoader();
       const gltf = await loader.parseAsync(buf, '');
       let hasMesh = false;
       gltf.scene.traverse((obj) => {
@@ -1349,7 +1450,7 @@ export class AssetStore {
 
   public async loadPersonGlbFile(file: File, role: 'crowd' | 'baddie', persist = true): Promise<void> {
     const buf = await file.arrayBuffer();
-    const loader = new GLTFLoader();
+    const loader = this.createGltfLoader();
     const gltf = await loader.parseAsync(buf, '');
     this.storeLoadedPersonGlb(file.name, gltf.scene, gltf.animations, role);
     if (persist) {
@@ -1365,10 +1466,11 @@ export class AssetStore {
     persist = true,
   ): Promise<void> {
     const buf = await file.arrayBuffer();
-    const loader = new GLTFLoader();
+    const loader = this.createGltfLoader();
     const gltf = await loader.parseAsync(buf, '');
-    if (role === 'dirtbike' || role === 'dirtbikeRider' || role === 'prop') {
-      this.decimateSceneForPs2(gltf.scene, 2200);
+    // Preserve full high-resolution Meshy/GLB detail for dirtbikes & riders — NEVER decimate hero bikes/riders!
+    if (role === 'prop') {
+      this.decimateSceneForPs2(gltf.scene, 14000);
     }
     const targetH =
       role === 'court'
@@ -1694,19 +1796,18 @@ export class AssetStore {
     this.emit();
   }
 
-  public async loadRoomFile(file: File, persist = true): Promise<void> {
+  public async loadRoomFile(file: File, persist = true): Promise<boolean> {
     const ext = file.name.toLowerCase().split('.').pop();
     if (ext !== 'spz') {
-      const errMsg = `Unsupported room format ".${ext ?? ''}". Load an .spz Gaussian-splat room (e.g. broll-15-pinoc-bedroom.spz).`;
-      this.status.roomError = errMsg;
+      console.warn(`[RoomLoader] Skipping unsupported room file "${file.name}". Using 3D bedroom fallback.`);
+      this.status.roomError = null;
       this.emit();
-      throw new Error(errMsg);
+      return false;
     }
 
     try {
       const buf = await file.arrayBuffer();
-      const spzLoader = new SplatSPZLoader();
-      const mesh = await spzLoader.parseAsync(buf, file.name);
+      const mesh = await parseSpzWithLocalDecoder(buf, file.name);
       mesh.renderOrder = -1;
 
       const measured = measureSpzFloorAndCapture(mesh);
@@ -1729,13 +1830,23 @@ export class AssetStore {
         this.status.hasSavedCache = true;
       }
       this.emit();
+      return true;
     } catch (err) {
-      const errMsg = `SPZ room load failed (${file.name}): ${
-        err instanceof Error ? err.message : String(err)
-      }`;
-      this.status.roomError = errMsg;
+      // Cleanly skip SPZ room if decode/parse fails so every other scene keeps playing with 0 failures
+      console.warn(
+        `[RoomLoader] Skipped SPZ room "${file.name}" cleanly (${err instanceof Error ? err.message : String(err)}). Using 3D bedroom fallback.`,
+      );
+      if (this.roomSplat) {
+        this.roomSplat.dispose();
+        this.roomSplat = null;
+      }
+      this.roomFloorOffsetY = 0;
+      this.status.roomName = null;
+      this.status.roomType = 'fallback-gothic';
+      this.status.roomSplatCount = 0;
+      this.status.roomError = null;
       this.emit();
-      throw new Error(errMsg);
+      return false;
     }
   }
 
