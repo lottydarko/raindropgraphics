@@ -468,11 +468,11 @@ export function runRealismCheck(opts: {
       where: 'AssetStore',
     });
   }
-  if (sceneId === 26 && !assets.empireStudio.maskImg && !assets.empireStudio.alphaImg) {
+  if (sceneId === 26 && !assets.empireStudio.glb && !assets.empireStudio.maskImg && !assets.empireStudio.alphaImg) {
     problems.push({
       code: 'ASSETS',
-      objectName: 'empire-logo-mask-2048.png / empire-logo-alpha-2048.png',
-      whatIsWrong: 'missing EMPIRE studio alpha/mask shape authority',
+      objectName: 'empire-logo-3d.glb / empire-logo-mask-2048.png / empire-logo-alpha-2048.png',
+      whatIsWrong: 'missing EMPIRE studio 3D GLB or alpha/mask shape authority',
       where: 'Scene 26 (EMPIRE 3D)',
     });
   }

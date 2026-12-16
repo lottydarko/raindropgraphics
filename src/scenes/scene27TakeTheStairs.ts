@@ -82,6 +82,8 @@ export class TakeTheStairsSimulation implements RoomSimulation {
   private camRef: THREE.PerspectiveCamera | null = null;
   private origCamFar = 120;
   private lastAssetSig = '';
+  private disposed = false;
+  private scoreboardRedraw: (() => void) | null = null;
 
   private disposableGeos: THREE.BufferGeometry[] = [];
   private disposableMats: THREE.Material[] = [];
@@ -93,6 +95,8 @@ export class TakeTheStairsSimulation implements RoomSimulation {
     renderer: THREE.WebGLRenderer,
     assets: AssetStore,
   ): void {
+    this.disposed = false;
+    this.scoreboardRedraw = null;
     this.scene = scene;
     this.camRef = camera;
     this.origCamFar = camera.far;
@@ -106,6 +110,10 @@ export class TakeTheStairsSimulation implements RoomSimulation {
 
     this.peopleSlots = [];
     const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    document.fonts?.ready.then(() => {
+      if (this.disposed) return;
+      this.scoreboardRedraw?.();
+    });
 
     // Cool obsidian fill + warm key + dark crimson architectural rim
     this.root.add(new THREE.HemisphereLight(0x3e4552, 0x0b0a0c, 0.85));
@@ -368,21 +376,21 @@ export class TakeTheStairsSimulation implements RoomSimulation {
 
     if (this.camRef) {
       if (cyc < 12.0) {
-        // Ascent up the 28-step stairwell (`z: -1.2 -> -18.0`, `y: 1.75 -> 8.95`) with subtle walking step bob
-        const u = smoothstep(0.0, 1.0, cyc / 12.0);
-        const stepBob = Math.sin(cyc * 7.2) * 0.045;
-        const swayX = Math.sin(cyc * 1.6) * 0.14;
+        // Swift continuous ascent up the 28-step stairwell (`z: -1.2 -> -18.2`, `y: 1.85 -> 8.95`) with subtle banking rotation
+        const u = cyc / 12.0;
+        const stepBob = Math.sin(cyc * 7.2) * 0.04;
+        const swayX = Math.sin(cyc * 1.45) * 0.14;
         const camZ = THREE.MathUtils.lerp(-1.2, -18.2, u);
         const camY = THREE.MathUtils.lerp(1.85, 8.95, u) + stepBob;
         this.camRef.position.set(swayX, camY, camZ);
         this.camRef.lookAt(0.25 * Math.sin(u * Math.PI), camY + 0.35, camZ - 7.5);
+        this.camRef.rotateZ(THREE.MathUtils.degToRad(Math.sin(u * Math.PI * 2.0) * 6.5));
         this.camRef.fov = 48;
       } else {
         // Rooftop portico arrival framing "TAKE THE STAIRS" digital marquee whole & uncropped
         const u = clamp01((cyc - 12.0) / 12.0);
-        const move = smoothstep(0.0, 0.55, u);
-        const camZ = THREE.MathUtils.lerp(-18.2, -19.6, move);
-        const camY = THREE.MathUtils.lerp(8.95, 9.65, move) + Math.sin(t * 0.85) * 0.025;
+        const camZ = THREE.MathUtils.lerp(-18.2, -19.6, smoothstep(0.0, 0.65, u));
+        const camY = THREE.MathUtils.lerp(8.95, 9.65, smoothstep(0.0, 0.65, u)) + Math.sin(t * 0.85) * 0.025;
         this.camRef.position.set(Math.sin(t * 0.4) * 0.14, camY, camZ);
         this.camRef.lookAt(0, 11.45, -31.8);
         this.camRef.fov = 44;
@@ -441,23 +449,67 @@ export class TakeTheStairsSimulation implements RoomSimulation {
   }
 
   private createScoreboardTexture(text: string, maxAniso: number): THREE.CanvasTexture {
+    const W = 1024;
+    const H = 256;
     const cv = document.createElement('canvas');
-    cv.width = 1024;
-    cv.height = 256;
+    cv.width = W;
+    cv.height = H;
     const ctx = cv.getContext('2d')!;
-    ctx.fillStyle = '#050102';
-    ctx.fillRect(0, 0, 1024, 256);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ff2214';
-    ctx.font = 'bold 88px "IBM Plex Mono", monospace';
-    ctx.fillText(text, 512, 128, 940);
+    const mask = document.createElement('canvas');
+    mask.width = W;
+    mask.height = H;
+    const mctx = mask.getContext('2d')!;
 
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.rotation = 0;
     tex.anisotropy = maxAniso;
     this.disposableTexs.push(tex);
+
+    const drawScoreboard = () => {
+      if (this.disposed) return;
+      ctx.fillStyle = '#050102';
+      ctx.fillRect(0, 0, W, H);
+
+      mctx.fillStyle = '#000';
+      mctx.fillRect(0, 0, W, H);
+      mctx.fillStyle = '#fff';
+      mctx.textAlign = 'center';
+      mctx.textBaseline = 'middle';
+      mctx.font = '700 94px "Graduate", Impact, "Arial Black", sans-serif';
+      mctx.fillText(text, W * 0.5, H * 0.51, W - 76);
+
+      const px = mctx.getImageData(0, 0, W, H).data;
+      const step = 6;
+      for (let y = 5; y < H - 4; y += step) {
+        for (let x = 5; x < W - 4; x += step) {
+          const lit = px[(y * W + x) * 4] > 105;
+          if (lit) {
+            ctx.fillStyle = 'rgba(255, 34, 16, 0.34)';
+            ctx.beginPath();
+            ctx.arc(x, y, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ff2612';
+            ctx.beginPath();
+            ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ff7446';
+            ctx.beginPath();
+            ctx.arc(x, y, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#140406';
+            ctx.beginPath();
+            ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      tex.needsUpdate = true;
+    };
+
+    drawScoreboard();
+    this.scoreboardRedraw = drawScoreboard;
     return tex;
   }
 
@@ -547,6 +599,8 @@ export class TakeTheStairsSimulation implements RoomSimulation {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.scoreboardRedraw = null;
     if (this.camRef) {
       this.camRef.far = this.origCamFar;
       this.camRef.updateProjectionMatrix();

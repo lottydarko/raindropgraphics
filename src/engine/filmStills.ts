@@ -146,7 +146,7 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
   24: [
     { role: 'wide', timeSec: introTimeForSplineU(0.18), pos: [4.2, 1.5, -104.0], look: [-2.4, 2.0, -132.0], mm: 20, aperture: 0.32, exposure: 1.15, keyMult: 1.22, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.65, liftMult: 0.5 },
     { role: 'hero', timeSec: introTimeForSplineU(0.36), pos: [0.0, 22.55, -250.5], look: [0.0, 22.8, -272.0], mm: 25, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.5, liftMult: 0.5 },
-    { role: 'close', timeSec: introTimeForSplineU(0.93), pos: [0.0, 11.4, -661.5], look: [0.0, 12.2, -686.0], mm: 23, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.55, liftMult: 0.5 },
+    { role: 'close', timeSec: introTimeForSplineU(0.92), pos: [0.0, 11.4, -761.5], look: [0.0, 12.2, -786.0], mm: 23, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   ],
   25: [
     { role: 'wide', timeSec: 1.6, pos: [-5.4, 1.75, 62.5], look: [0.0, 0.9, 55.5], mm: 24, aperture: 0.32, exposure: 1.2, keyMult: 1.28, fillMult: 0.65, contrast: 1.1, sat: 1.14, halation: 1.85, liftMult: 0.5 },
@@ -154,9 +154,9 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'close', timeSec: 18.2, pos: [6.8, 59.8, -66.5], look: [0.0, 56.5, -77.5], mm: 26, aperture: 0.5, exposure: 1.22, keyMult: 1.3, fillMult: 0.58, contrast: 1.12, sat: 1.14, halation: 1.95, liftMult: 0.48 },
   ],
   26: [
-    { role: 'wide', timeSec: 4.5, pos: [0.0, 0.0, 10.6], look: [0.0, 0.0, 0.0], mm: 30, aperture: 0.02, exposure: 1.08, keyMult: 1.15, fillMult: 0.15, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
-    { role: 'hero', timeSec: 6.0, pos: [0.0, 0.0, 9.0], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.02, exposure: 1.08, keyMult: 1.15, fillMult: 0.15, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
-    { role: 'close', timeSec: 9.2, pos: [0.85, 0.18, 7.2], look: [0.0, 0.0, 0.0], mm: 36, aperture: 0.02, exposure: 1.1, keyMult: 1.2, fillMult: 0.14, contrast: 1.06, sat: 1.0, halation: 1.15, liftMult: 0.0 },
+    { role: 'wide', timeSec: 0.6, pos: [0.0, 0.0, 9.5], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.18, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
+    { role: 'hero', timeSec: 2.75, pos: [0.0, 0.04, 9.2], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.15, liftMult: 0.0 },
+    { role: 'close', timeSec: 10.8, pos: [0.0, 0.0, 8.95], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.06, sat: 1.0, halation: 1.15, liftMult: 0.0 },
   ],
   27: [
     { role: 'wide', timeSec: 5.5, pos: [0.1, 4.9, -8.5], look: [0.2, 5.4, -17.5], mm: 26, aperture: 0.14, exposure: 1.06, keyMult: 1.18, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
@@ -184,58 +184,58 @@ export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
   },
   {
     id: '03-subway-supertube',
-    label: 'Subway Supertube',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.45), pos: [0.0, 14.1, -315.0], look: [0.0, 14.4, -335.0], mm: 24, aperture: 0.04, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.5, liftMult: 0.5 },
+    label: 'Subway Supertube Side-Mount',
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.48), pos: [-1.05, -6.0, -342.0], look: [-3.3, -6.1, -372.0], mm: 22, rollDeg: 17, aperture: 0.06, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.5, liftMult: 0.5 },
   },
   {
     id: '04-hollywood-sunshine-blimp',
     label: 'Hollywood Sunshine 3D Blimp (Scoreboard LED)',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.778), pos: [-1.8, 40.2, -511.5], look: [-0.8, 40.2, -540.0], mm: 24, aperture: 0.04, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.55, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.778), pos: [-1.8, 40.2, -611.5], look: [-0.8, 40.2, -640.0], mm: 24, aperture: 0.04, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
     id: '05-alexander-clark-exec-prod',
     label: 'Executive Produced by Alexander Clark',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.80), pos: [0.0, 13.55, -547.0], look: [0.0, 13.8, -566.5], mm: 25, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.80), pos: [0.0, 13.55, -647.0], look: [0.0, 13.8, -666.5], mm: 25, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
     id: '06-arena-stage-lotty',
     label: 'Grounded Lotty Arena & Crowd Surf',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.825), pos: [4.8, 3.8, -571.0], look: [0.0, 2.6, -576.0], mm: 24, aperture: 0.16, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.65, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.825), pos: [4.8, 3.8, -671.0], look: [0.0, 2.6, -676.0], mm: 24, aperture: 0.16, exposure: 1.16, keyMult: 1.22, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.65, liftMult: 0.5 },
   },
   {
     id: '07-lottydarko',
     label: 'lottydarko',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.85), pos: [-4.2, 4.95, -586.5], look: [-4.2, 5.2, -601.0], mm: 26, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.85), pos: [-4.2, 4.95, -686.5], look: [-4.2, 5.2, -701.0], mm: 26, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
     id: '08-directed-by-jolaade-adeleye',
     label: 'Directed by Jolaade Adeleye',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.865), pos: [4.2, 4.95, -601.5], look: [4.2, 5.2, -616.5], mm: 25, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.865), pos: [4.2, 4.95, -701.5], look: [4.2, 5.2, -716.5], mm: 25, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
     id: '09-written-and-composed-by-lottydarko',
     label: 'Written and Composed by lottydarko',
-    spec: { role: 'hero', timeSec: introTimeForSplineU(0.88), pos: [-4.2, 4.95, -618.5], look: [-4.2, 5.2, -634.0], mm: 25, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
+    spec: { role: 'hero', timeSec: introTimeForSplineU(0.88), pos: [-4.2, 4.95, -718.5], look: [-4.2, 5.2, -734.0], mm: 25, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.7, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
     id: '10-vip-baddie-booth',
     label: 'VIP Dinner Booth Baddie',
-    spec: { role: 'close', timeSec: introTimeForSplineU(0.898), pos: [3.65, 1.95, -637.4], look: [5.95, 1.48, -640.8], mm: 28, aperture: 0.24, exposure: 1.18, keyMult: 1.24, fillMult: 0.72, contrast: 1.1, sat: 1.12, halation: 1.65, liftMult: 0.5 },
+    spec: { role: 'close', timeSec: introTimeForSplineU(0.898), pos: [3.65, 1.95, -737.4], look: [5.95, 1.48, -740.8], mm: 28, aperture: 0.24, exposure: 1.18, keyMult: 1.24, fillMult: 0.72, contrast: 1.1, sat: 1.12, halation: 1.65, liftMult: 0.5 },
   },
   {
     id: '11-basketball-hoops',
     label: 'Streetball Arena Hoops',
-    spec: { role: 'wide', timeSec: introTimeForSplineU(0.912), pos: [4.6, 2.7, -649.0], look: [0.0, 2.6, -660.0], mm: 24, aperture: 0.14, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.09, sat: 1.12, halation: 1.6, liftMult: 0.5 },
+    spec: { role: 'wide', timeSec: introTimeForSplineU(0.912), pos: [4.6, 2.7, -749.0], look: [0.0, 2.6, -760.0], mm: 24, aperture: 0.14, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.09, sat: 1.12, halation: 1.6, liftMult: 0.5 },
   },
   {
     id: '12-raindrops-in-the-night',
     label: 'Raindrops in the Night',
-    spec: { role: 'wide', timeSec: introTimeForSplineU(0.935), pos: [0.0, 11.4, -661.5], look: [0.0, 12.2, -686.0], mm: 23, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.72, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
+    spec: { role: 'wide', timeSec: introTimeForSplineU(0.935), pos: [0.0, 11.4, -761.5], look: [0.0, 12.2, -786.0], mm: 23, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.72, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
     id: '13-crt-tv-eye-room',
-    label: 'CRT TV Static -> Eye Room',
-    spec: { role: 'wide', timeSec: introTimeForSplineU(0.985), pos: [0.0, 1.75, -727.2], look: [0.0, 1.9, -736.5], mm: 28, aperture: 0.16, exposure: 1.16, keyMult: 1.22, fillMult: 0.5, contrast: 1.12, sat: 1.05, halation: 1.8, liftMult: 0.3 },
+    label: 'Dark Apartment Window -> Eye Room',
+    spec: { role: 'wide', timeSec: introTimeForSplineU(0.985), pos: [0.0, 1.75, -829.2], look: [0.0, 1.9, -838.5], mm: 28, aperture: 0.16, exposure: 1.16, keyMult: 1.22, fillMult: 0.5, contrast: 1.12, sat: 1.05, halation: 1.8, liftMult: 0.3 },
   },
 ];
 

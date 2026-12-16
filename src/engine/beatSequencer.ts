@@ -126,19 +126,19 @@ const INTRO_OPENERS: BeatTemplate[] = [
     category: 'intro',
     allowedCameras: ['wide_establishing', 'low_hero_angle'],
     stunts: ['ascending_glaze', 'stair_bank'],
-    durationWeight: 2.2,
+    durationWeight: 2.0,
     makeWaypoints: (cam, _r, rng) => {
       const side = rng() > 0.5 ? 1 : -1;
       return cam === 'low_hero_angle'
         ? [
-            { u: 0, pos: [side * 0.6, 40.0, 11.8], look: [0, 44.2, 0.0], mm: 20, rollDeg: 0 },
-            { u: 0.5, pos: [side * 0.25, 46.8, 2.0], look: [0, 48.2, -7.8], mm: 19, rollDeg: 0 },
-            { u: 1, pos: [0, 52.8, -5.8], look: [0, 45.2, -14.2], mm: 18, rollDeg: 0 },
+            { u: 0, pos: [side * 0.7, 39.8, 12.2], look: [0, 44.5, 0.0], mm: 20, rollDeg: 0 },
+            { u: 0.5, pos: [side * -0.9, 46.8, 2.2], look: [0, 48.6, -7.8], mm: 19, rollDeg: side * 14 },
+            { u: 1, pos: [side * 0.4, 53.0, -5.8], look: [0, 45.6, -14.2], mm: 18, rollDeg: side * 22 },
           ]
         : [
-            { u: 0, pos: [0, 40.2, 12.2], look: [0, 44.0, 0.2], mm: 21, rollDeg: 0 },
-            { u: 0.5, pos: [side * 0.35, 47.0, 0.5], look: [0, 48.4, -7.8], mm: 19, rollDeg: 0 },
-            { u: 1, pos: [0, 52.8, -6.0], look: [0, 45.0, -14.2], mm: 18, rollDeg: 0 },
+            { u: 0, pos: [0, 40.0, 12.2], look: [0, 44.4, 0.2], mm: 21, rollDeg: 0 },
+            { u: 0.5, pos: [side * 1.1, 47.0, 0.5], look: [0, 48.6, -7.8], mm: 19, rollDeg: side * -14 },
+            { u: 1, pos: [side * -0.4, 53.0, -6.0], look: [0, 45.4, -14.2], mm: 18, rollDeg: side * -22 },
           ];
     },
   },
@@ -152,10 +152,10 @@ const INTRO_OPENERS: BeatTemplate[] = [
     makeWaypoints: (cam) => [
       {
         u: 0,
-        pos: [cam === 'top_down_plunge' ? 0.3 : -0.3, 29.8, -9.6],
+        pos: [cam === 'top_down_plunge' ? 0.9 : -0.9, 29.8, -9.6],
         look: [0, 19.5, -24.0],
         mm: 18,
-        rollDeg: 0,
+        rollDeg: cam === 'top_down_plunge' ? 16 : -16,
       },
     ],
   },
@@ -177,13 +177,13 @@ const STREET_STUNT_POOL: SlicedBeatTemplate[] = [
     durationWeight: 2.3,
     makeWaypoints: (cam, riderIdx, _rng, zStart = -24, zEnd = -92) => {
       const side = riderIdx % 2 === 0 ? -1 : 1;
-      const offsetX = cam === 'near_pov_follow' ? side * 0.92 : side * 2.1;
-      const y = cam === 'near_pov_follow' ? 1.62 : 1.44;
+      const offsetX = cam === 'near_pov_follow' ? side * 1.15 : side * 2.35;
+      const y = cam === 'near_pov_follow' ? 1.68 : 1.48;
       const zMid = (zStart + zEnd) * 0.5;
       return [
-        { u: 0, pos: [offsetX, y + 0.25, zStart], look: [0, 1.25, zStart - 18], mm: 24, rollDeg: 0, slowMo: 0.25 },
-        { u: 0.5, pos: [offsetX * 0.45, y + 0.06, zMid], look: [side * 0.3, 1.22, zMid - 20], mm: 26, rollDeg: side * 2.5, slowMo: 0.72 },
-        { u: 1, pos: [0, y + 0.2, zEnd], look: [0, 1.35, zEnd - 20], mm: 25, rollDeg: 0, slowMo: 0.4 },
+        { u: 0, pos: [offsetX, y + 0.25, zStart], look: [0, 1.25, zStart - 18], mm: 23, rollDeg: side * -14, slowMo: 0.25 },
+        { u: 0.5, pos: [offsetX * -0.55, y + 0.14, zMid], look: [side * 0.3, 1.25, zMid - 20], mm: 24, rollDeg: side * 20, slowMo: 0.55 },
+        { u: 1, pos: [side * 0.4, y + 0.25, zEnd], look: [0, 1.35, zEnd - 20], mm: 24, rollDeg: side * -10, slowMo: 0.35 },
       ];
     },
   },
@@ -199,14 +199,14 @@ const STREET_STUNT_POOL: SlicedBeatTemplate[] = [
       const zMid = (zStart + zEnd) * 0.5;
       return cam === 'wide_establishing'
         ? [
-            { u: 0, pos: [side * 3.4, 3.1, zStart], look: [0, 1.2, zStart - 22], mm: 23, rollDeg: 0, slowMo: 0.2 },
-            { u: 0.5, pos: [side * 1.4, 2.5, zMid], look: [side * 0.3, 1.2, zMid - 22], mm: 25, rollDeg: side * 2.5, slowMo: 0.68 },
-            { u: 1, pos: [0.2, 2.3, zEnd], look: [0, 2.4, zEnd - 20], mm: 24, rollDeg: 0, slowMo: 0.3 },
+            { u: 0, pos: [side * 3.6, 3.2, zStart], look: [0, 1.2, zStart - 22], mm: 22, rollDeg: side * 14, slowMo: 0.2 },
+            { u: 0.5, pos: [side * -2.0, 2.6, zMid], look: [side * 0.3, 1.2, zMid - 22], mm: 24, rollDeg: side * -18, slowMo: 0.5 },
+            { u: 1, pos: [side * 0.8, 2.4, zEnd], look: [0, 2.4, zEnd - 20], mm: 23, rollDeg: side * 10, slowMo: 0.3 },
           ]
         : [
-            { u: 0, pos: [side * 2.1, 1.9, zStart], look: [0, 1.2, zStart - 22], mm: 25, rollDeg: 0, slowMo: 0.3 },
-            { u: 0.5, pos: [side * 0.8, 1.75, zMid], look: [side * 0.4, 1.2, zMid - 22], mm: 26, rollDeg: side * 3, slowMo: 0.72 },
-            { u: 1, pos: [0, 2.3, zEnd], look: [0, 2.9, zEnd - 20], mm: 23, rollDeg: 0, slowMo: 0.3 },
+            { u: 0, pos: [side * 2.4, 1.95, zStart], look: [0, 1.2, zStart - 22], mm: 24, rollDeg: side * -16, slowMo: 0.3 },
+            { u: 0.5, pos: [side * -1.4, 1.85, zMid], look: [side * 0.4, 1.2, zMid - 22], mm: 24, rollDeg: side * 22, slowMo: 0.55 },
+            { u: 1, pos: [side * 0.4, 2.35, zEnd], look: [0, 2.9, zEnd - 20], mm: 22, rollDeg: 0, slowMo: 0.3 },
           ];
     },
   },
@@ -222,8 +222,9 @@ const STREET_STUNT_POOL: SlicedBeatTemplate[] = [
       const topH = cam === 'top_down_plunge' ? 27.2 : 24.4;
       const zMid = (zStart + zEnd) * 0.5;
       return [
-        { u: 0, pos: [side * 2.4, topH, zStart], look: [0, 23.0, zMid - 14], mm: 21, rollDeg: 0, slowMo: 0.62 },
-        { u: 1, pos: [0, 24.6, zEnd], look: [0, 22.6, zEnd - 20], mm: 22, rollDeg: 0, slowMo: 0.58 },
+        { u: 0, pos: [side * 2.8, topH, zStart], look: [0, 23.0, zMid - 14], mm: 21, rollDeg: side * 18, slowMo: 0.45 },
+        { u: 0.5, pos: [side * -1.8, topH + 1.4, zMid], look: [0, 23.2, zMid - 18], mm: 21, rollDeg: side * -22, slowMo: 0.45 },
+        { u: 1, pos: [0, 24.6, zEnd], look: [0, 22.6, zEnd - 20], mm: 22, rollDeg: 0, slowMo: 0.4 },
       ];
     },
   },
@@ -231,18 +232,20 @@ const STREET_STUNT_POOL: SlicedBeatTemplate[] = [
 
 const SUBWAY_BEAT: BeatTemplate = {
   id: 'subway_multi_station',
-  label: 'Long Subway Supertube Run',
+  label: 'Long Subway Supertube Side-Mount Chase',
   category: 'transit',
   allowedCameras: ['near_pov_follow', 'orbit_sweep', 'wide_establishing'],
-  stunts: ['express_train_skim', 'platform_commuters', 'cabin_window_glide'],
-  durationWeight: 3.1,
+  stunts: ['express_train_side_mount', 'platform_commuters', 'cabin_window_glide'],
+  durationWeight: 4.4,
   makeWaypoints: (cam) => {
-    const lateral = cam === 'wide_establishing' ? 1.1 : 0.6;
+    const sidePad = cam === 'wide_establishing' ? 0.35 : 0.0;
     return [
-      { u: 0, pos: [0.2, 1.8, -301.0], look: [0, -4.4, -326.0], mm: 20, rollDeg: 0, slowMo: 0.35 },
-      { u: 0.33, pos: [-lateral, -4.9, -320.0], look: [0, -4.6, -346.0], mm: 20, rollDeg: 0, slowMo: 0.55 },
-      { u: 0.66, pos: [lateral * 0.6, -5.0, -346.0], look: [0, -4.8, -370.0], mm: 21, rollDeg: 0, slowMo: 0.62 },
-      { u: 1, pos: [0, -5.2, -366.0], look: [0, -6.0, -388.0], mm: 20, rollDeg: 0, slowMo: 0.4 },
+      { u: 0.0, pos: [0.4, 1.8, -301.0], look: [-1.8, -4.8, -332.0], mm: 20, rollDeg: -10 },
+      // Angled action camera mounted just off the right flank of the train streaking forward (-Z)
+      { u: 0.28, pos: [-1.1 + sidePad, -6.15, -340.0], look: [-3.25, -6.05, -368.0], mm: 22, rollDeg: 18 },
+      { u: 0.62, pos: [-0.95 + sidePad, -5.85, -398.0], look: [-3.35, -6.15, -426.0], mm: 22, rollDeg: 16 },
+      { u: 0.85, pos: [1.45, -5.3, -440.0], look: [-2.1, -5.9, -464.0], mm: 21, rollDeg: -14 },
+      { u: 1.0, pos: [0.0, -5.4, -466.0], look: [0.0, -6.4, -496.0], mm: 20, rollDeg: 0 },
     ];
   },
 };
@@ -253,13 +256,13 @@ const UNDERWATER_BEAT: BeatTemplate = {
   category: 'transit',
   allowedCameras: ['orbit_sweep', 'wide_establishing'],
   stunts: ['caustic_arcade', 'escalator_skim'],
-  durationWeight: 2.3,
+  durationWeight: 2.2,
   makeWaypoints: (cam) => {
-    const s = cam === 'wide_establishing' ? 1.6 : 1.0;
+    const s = cam === 'wide_establishing' ? 1.85 : 1.25;
     return [
-      { u: 0, pos: [0, -6.4, -385.0], look: [0, -6.0, -408.0], mm: 20, rollDeg: 0, slowMo: 0.4 },
-      { u: 0.5, pos: [-s, -7.0, -404.0], look: [0.3, -5.4, -426.0], mm: 21, rollDeg: 0, slowMo: 0.65 },
-      { u: 1, pos: [0.4, -5.4, -424.0], look: [0, 8.2, -452.0], mm: 21, rollDeg: 0, slowMo: 0.25 },
+      { u: 0, pos: [0.6, -6.4, -485.0], look: [0, -6.0, -508.0], mm: 20, rollDeg: -14 },
+      { u: 0.5, pos: [-s, -6.8, -504.0], look: [0.3, -5.2, -526.0], mm: 21, rollDeg: 20 },
+      { u: 1, pos: [0.4, -4.2, -524.0], look: [0, 9.8, -552.0], mm: 21, rollDeg: 0 },
     ];
   },
 };
@@ -273,8 +276,9 @@ const AERIAL_SHOWCASE_POOL: BeatTemplate[] = [
     stunts: ['wing_bank', 'skyline_crest'],
     durationWeight: 1.9,
     makeWaypoints: (cam) => [
-      { u: 0, pos: [cam === 'orbit_sweep' ? -3.0 : -2.0, 29.8, -438.0], look: [0, 28.4, -456.0], mm: 21, rollDeg: 0, slowMo: 0.4 },
-      { u: 1, pos: [-1.0, 35.0, -445.0], look: [0, 29.5, -460.0], mm: 23, rollDeg: 0, slowMo: 0.6 },
+      { u: 0, pos: [cam === 'orbit_sweep' ? -3.4 : -2.2, 30.2, -538.0], look: [0, 29.2, -556.0], mm: 21, rollDeg: 0 },
+      { u: 0.5, pos: [1.8, 34.4, -542.0], look: [0, 32.0, -558.0], mm: 22, rollDeg: 24 },
+      { u: 1, pos: [-1.0, 38.6, -548.0], look: [0, 35.0, -562.0], mm: 22, rollDeg: -18 },
     ],
   },
   {
@@ -283,29 +287,30 @@ const AERIAL_SHOWCASE_POOL: BeatTemplate[] = [
     category: 'aerial',
     allowedCameras: ['orbit_sweep', 'wide_establishing'],
     stunts: ['cloud_breach', 'earth_orbit_arc', 'reentry_dive'],
-    durationWeight: 2.6,
+    durationWeight: 2.7,
     makeWaypoints: (_cam, _r, rng) => {
       const dir = rng() > 0.5 ? 1 : -1;
+      // Smooth sweeping upward climb -> full 360 barrel-orbit arc -> swift plunge down to blimp
       return [
-        { u: 0, pos: [dir * -6, 58, -462], look: [0, 112, -488], mm: 20, rollDeg: 0 },
-        { u: 0.25, pos: [dir * -28, 128, -460], look: [0, 144, -492], mm: 22, rollDeg: dir * 3 },
-        { u: 0.5, pos: [dir * -10, 146, -450], look: [0, 144, -492], mm: 24, rollDeg: 0, slowMo: 0.64 },
-        { u: 0.75, pos: [dir * 22, 134, -474], look: [0, 138, -502], mm: 23, rollDeg: dir * -2 },
-        { u: 1, pos: [dir * 6, 70, -504], look: [-1.5, 44, -536], mm: 21, rollDeg: 0 },
+        { u: 0, pos: [dir * -7, 58, -562], look: [0, 114, -588], mm: 20, rollDeg: 0 },
+        { u: 0.25, pos: [dir * -28, 128, -560], look: [0, 144, -592], mm: 22, rollDeg: dir * 115 },
+        { u: 0.5, pos: [dir * -8, 148, -550], look: [0, 144, -592], mm: 23, rollDeg: dir * 235 },
+        { u: 0.75, pos: [dir * 22, 134, -574], look: [0, 134, -602], mm: 22, rollDeg: dir * 340 },
+        { u: 1, pos: [dir * 6, 70, -604], look: [-1.5, 44, -636], mm: 21, rollDeg: dir * 360 },
       ];
     },
   },
 ];
 
-// Credits MUST always maintain clear frontal approach -> full-frame readable hold -> clean pass BESIDE the billboard
+// Credits MUST always maintain clear frontal approach -> full-frame readable pass -> clean pass BESIDE the billboard
 function makeCreditBeat(
   id: string,
   label: string,
   signPos: [number, number, number],
   camDist: number,
   passSideX: number,
-  mm = 27,
-  durationWeight = 2.4,
+  mm = 26,
+  durationWeight = 2.2,
 ): BeatTemplate {
   return {
     id,
@@ -315,50 +320,45 @@ function makeCreditBeat(
     stunts: ['readable_credit_hold'],
     durationWeight,
     makeWaypoints: (cam) => {
-      const camYawOff = cam === 'low_hero_angle' ? -passSideX * 0.35 : cam === 'wide_establishing' ? passSideX * 0.45 : passSideX * 0.25;
+      const camYawOff = cam === 'low_hero_angle' ? -passSideX * 0.4 : cam === 'wide_establishing' ? passSideX * 0.5 : passSideX * 0.3;
       const holdMm = cam === 'wide_establishing' ? Math.max(20, mm - 2) : mm;
       return [
-        // Clean wide approach with full billboard margin
         {
           u: 0.0,
-          pos: [signPos[0] + camYawOff, signPos[1] - 0.55, signPos[2] + camDist + 4.8],
+          pos: [signPos[0] + camYawOff, signPos[1] - 0.55, signPos[2] + camDist + 6.2],
           look: signPos,
           mm: holdMm - 2,
           rollDeg: 0,
-          slowMo: 0.55,
         },
-        // Center-aligned slow-mo hold frame: entire sign inside viewport with safe margins
         {
-          u: 0.55,
-          pos: [signPos[0], signPos[1] - 0.25, signPos[2] + camDist],
+          u: 0.5,
+          pos: [signPos[0] - camYawOff * 0.25, signPos[1] - 0.25, signPos[2] + camDist],
           look: signPos,
           mm: holdMm,
           rollDeg: 0,
-          slowMo: 0.84,
         },
-        // Pass smoothly BESIDE the billboard (never clipping through plane!)
         {
           u: 1.0,
           pos: [signPos[0] + passSideX, signPos[1] - 1.2, signPos[2] + 3.5],
           look: [signPos[0] + passSideX * 0.25, signPos[1] - 1.4, signPos[2] - 12.0],
           mm: holdMm - 3,
           rollDeg: 0,
-          slowMo: 0.25,
         },
       ];
     },
   };
 }
 
-// EMPIRE tower at (0, 22.8, -272) -> unobstructed from -250.5, passes cleanly beside tower on right (+11.2)
-// ARG tower centered in open avenue at (0.0, 14.8, -296.5) past empireTower's -278.8 rear face!
-// Blimp hovering in open sky at (-3.6..+3.6, 40.5, -540) with HOLLYWOOD SUNSHINE LED text only
-// Arena Stage + Alex Clark at (0, 13.8, -566.5)
-// lottydarko (-4.2, 5.2, -601), Directed by Jolaade Adeleye (4.2, 5.2, -616.5), Written & Composed (-4.2, 5.2, -634)
-// VIP Baddie booth at (5.8, 0, -640.5)
+// EMPIRE tower at (0, 22.8, -272)
+// ARG tower centered at (0.0, 14.8, -296.5) before extended Subway (`-302..-466`)
+// Blimp hovering at (0, 40.5, -640)
+// Arena Stage + Alex Clark at (0, 13.8, -666.5)
+// lottydarko (-4.2, 5.2, -701), Directed by Jolaade Adeleye (4.2, 5.2, -716.5), Written & Composed (-4.2, 5.2, -734)
+// VIP Baddie booth at (5.8, 0, -740.5), Court at -760, Raindrops Finale at -786
+// Dark Apartment Window portal at (0, 4.6, -804) -> CRT TV -> Eyeball Room (-838.2)
 
-const EMPIRE_CREDIT = makeCreditBeat('empire', 'EMPIRE Video Billboard', [0, 22.8, -272.0], 21.5, 11.2, 25, 2.6);
-const ARG_CREDIT = makeCreditBeat('arg', 'ARG Management Video Sign', [0.0, 14.8, -296.5], 16.0, -8.5, 25, 2.3);
+const EMPIRE_CREDIT = makeCreditBeat('empire', 'EMPIRE Video Billboard', [0, 22.8, -272.0], 21.5, 11.2, 25, 2.4);
+const ARG_CREDIT = makeCreditBeat('arg', 'ARG Management Video Sign', [0.0, 14.8, -296.5], 16.0, -8.5, 25, 2.1);
 
 const BLIMP_BEAT: BeatTemplate = {
   id: 'hollywood_blimp',
@@ -366,38 +366,35 @@ const BLIMP_BEAT: BeatTemplate = {
   category: 'credit',
   allowedCameras: ['slow_hold', 'wide_establishing'],
   stunts: ['airplane_wing_reveal', 'blimp_pass'],
-  durationWeight: 2.7,
+  durationWeight: 2.5,
   makeWaypoints: () => [
-    // Airplane window wing reveal
-    { u: 0.0, pos: [-9.2, 38.8, -512.0], look: [-1.0, 40.2, -538.0], mm: 22, rollDeg: -2, slowMo: 0.35 },
-    // Wide slow-mo hold framing the entire curved 3D blimp flank HOLLYWOOD SUNSHINE LED text
-    { u: 0.65, pos: [-1.8, 40.2, -511.5], look: [-0.8, 40.2, -540.0], mm: 24, rollDeg: 0, slowMo: 0.84 },
-    // Glide smoothly below/beside gondola toward arena show
-    { u: 1.0, pos: [-1.5, 26.5, -536.0], look: [0.0, 10.0, -562.0], mm: 22, rollDeg: 0, slowMo: 0.3 },
+    { u: 0.0, pos: [-9.2, 38.8, -612.0], look: [-1.0, 40.2, -638.0], mm: 22, rollDeg: 0 },
+    { u: 0.55, pos: [-1.8, 40.2, -611.5], look: [-0.8, 40.2, -640.0], mm: 24, rollDeg: 0 },
+    { u: 1.0, pos: [-1.5, 26.5, -636.0], look: [0.0, 10.0, -662.0], mm: 22, rollDeg: 0 },
   ],
 };
 
 const STAGE_CREDIT_AND_SHOW: BeatTemplate[] = [
-  makeCreditBeat('alexander_clark', 'Executive Produced by Alexander Clark', [0.0, 13.8, -566.5], 19.5, 7.8, 25, 2.4),
+  makeCreditBeat('alexander_clark', 'Executive Produced by Alexander Clark', [0.0, 13.8, -666.5], 19.5, 7.8, 25, 2.2),
   {
     id: 'arena_stage_crowd',
     label: 'Grounded Lotty Arena & Crowd Surf',
     category: 'stage',
     allowedCameras: ['low_hero_angle', 'orbit_sweep'],
     stunts: ['catwalk_performance', 'crowd_surf'],
-    durationWeight: 2.6,
+    durationWeight: 2.4,
     makeWaypoints: (cam) => [
-      { u: 0.0, pos: [cam === 'orbit_sweep' ? 4.4 : -4.2, 4.2, -555.5], look: [0.0, 3.0, -567.0], mm: 25, rollDeg: 0, slowMo: 0.72 },
-      { u: 0.65, pos: [cam === 'orbit_sweep' ? -4.8 : 4.8, 3.8, -571.0], look: [0.0, 2.6, -576.0], mm: 24, rollDeg: -2, slowMo: 0.72 },
-      { u: 1.0, pos: [0.0, 4.8, -585.5], look: [-1.5, 5.0, -601.0], mm: 24, rollDeg: 0, slowMo: 0.3 },
+      { u: 0.0, pos: [cam === 'orbit_sweep' ? 4.8 : -4.6, 4.4, -655.5], look: [0.0, 3.0, -667.0], mm: 24, rollDeg: cam === 'orbit_sweep' ? -12 : 12 },
+      { u: 0.55, pos: [cam === 'orbit_sweep' ? -5.0 : 5.0, 3.8, -671.0], look: [0.0, 2.6, -676.0], mm: 24, rollDeg: cam === 'orbit_sweep' ? 14 : -14 },
+      { u: 1.0, pos: [0.0, 4.8, -685.5], look: [-1.5, 5.0, -701.0], mm: 24, rollDeg: 0 },
     ],
   },
 ];
 
 const END_CREDITS_POOL: BeatTemplate[] = [
-  makeCreditBeat('lottydarko_sign', 'lottydarko Billboard', [-4.2, 5.2, -601.0], 14.5, 6.8, 26, 2.0),
-  makeCreditBeat('directed_by', 'Directed by Jolaade Adeleye', [4.2, 5.2, -616.5], 15.0, -6.8, 25, 2.3),
-  makeCreditBeat('written_composed', 'Written and Composed by lottydarko', [-4.2, 5.2, -634.0], 15.5, 6.8, 25, 2.3),
+  makeCreditBeat('lottydarko_sign', 'lottydarko Billboard', [-4.2, 5.2, -701.0], 14.5, 6.8, 26, 1.9),
+  makeCreditBeat('directed_by', 'Directed by Jolaade Adeleye', [4.2, 5.2, -716.5], 15.0, -6.8, 25, 2.1),
+  makeCreditBeat('written_composed', 'Written and Composed by lottydarko', [-4.2, 5.2, -734.0], 15.5, 6.8, 25, 2.1),
 ];
 
 const VIP_AND_COURT_BEAT: BeatTemplate[] = [
@@ -407,11 +404,11 @@ const VIP_AND_COURT_BEAT: BeatTemplate[] = [
     category: 'stage',
     allowedCameras: ['slow_hold'],
     stunts: ['single_phone_flash'],
-    durationWeight: 2.1,
+    durationWeight: 2.0,
     makeWaypoints: () => [
-      { u: 0.0, pos: [2.4, 2.25, -636.0], look: [5.8, 1.55, -640.5], mm: 28, rollDeg: 0, slowMo: 0.65 },
-      { u: 0.65, pos: [3.65, 1.95, -637.4], look: [5.95, 1.48, -640.8], mm: 28, rollDeg: 0, slowMo: 0.86 },
-      { u: 1.0, pos: [1.8, 2.4, -645.0], look: [0.0, 2.4, -660.0], mm: 24, rollDeg: 0, slowMo: 0.3 },
+      { u: 0.0, pos: [2.2, 2.25, -735.5], look: [5.8, 1.55, -740.5], mm: 27, rollDeg: -8 },
+      { u: 0.55, pos: [3.65, 1.95, -737.4], look: [5.95, 1.48, -740.8], mm: 27, rollDeg: 6 },
+      { u: 1.0, pos: [1.8, 2.4, -745.0], look: [0.0, 2.4, -760.0], mm: 24, rollDeg: 0 },
     ],
   },
   {
@@ -420,15 +417,14 @@ const VIP_AND_COURT_BEAT: BeatTemplate[] = [
     category: 'stunt',
     allowedCameras: ['wide_establishing', 'low_hero_angle'],
     stunts: ['court_fastbreak', 'rim_flyby'],
-    durationWeight: 1.8,
+    durationWeight: 1.7,
     makeWaypoints: (cam) => [
       {
         u: 0,
-        pos: [cam === 'low_hero_angle' ? -4.8 : 4.6, 2.7, -649.0],
-        look: [0.0, 2.6, -660.0],
+        pos: [cam === 'low_hero_angle' ? -5.0 : 4.8, 2.7, -749.0],
+        look: [0.0, 2.6, -760.0],
         mm: 24,
-        rollDeg: cam === 'low_hero_angle' ? -2 : 2,
-        slowMo: 0.58,
+        rollDeg: cam === 'low_hero_angle' ? -14 : 14,
       },
     ],
   },
@@ -437,30 +433,34 @@ const VIP_AND_COURT_BEAT: BeatTemplate[] = [
 const FINALE_AND_EYE_BEATS: BeatTemplate[] = [
   {
     id: 'raindrops_finale',
-    label: 'RAINDROPS IN THE NIGHT Title Skyline',
+    label: 'RAINDROPS IN THE NIGHT -> Dark Apartment Window',
     category: 'finale',
     allowedCameras: ['slow_hold'],
     stunts: ['title_monument_hold'],
-    durationWeight: 2.6,
+    durationWeight: 2.4,
     makeWaypoints: () => [
-      // Frame the ENTIRE RAINDROPS IN THE NIGHT billboard cleanly centered with generous side margins
-      { u: 0.0, pos: [0.0, 8.6, -658.0], look: [0.0, 12.2, -686.0], mm: 23, rollDeg: 0, slowMo: 0.72 },
-      { u: 0.65, pos: [0.0, 11.4, -661.5], look: [0.0, 12.2, -686.0], mm: 23, rollDeg: 0, slowMo: 0.86 },
-      // Cleanly glide BESIDE the billboard at x=-11.5 (NEVER through the sign or wall!) straight toward CRT door
-      { u: 1.0, pos: [-11.5, 6.2, -684.5], look: [0.0, 3.2, -714.0], mm: 22, rollDeg: 0, slowMo: 0.2 },
+      { u: 0.0, pos: [0.0, 8.6, -758.0], look: [0.0, 12.2, -786.0], mm: 23, rollDeg: 0 },
+      { u: 0.52, pos: [0.0, 11.4, -761.5], look: [0.0, 12.2, -786.0], mm: 23, rollDeg: 0 },
+      // Glide beside RAINDROPS sign toward the dark brick apartment building window ahead
+      { u: 1.0, pos: [-9.2, 5.4, -786.0], look: [0.0, 4.6, -804.0], mm: 22, rollDeg: 0 },
     ],
   },
   {
     id: 'tv_eye_room',
-    label: 'CRT TV Static -> Pitch-Black Eye Room',
+    label: 'Dark Apartment Window Entry -> Pitch-Black Eye Room',
     category: 'finale',
     allowedCameras: ['slow_hold'],
-    stunts: ['tv_static_morph'],
-    durationWeight: 2.4,
+    stunts: ['apartment_window_entry', 'tv_static_morph'],
+    durationWeight: 2.6,
     makeWaypoints: () => [
-      { u: 0.0, pos: [0.0, 3.1, -708.2], look: [0.0, 2.9, -716.0], mm: 27, rollDeg: 0, slowMo: 0.72 },
-      { u: 0.5, pos: [0.0, 2.8, -714.8], look: [0.0, 2.75, -732.0], mm: 24, rollDeg: 0, slowMo: 0.80 },
-      { u: 1.0, pos: [0.0, 1.75, -727.2], look: [0.0, 1.9, -736.5], mm: 28, rollDeg: 0, slowMo: 0.78 },
+      // Aim straight through open brick apartment window (0, 4.6, -804) into shadowed living room
+      { u: 0.0, pos: [0.0, 4.65, -797.5], look: [0.0, 4.2, -812.0], mm: 24, rollDeg: 0 },
+      // Glide cleanly through the open window jambs inside toward dimly lit CRT TV & doorway
+      { u: 0.36, pos: [0.0, 4.3, -805.0], look: [0.0, 3.25, -819.0], mm: 25, rollDeg: 0 },
+      // Pass smoothly right past the glowing CRT static inside the dark apartment doorway
+      { u: 0.68, pos: [0.75, 3.1, -816.2], look: [0.0, 2.25, -834.0], mm: 25, rollDeg: 0 },
+      // Settle cleanly into Pitch-Black Eyeball Room facing Lotty + staring eye wall (sets up Scene 1)
+      { u: 1.0, pos: [0.0, 1.75, -829.2], look: [0.0, 1.9, -838.5], mm: 28, rollDeg: 0 },
     ],
   },
 ];

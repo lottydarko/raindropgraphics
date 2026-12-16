@@ -266,7 +266,7 @@ export default function App() {
   const [exportTarget, setExportTarget] = useState<ExportTarget>('scene');
   const [exportRes, setExportRes] = useState<ExportResolution>('720p');
   const [exportContainer, setExportContainer] = useState<ExportContainer>('mp4');
-  const [exportFps, setExportFps] = useState<ExportFps>(30);
+  const [exportFps, setExportFps] = useState<ExportFps>(24);
   const [partialRenderEnabled, setPartialRenderEnabled] = useState<boolean>(false);
   const [renderStartSec, setRenderStartSec] = useState<number>(0);
   const [renderEndSec, setRenderEndSec] = useState<number>(42);

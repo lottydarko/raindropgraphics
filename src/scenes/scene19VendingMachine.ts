@@ -178,37 +178,37 @@ export class VendingMachineSimulation implements RoomSimulation {
     this.camera = camera;
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    scene.background = new THREE.Color(0x0b0e28);
-    scene.fog = new THREE.FogExp2(0x0d0b24, 0.028);
+    scene.background = new THREE.Color(0x050608);
+    scene.fog = new THREE.FogExp2(0x050608, 0.028);
 
     this.retroKit = createRetroMaterials(this.maxAniso);
     const D = this.disposables;
     D.push(this.retroKit);
 
-    const hemi = new THREE.HemisphereLight(0xc298ff, 0x161a42, 0.92);
+    const hemi = new THREE.HemisphereLight(0x8a9eb5, 0x10141c, 0.92);
     scene.add(hemi);
 
-    this.keyLight = new THREE.DirectionalLight(0xffe0f6, 1.38);
+    this.keyLight = new THREE.DirectionalLight(0xeef2f7, 1.38);
     this.keyLight.position.set(4.5, 8.2, 6.5);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.bias = -0.0005;
     scene.add(this.keyLight);
 
-    const rim = new THREE.DirectionalLight(0x8848ff, 0.85);
+    const rim = new THREE.DirectionalLight(0x4e6478, 0.85);
     rim.position.set(-5, 5, 4);
     scene.add(rim);
 
-    // Chromatic interior cabinet glow + pink/violet floor spill lights
-    this.cabinetGlowLight = new THREE.PointLight(0xff78d4, 4.6, 10.5, 1.15);
+    // Chromatic interior cabinet glow + crimson & cold-steel floor spill lights
+    this.cabinetGlowLight = new THREE.PointLight(0xd8882a, 4.6, 10.5, 1.15);
     this.cabinetGlowLight.position.set(-0.35, 3.3, 0.35);
     scene.add(this.cabinetGlowLight);
 
-    this.pinkWashLight = new THREE.PointLight(0xff2da4, 3.4, 9.5, 1.25);
+    this.pinkWashLight = new THREE.PointLight(0xb8101c, 3.4, 9.5, 1.25);
     this.pinkWashLight.position.set(-2.35, 2.2, 2.15);
     scene.add(this.pinkWashLight);
 
-    this.violetWashLight = new THREE.PointLight(0x9b3dff, 3.2, 9.5, 1.25);
+    this.violetWashLight = new THREE.PointLight(0x4e667e, 3.2, 9.5, 1.25);
     this.violetWashLight.position.set(2.35, 2.2, 2.15);
     scene.add(this.violetWashLight);
 

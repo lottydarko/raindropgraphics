@@ -36,9 +36,9 @@ export function buildProjectBlueprintPayload(
     scenes: SCENES.map((s) => ({ id: s.id, title: s.title })),
     realismRules: [
       'Zero purple/pink/magenta/violet lights, fog, skyboxes, or flat slabs anywhere',
-      'Pure black studio extrude EMPIRE 3D (Scene 26) traced directly from empire-logo-mask-2048.png / empire-logo-alpha-2048.png contours (never font/plane fallback)',
-      'Scene 27 is strictly Take The Stairs / TAKE THE STAIRS stairwell ascent + uncropped rooftop digital LED marquee',
-      'Scene 24 contains strictly 1 continuous 7-car MetroExpressTrain flush on SubwayBallastedTrack railTopY',
+      'EMPIRE 3D (Scene 26) loads empire-logo-3d.glb (or contour-traced 2048px mask/alpha) centered with full smooth 360-degree 3D rotation in #000000 black studio lighting',
+      'Scene 24 signs (lottydarko, Directed by Jolaade Adeleye, Raindrops in the Night) & Scene 27 (TAKE THE STAIRS) render crisp red dot-matrix "Graduate" basketball scoreboard LEDs',
+      'Scene 24 runs ONE 7-car MetroExpressTrain (-Z) inside an extended enclosed dark & dimly lit subway tunnel with scattered light seeping through train & wall cracks and an angled side-mounted chase shot, then enters through a dark apartment window into the Eye Room',
       'Buildings use world-unit upright UVs (rotation=0) with dark matte roof caps and grounded floor contact',
       'Realism Checker runs on load, scene switch, asset updates, and key C (SceneGraph Box3 verification)',
     ],

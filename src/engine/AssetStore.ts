@@ -96,6 +96,8 @@ export interface PbrTextureSet {
 }
 
 export interface EmpireStudioAssets {
+  glb: LoadedGlbModel | null;
+  glbName: string | null;
   alphaImg: HTMLImageElement | null;
   maskImg: HTMLImageElement | null;
   originalImg: HTMLImageElement | null;
@@ -156,12 +158,9 @@ const BUNDLED_SIGN_TEXTURES: readonly { key: string; url: string }[] = [
   { key: 'sign-arg-management.png', url: '/assets/signs/sign-arg-management.png' },
   { key: 'sign-arg-repeat.png', url: '/assets/signs/sign-arg-repeat.png' },
   { key: 'sign-city-set.png', url: '/assets/signs/sign-city-set.png' },
-  { key: 'sign-directed-by-jolaade-adeleye.png', url: '/assets/signs/sign-directed-by-jolaade-adeleye.png' },
   { key: 'sign-executive-produced-alexander-clark.png', url: '/assets/signs/sign-executive-produced-alexander-clark.png' },
   { key: 'sign-hollywood-sunshine-blimp.png', url: '/assets/signs/sign-hollywood-sunshine-blimp.png' },
-  { key: 'sign-lottydarko.png', url: '/assets/signs/sign-lottydarko.png' },
   { key: 'sign-mall.png', url: '/assets/signs/sign-mall.png' },
-  { key: 'sign-raindrops-in-the-night.png', url: '/assets/signs/sign-raindrops-in-the-night.png' },
   { key: 'sign-subway-supertube.png', url: '/assets/signs/sign-subway-supertube.png' },
   { key: 'sign-underwater-mall.png', url: '/assets/signs/sign-underwater-mall.png' },
   { key: 'sign-written-and-composed-by-lottydarko.png', url: '/assets/signs/sign-written-and-composed-by-lottydarko.png' },
@@ -555,6 +554,8 @@ export class AssetStore {
   public spriteTextures: NamedTextureEntry[] = [];
   public infraGlbs: Record<string, LoadedGlbModel> = {};
   public empireStudio: EmpireStudioAssets = {
+    glb: null,
+    glbName: null,
     alphaImg: null,
     maskImg: null,
     originalImg: null,
@@ -565,6 +566,9 @@ export class AssetStore {
   };
   public referenceSketches: string[] = [...BUNDLED_REFERENCE_SKETCHES];
   private monarchUrls: string[] = [];
+  private gltfResourceUrls = new Map<string, string>();
+  private gltfResourceBlobUrls: string[] = [];
+  private fileRelPaths = new WeakMap<File, string>();
   private empireVideoUrl: string | null = null;
   private argVideoUrl: string | null = null;
 
@@ -645,8 +649,97 @@ export class AssetStore {
 
   private dracoLoader: DRACOLoader | null = null;
 
+  private static readonly NEUTRAL_GLTF_TEXTURE_FALLBACK =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGO4cuUKAAT8An1D0+G7AAAAAElFTkSuQmCC';
+
+  private normalizeRelPath(rawPath: string): string {
+    let decoded = rawPath;
+    try {
+      decoded = decodeURIComponent(rawPath);
+    } catch {
+      // Keep rawPath if URI decoding fails
+    }
+    const parts: string[] = [];
+    for (const seg of decoded.replace(/\\/g, '/').split('/')) {
+      if (!seg || seg === '.') continue;
+      if (seg === '..') {
+        if (parts.length > 0) parts.pop();
+      } else {
+        parts.push(seg.toLowerCase());
+      }
+    }
+    return parts.join('/');
+  }
+
+  private getFileRelPath(file: File): string {
+    return (
+      this.fileRelPaths.get(file) ||
+      (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+      file.name
+    );
+  }
+
+  private getGltfBaseDir(file: File): string {
+    const clean = this.normalizeRelPath(this.getFileRelPath(file));
+    const idx = clean.lastIndexOf('/');
+    return idx >= 0 ? clean.slice(0, idx + 1) : '';
+  }
+
+  private registerGltfResource(relPath: string, blobUrl: string): void {
+    const clean = this.normalizeRelPath(relPath);
+    if (!clean) return;
+    this.gltfResourceUrls.set(clean, blobUrl);
+    const base = clean.split('/').pop() || clean;
+    if (base && !this.gltfResourceUrls.has(base)) {
+      this.gltfResourceUrls.set(base, blobUrl);
+    }
+  }
+
+  private resolveGltfResourceUrl(rawUrl: string): string | null {
+    const clean = this.normalizeRelPath(rawUrl);
+    if (!clean) return null;
+    const exact = this.gltfResourceUrls.get(clean);
+    if (exact) return exact;
+    for (const [k, blobUrl] of this.gltfResourceUrls.entries()) {
+      if (k === clean || k.endsWith('/' + clean)) {
+        return blobUrl;
+      }
+    }
+    const base = clean.split('/').pop() || clean;
+    const byBase = this.gltfResourceUrls.get(base);
+    if (byBase) return byBase;
+    for (const [k, blobUrl] of this.gltfResourceUrls.entries()) {
+      if (k.split('/').pop() === base) {
+        return blobUrl;
+      }
+    }
+    return null;
+  }
+
+  private isGltfCompanionResource(relLower: string, baseLower: string, ext: string): boolean {
+    if (ext === 'bin' || ext === 'ktx2') return true;
+    if (!/\.(png|jpg|jpeg|webp)$/i.test(baseLower)) return false;
+    if (/(^|\/)textures\//i.test(relLower)) return true;
+    return /^(colormap|color[-_ ]?map|palette|atlas|albedo|base[-_ ]?color|diffuse)([-_.]|$)/i.test(
+      baseLower,
+    );
+  }
+
   private createGltfLoader(): GLTFLoader {
-    const loader = new GLTFLoader();
+    const manager = new THREE.LoadingManager();
+    manager.setURLModifier((url) => {
+      if (/^(blob:|data:|https?:)/i.test(url) || url.startsWith('/draco/') || url.startsWith('/assets/')) {
+        return url;
+      }
+      const resolved = this.resolveGltfResourceUrl(url);
+      if (resolved) return resolved;
+      if (/\.(png|jpe?g|webp|gif|bmp)(\?.*)?$/i.test(url)) {
+        console.warn(`[AssetStore] Missing external GLTF texture "${url}"; using neutral fallback texture.`);
+        return AssetStore.NEUTRAL_GLTF_TEXTURE_FALLBACK;
+      }
+      return url;
+    });
+    const loader = new GLTFLoader(manager);
     if (!this.dracoLoader) {
       this.dracoLoader = new DRACOLoader();
       this.dracoLoader.setDecoderPath('/draco/');
@@ -730,12 +823,9 @@ export class AssetStore {
       'sign-arg-management.png',
       'sign-arg-repeat.png',
       'sign-city-set.png',
-      'sign-directed-by-jolaade-adeleye.png',
       'sign-executive-produced-alexander-clark.png',
       'sign-hollywood-sunshine-blimp.png',
-      'sign-lottydarko.png',
       'sign-mall.png',
-      'sign-raindrops-in-the-night.png',
       'sign-subway-supertube.png',
       'sign-underwater-mall.png',
       'sign-written-and-composed-by-lottydarko.png',
@@ -751,7 +841,9 @@ export class AssetStore {
     }
 
     if (scope === 'all' || scope === 'empire3d') {
-      if (!this.empireStudio.alphaImg) missingCritical.push('empire-logo-alpha-2048.png');
+      if (!this.empireStudio.glb && !this.empireStudio.alphaImg && !this.empireStudio.maskImg) {
+        missingCritical.push('empire-logo-3d.glb / empire-logo-alpha-2048.png');
+      }
       if (!this.empireStudio.maskImg) missingRecommended.push('empire-logo-mask-2048.png');
       if (!this.empireStudio.originalImg) missingRecommended.push('empire-logo-transparent-original.png');
     }
@@ -1088,7 +1180,15 @@ export class AssetStore {
       const records = await getAllStoredAssets();
       if (records.length > 0) {
         this.status.hasSavedCache = true;
-        const files = records.map((r) => new File([r.buffer], r.name, { type: r.type }));
+        const files = records.map((r) => {
+          const relPath = r.key.startsWith('gltf-res:') ? r.key.slice('gltf-res:'.length) : r.name;
+          const baseName = relPath.split('/').pop() || r.name;
+          const f = new File([r.buffer], baseName, { type: r.type });
+          if (relPath !== baseName) {
+            this.fileRelPaths.set(f, relPath);
+          }
+          return f;
+        });
         await this.loadAutoSortedFiles(files, false);
       }
     } catch {
@@ -1156,7 +1256,20 @@ export class AssetStore {
     const dirtbikeGlbQueue: File[] = [];
     const dirtbikeRiderGlbQueue: File[] = [];
     const courtGlbQueue: File[] = [];
+    const unclassifiedGlbQueue: File[] = [];
     const failures: FailedAssetEntry[] = [];
+
+    // Pre-register any images or GLTF binary/texture companions so GLTFLoader resolves external URIs (e.g. Textures/colormap.png)
+    for (const file of list) {
+      const rel = this.normalizeRelPath(this.getFileRelPath(file));
+      const base = file.name.toLowerCase();
+      const ext = base.split('.').pop() ?? '';
+      if (ext === 'bin' || ext === 'ktx2' || file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(base)) {
+        const blobUrl = URL.createObjectURL(file);
+        this.gltfResourceBlobUrls.push(blobUrl);
+        this.registerGltfResource(rel || base, blobUrl);
+      }
+    }
 
     for (const file of list) {
       try {
@@ -1203,12 +1316,15 @@ export class AssetStore {
           else if (slot === 'performance') await this.loadModelFile(file, 'performance', persist);
           else await this.loadModelFile(file, 'hero', persist);
         } else if (ext === 'glb' || ext === 'gltf') {
+          const isEmpireLogo3d = /empire[-_ ]?logo[-_ ]?3d|empire[-_ ]?3d/i.test(lower);
           const isBlueSinger = /(blue[-_ ]?dress|singer)/.test(lower);
           const isVipBaddie = !isBlueSinger && (lower.includes('baddie-blonde-phone-meshy') || lower.includes('baddie'));
           const isDirtbikeRider = /(dirt[-_ ]?bike[-_ ]?rider|dirtbike[-_ ]?rider|rider[-_ ]?meshy)/.test(lower);
           const isDirtbike = !isDirtbikeRider && /(dirt[-_ ]?bike|dirtbike|moto[-_ ]?bike|bmx)/.test(lower);
 
-          if (isVipBaddie) {
+          if (isEmpireLogo3d) {
+            await this.loadEmpireStudioGlbFile(file, persist);
+          } else if (isVipBaddie) {
             baddieGlbQueue.push(file);
           } else if (isBlueSinger) {
             // Blue-dress singer is NEVER VIP baddie — route cleanly to crowd singers/audience
@@ -1230,11 +1346,25 @@ export class AssetStore {
           } else if (lower.includes('character') || lower.includes('fallback-model')) {
             await this.loadModelFile(file, 'hero', persist);
           } else {
-            const handledAsMesh = await this.tryLoadUnclassifiedPersonGlb(file, persist);
-            if (!handledAsMesh) animQueue.push(file);
+            unclassifiedGlbQueue.push(file);
           }
         } else if (ext === 'json') {
           await this.loadJawJsonFile(file, persist);
+        } else if (
+          this.isGltfCompanionResource(this.normalizeRelPath(this.getFileRelPath(file)), lower, ext)
+        ) {
+          const relClean = this.normalizeRelPath(this.getFileRelPath(file)) || lower;
+          if (persist) {
+            const buf = await file.arrayBuffer();
+            await saveStoredAsset(
+              `gltf-res:${relClean}`,
+              file.name,
+              file.type || (ext === 'bin' ? 'application/octet-stream' : 'image/png'),
+              buf,
+            );
+            this.status.hasSavedCache = true;
+          }
+          continue;
         } else if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(lower)) {
           const isPack3 = /^3\.(png|jpg|jpeg|webp)$/i.test(lower);
           if (lower.includes('-bw')) {
@@ -1321,6 +1451,16 @@ export class AssetStore {
         try { await this.loadTypedGlbFile(f, 'court', persist); } catch (err) { failures.push({ name: f.name, reason: err instanceof Error ? err.message : String(err) }); }
       }
     }
+    if (unclassifiedGlbQueue.length > 0) {
+      for (const f of unclassifiedGlbQueue) {
+        try {
+          const handledAsMesh = await this.tryLoadUnclassifiedPersonGlb(f, persist);
+          if (!handledAsMesh) animQueue.push(f);
+        } catch (err) {
+          failures.push({ name: f.name, reason: err instanceof Error ? err.message : String(err) });
+        }
+      }
+    }
     if (animQueue.length > 0) {
       try { await this.loadAnimationFiles(animQueue, persist); } catch (err) { failures.push({ name: 'Animation clips', reason: err instanceof Error ? err.message : String(err) }); }
     }
@@ -1351,21 +1491,25 @@ export class AssetStore {
       }
       const baseName = rawPath.split('/').pop() || rawPath;
       const lower = baseName.toLowerCase();
-      if (!/\.(glb|gltf|vsplat|spz|jpg|jpeg|png|webp|mp3|wav|m4a|ogg|aac|mp4|mov|webm|m4v|json)$/i.test(lower)) {
+      if (!/\.(glb|gltf|bin|ktx2|vsplat|spz|jpg|jpeg|png|webp|mp3|wav|m4a|ogg|aac|mp4|mov|webm|m4v|json)$/i.test(lower)) {
         continue;
       }
       const mime = lower.endsWith('.glb')
         ? 'model/gltf-binary'
-        : lower.endsWith('.png')
-          ? 'image/png'
-          : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
-            ? 'image/jpeg'
-            : lower.endsWith('.webp')
-              ? 'image/webp'
-              : 'application/octet-stream';
+        : lower.endsWith('.gltf')
+          ? 'model/gltf+json'
+          : lower.endsWith('.png')
+            ? 'image/png'
+            : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+              ? 'image/jpeg'
+              : lower.endsWith('.webp')
+                ? 'image/webp'
+                : 'application/octet-stream';
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
-      extracted.push(new File([copy.buffer], baseName, { type: mime }));
+      const extractedFile = new File([copy.buffer], baseName, { type: mime });
+      this.fileRelPaths.set(extractedFile, rawPath);
+      extracted.push(extractedFile);
     }
     if (extracted.length > 0) {
       await this.loadAutoSortedFiles(extracted, persist, 1);
@@ -1586,7 +1730,7 @@ export class AssetStore {
     const buf = await file.arrayBuffer();
     try {
       const loader = this.createGltfLoader();
-      const gltf = await loader.parseAsync(buf, '');
+      const gltf = await loader.parseAsync(buf, this.getGltfBaseDir(file));
       let hasMesh = false;
       gltf.scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) hasMesh = true;
@@ -1642,7 +1786,7 @@ export class AssetStore {
   public async loadPersonGlbFile(file: File, role: 'crowd' | 'baddie', persist = true): Promise<void> {
     const buf = await file.arrayBuffer();
     const loader = this.createGltfLoader();
-    const gltf = await loader.parseAsync(buf, '');
+    const gltf = await loader.parseAsync(buf, this.getGltfBaseDir(file));
     this.storeLoadedPersonGlb(file.name, gltf.scene, gltf.animations, role);
     if (persist) {
       await saveStoredAsset(`${role}-glb:${file.name}`, file.name, file.type || 'model/gltf-binary', buf);
@@ -1658,7 +1802,7 @@ export class AssetStore {
   ): Promise<void> {
     const buf = await file.arrayBuffer();
     const loader = this.createGltfLoader();
-    const gltf = await loader.parseAsync(buf, '');
+    const gltf = await loader.parseAsync(buf, this.getGltfBaseDir(file));
     // Preserve full high-resolution Meshy/GLB detail for dirtbikes & riders — NEVER decimate hero bikes/riders!
     if (role === 'prop') {
       this.decimateSceneForPs2(gltf.scene, 14000);
@@ -1714,7 +1858,7 @@ export class AssetStore {
   public async loadInfraGlbFile(file: File, persist = true): Promise<void> {
     const buf = await file.arrayBuffer();
     const loader = this.createGltfLoader();
-    const gltf = await loader.parseAsync(buf, '');
+    const gltf = await loader.parseAsync(buf, this.getGltfBaseDir(file));
     const box = new THREE.Box3().setFromObject(gltf.scene);
     const wrapper = new THREE.Group();
     if (!box.isEmpty()) {
@@ -1854,15 +1998,45 @@ export class AssetStore {
     }
 
     const loadedNames = [
+      this.empireStudio.glbName,
       this.empireStudio.alphaName,
       this.empireStudio.maskName,
       this.empireStudio.originalName,
     ].filter((x): x is string => Boolean(x));
     this.status.empireStudioNames = loadedNames;
-    this.status.empireStudioReady = Boolean(this.empireStudio.alphaImg || this.empireStudio.maskImg);
+    this.status.empireStudioReady = Boolean(
+      this.empireStudio.glb || this.empireStudio.alphaImg || this.empireStudio.maskImg,
+    );
 
     if (persist) {
       await saveStoredAsset(`empire-studio:${file.name}`, file.name, file.type || 'image/png', buf);
+      this.status.hasSavedCache = true;
+    }
+    this.emit();
+  }
+
+  public async loadEmpireStudioGlbFile(file: File, persist = true): Promise<void> {
+    const buf = await file.arrayBuffer();
+    const loader = this.createGltfLoader();
+    const gltf = await loader.parseAsync(buf, this.getGltfBaseDir(file));
+    this.empireStudio.glb = {
+      key: file.name.toLowerCase(),
+      filename: file.name,
+      scene: gltf.scene,
+      animations: gltf.animations,
+    };
+    this.empireStudio.glbName = file.name;
+    const loadedNames = [
+      this.empireStudio.glbName,
+      this.empireStudio.alphaName,
+      this.empireStudio.maskName,
+      this.empireStudio.originalName,
+    ].filter((x): x is string => Boolean(x));
+    this.status.empireStudioNames = loadedNames;
+    this.status.empireStudioReady = true;
+
+    if (persist) {
+      await saveStoredAsset(`empire-studio-glb:${file.name}`, file.name, file.type || 'model/gltf-binary', buf);
       this.status.hasSavedCache = true;
     }
     this.emit();
@@ -2396,6 +2570,8 @@ export class AssetStore {
     this.spriteTextures = [];
     this.infraGlbs = {};
     this.empireStudio = {
+      glb: null,
+      glbName: null,
       alphaImg: null,
       maskImg: null,
       originalImg: null,
@@ -2436,5 +2612,8 @@ export class AssetStore {
     this.courtGlbs = [];
     this.monarchUrls.forEach((u) => URL.revokeObjectURL(u));
     this.monarchUrls = [];
+    this.gltfResourceBlobUrls.forEach((u) => URL.revokeObjectURL(u));
+    this.gltfResourceBlobUrls = [];
+    this.gltfResourceUrls.clear();
   }
 }
