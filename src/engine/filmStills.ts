@@ -154,14 +154,19 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'close', timeSec: 18.2, pos: [6.8, 59.8, -66.5], look: [0.0, 56.5, -77.5], mm: 26, aperture: 0.5, exposure: 1.22, keyMult: 1.3, fillMult: 0.58, contrast: 1.12, sat: 1.14, halation: 1.95, liftMult: 0.48 },
   ],
   26: [
-    { role: 'wide', timeSec: 0.6, pos: [0.0, 0.0, 9.5], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.18, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
-    { role: 'hero', timeSec: 2.75, pos: [0.0, 0.04, 9.2], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.15, liftMult: 0.0 },
-    { role: 'close', timeSec: 10.8, pos: [0.0, 0.0, 8.95], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.06, sat: 1.0, halation: 1.15, liftMult: 0.0 },
+    { role: 'wide', timeSec: 1.9, pos: [0.0, 0.0, 9.55], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.18, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
+    { role: 'hero', timeSec: 4.1, pos: [0.0, 0.04, 8.95], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.15, liftMult: 0.0 },
+    { role: 'close', timeSec: 7.4, pos: [0.0, 0.0, 8.25], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.06, sat: 1.0, halation: 1.15, liftMult: 0.0 },
   ],
   27: [
     { role: 'wide', timeSec: 5.5, pos: [0.1, 4.9, -8.5], look: [0.2, 5.4, -17.5], mm: 26, aperture: 0.14, exposure: 1.06, keyMult: 1.18, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
     { role: 'hero', timeSec: 12.6, pos: [0.0, 9.0, -18.4], look: [0.0, 11.2, -31.8], mm: 28, aperture: 0.12, exposure: 1.06, keyMult: 1.2, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
     { role: 'close', timeSec: 18.0, pos: [0.0, 9.65, -19.6], look: [0.0, 11.45, -31.8], mm: 29, aperture: 0.1, exposure: 1.06, keyMult: 1.2, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
+  ],
+  28: [
+    { role: 'wide', timeSec: 3.5, pos: [-4.2, 1.32, 2.2], look: [0.0, 0.85, -9.8], mm: 24, aperture: 0.14, exposure: 1.14, keyMult: 1.18, fillMult: 0.6, contrast: 1.07, sat: 1.02, halation: 1.4, liftMult: 0.35 },
+    { role: 'hero', timeSec: 8.4, pos: [2.75, 0.88, -1.6], look: [0.0, 0.68, -6.5], mm: 30, aperture: 0.16, exposure: 1.14, keyMult: 1.2, fillMult: 0.6, contrast: 1.07, sat: 1.02, halation: 1.4, liftMult: 0.35 },
+    { role: 'close', timeSec: 22.8, pos: [0.0, 1.88, -11.2], look: [0.0, 1.88, -14.85], mm: 34, aperture: 0.06, exposure: 1.12, keyMult: 1.15, fillMult: 0.55, contrast: 1.08, sat: 1.02, halation: 1.35, liftMult: 0.3 },
   ],
 };
 
@@ -186,6 +191,11 @@ export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
     id: '03-subway-supertube',
     label: 'Subway Supertube Side-Mount',
     spec: { role: 'hero', timeSec: introTimeForSplineU(0.48), pos: [-1.05, -6.0, -342.0], look: [-3.3, -6.1, -372.0], mm: 22, rollDeg: 17, aperture: 0.06, exposure: 1.14, keyMult: 1.2, fillMult: 0.72, contrast: 1.08, sat: 1.12, halation: 1.5, liftMult: 0.5 },
+  },
+  {
+    id: '03b-subway-train-close',
+    label: 'Express Train Tunnel Pass (Side Chase)',
+    spec: { role: 'close', timeSec: introTimeForSplineU(0.515), pos: [3.2, -5.85, -368.0], look: [0.0, -6.15, -392.0], mm: 26, aperture: 0.08, exposure: 1.14, keyMult: 1.22, fillMult: 0.68, contrast: 1.09, sat: 1.1, halation: 1.55, liftMult: 0.45 },
   },
   {
     id: '04-hollywood-sunshine-blimp',
@@ -233,9 +243,42 @@ export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
     spec: { role: 'wide', timeSec: introTimeForSplineU(0.935), pos: [0.0, 11.4, -761.5], look: [0.0, 12.2, -786.0], mm: 23, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.72, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
-    id: '13-crt-tv-eye-room',
-    label: 'Dark Apartment Window -> Eye Room',
-    spec: { role: 'wide', timeSec: introTimeForSplineU(0.985), pos: [0.0, 1.75, -829.2], look: [0.0, 1.9, -838.5], mm: 28, aperture: 0.16, exposure: 1.16, keyMult: 1.22, fillMult: 0.5, contrast: 1.12, sat: 1.05, halation: 1.8, liftMult: 0.3 },
+    id: '13-computer-screen',
+    label: 'Dark-World Computer Screen Workstation',
+    spec: { role: 'wide', timeSec: introTimeForSplineU(0.985), pos: [0.0, 2.0, -804.8], look: [0.0, 1.92, -812.0], mm: 30, aperture: 0.08, exposure: 1.14, keyMult: 1.18, fillMult: 0.5, contrast: 1.09, sat: 1.04, halation: 1.45, liftMult: 0.3 },
+  },
+];
+
+export const LOWRIDER_PROOF_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
+  {
+    id: '01-hero-three-quarter',
+    label: 'Hero 3/4 Obsidian Lowrider + Rain Asphalt',
+    spec: { role: 'hero', timeSec: 4.5, pos: [2.75, 0.88, -1.6], look: [0.0, 0.68, -6.5], mm: 30, aperture: 0.14, exposure: 1.14, keyMult: 1.2, fillMult: 0.6, contrast: 1.07, sat: 1.02, halation: 1.4, liftMult: 0.35 },
+  },
+  {
+    id: '02-wheel-whitewall-side',
+    label: 'Wire Wheel & Whitewall Tire Grounding',
+    spec: { role: 'close', timeSec: 7.2, pos: [2.35, 0.42, -5.8], look: [0.85, 0.36, -6.4], mm: 42, aperture: 0.18, exposure: 1.14, keyMult: 1.2, fillMult: 0.6, contrast: 1.07, sat: 1.02, halation: 1.35, liftMult: 0.35 },
+  },
+  {
+    id: '03-chrome-curve-close',
+    label: 'Sculpted Fender Curve & Wet Clearcoat',
+    spec: { role: 'close', timeSec: 10.4, pos: [-2.1, 0.96, -3.2], look: [0.0, 0.72, -6.2], mm: 46, aperture: 0.16, exposure: 1.14, keyMult: 1.22, fillMult: 0.58, contrast: 1.08, sat: 1.02, halation: 1.35, liftMult: 0.35 },
+  },
+  {
+    id: '04-rear-crowd-skyscrapers',
+    label: 'Rear 3/4 Pack + Sidewalk Crowd + Towers',
+    spec: { role: 'wide', timeSec: 14.0, pos: [-3.9, 1.38, -21.2], look: [0.0, 1.15, -10.5], mm: 24, aperture: 0.12, exposure: 1.14, keyMult: 1.18, fillMult: 0.6, contrast: 1.07, sat: 1.02, halation: 1.4, liftMult: 0.35 },
+  },
+  {
+    id: '05-seam-t0-vs-t24',
+    label: 'Seamless Belt Loop Check (t=0.0 vs t=24.0)',
+    spec: { role: 'wide', timeSec: 24.0, pos: [-3.8, 1.18, 1.4], look: [0.0, 0.88, -9.5], mm: 28, aperture: 0.14, exposure: 1.14, keyMult: 1.18, fillMult: 0.6, contrast: 1.07, sat: 1.02, halation: 1.4, liftMult: 0.35 },
+  },
+  {
+    id: '06-computer-screen-ending',
+    label: 'Computer Screen Title Blend (Zero Eye Window)',
+    spec: { role: 'close', timeSec: 22.8, pos: [0.0, 1.88, -11.2], look: [0.0, 1.88, -14.85], mm: 34, aperture: 0.06, exposure: 1.12, keyMult: 1.15, fillMult: 0.55, contrast: 1.08, sat: 1.02, halation: 1.35, liftMult: 0.3 },
   },
 ];
 
@@ -440,6 +483,97 @@ export async function exportAllStillsContactSheetAndZip(params: {
 
     const zipBlob = createZipBlob(entries);
     const zipFilename = `raindrops-film-stills-${totalFrames}.zip`;
+    window.setTimeout(() => {
+      triggerBlobDownload(zipBlob, zipFilename);
+    }, 350);
+
+    return { sheetFilename, zipFilename };
+  } finally {
+    if (stage.getActiveSceneId() !== restoreSceneId) {
+      stage.activateScene(restoreSceneId, () => createSimulation(restoreSceneId), assets);
+    }
+  }
+}
+
+export async function exportLowriderProofPack(params: {
+  stage: RoomStage;
+  assets: AssetStore;
+  createSimulation: (id: SceneId) => RoomSimulation;
+  restoreSceneId: SceneId;
+  signal: AbortSignal;
+  onProgress: (info: ExportProgress) => void;
+}): Promise<{ sheetFilename: string; zipFilename: string }> {
+  const { stage, assets, createSimulation, restoreSceneId, signal, onProgress } = params;
+
+  const totalFrames = LOWRIDER_PROOF_STILL_PRESETS.length;
+  const cols = 3;
+  const rows = Math.ceil(totalFrames / cols);
+  const cellW = 640;
+  const cellH = 480;
+  const gap = 16;
+
+  const sheetCanvas = document.createElement('canvas');
+  sheetCanvas.width = cols * cellW + (cols + 1) * gap;
+  sheetCanvas.height = rows * cellH + (rows + 1) * gap;
+  const sCtx = sheetCanvas.getContext('2d');
+  if (!sCtx) throw new Error('Could not create Lowrider proof sheet canvas.');
+  sCtx.fillStyle = '#050506';
+  sCtx.fillRect(0, 0, sheetCanvas.width, sheetCanvas.height);
+
+  const entries: ZipEntryInput[] = [];
+
+  try {
+    if (stage.getActiveSceneId() !== 28) {
+      stage.activateScene(28, () => createSimulation(28), assets);
+    }
+
+    for (let i = 0; i < totalFrames; i++) {
+      if (signal.aborted) throw new DOMException('Render canceled', 'AbortError');
+      const item = LOWRIDER_PROOF_STILL_PRESETS[i];
+
+      onProgress({
+        phase: 'rendering',
+        frame: i + 1,
+        totalFrames,
+        timeSec: item.spec.timeSec,
+        percent: Math.round(((i + 1) / totalFrames) * 94),
+        sceneId: 28,
+        statusText: `Lowrider Proof ${i + 1}/${totalFrames} · ${item.label}`,
+      });
+
+      const song = evaluateSongState(item.spec.timeSec);
+      const stillCv = stage.renderSupersampledStill({
+        width: 1440,
+        height: 1080,
+        song,
+        assets,
+        stillSpec: item.spec,
+      });
+
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const dx = gap + col * (cellW + gap);
+      const dy = gap + row * (cellH + gap);
+      sCtx.drawImage(stillCv, dx, dy, cellW, cellH);
+
+      entries.push({
+        name: `${item.id}.png`,
+        data: await canvasToPngUint8(stillCv),
+      });
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    const sheetBlob = await new Promise<Blob>((resolve, reject) => {
+      sheetCanvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('Lowrider proof sheet PNG failed'))),
+        'image/png',
+      );
+    });
+    const sheetFilename = 'raindrops-lowrider-proof-sheet.png';
+    triggerBlobDownload(sheetBlob, sheetFilename);
+
+    const zipBlob = createZipBlob(entries);
+    const zipFilename = 'raindrops-lowrider-proof-stills.zip';
     window.setTimeout(() => {
       triggerBlobDownload(zipBlob, zipFilename);
     }, 350);

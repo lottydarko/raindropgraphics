@@ -56,8 +56,10 @@ import {
 import { normalizeSeed, randomSeed } from './engine/beatSequencer';
 import {
   INTRO_LABEL_STILL_PRESETS,
+  LOWRIDER_PROOF_STILL_PRESETS,
   exportAllStillsContactSheetAndZip,
   exportIntroLabelStillsPack,
+  exportLowriderProofPack,
   exportSceneStills3Pack,
   exportThumbnailsPack,
 } from './engine/filmStills';
@@ -93,7 +95,8 @@ import {
 import { DirtBikesSimulation } from './scenes/scene25DirtBikes';
 import { Empire3dSimulation } from './scenes/scene26Empire3d';
 import { TakeTheStairsSimulation } from './scenes/scene27TakeTheStairs';
-import { RealismCheckResult, runRealismCheck } from './engine/realismChecker';
+import { LowriderBrollSimulation } from './scenes/scene28LowriderBroll';
+import { RealismCheckResult, TrainRideMetrics, runRealismCheck } from './engine/realismChecker';
 import { downloadBlueprintFiles } from './engine/blueprintExport';
 
 function createSimulation(id: SceneId): RoomSimulation {
@@ -152,6 +155,8 @@ function createSimulation(id: SceneId): RoomSimulation {
       return new Empire3dSimulation();
     case 27:
       return new TakeTheStairsSimulation();
+    case 28:
+      return new LowriderBrollSimulation();
     default:
       return new EyeRoomSimulation();
   }
@@ -212,6 +217,7 @@ const INITIAL_ASSET_STATUS: AssetStatus = {
   skylineNames: [],
   pbrCount: 0,
   pbrNames: [],
+  pbrDimensions: {},
   spriteCount: 0,
   spriteNames: [],
   infraGlbCount: 0,
@@ -249,6 +255,8 @@ export default function App() {
   const [hideMissingBar, setHideMissingBar] = useState(false);
   const [realismCheck, setRealismCheck] = useState<RealismCheckResult | null>(null);
   const [sceneLoadError, setSceneLoadError] = useState<string | null>(null);
+  const multiSceneChecksRef = useRef<Record<number, RealismCheckResult>>({});
+  const latestTrainMetricsRef = useRef<TrainRideMetrics | null>(null);
 
   // Automatic Cinematic Mix
   const [mixEnabled, setMixEnabled] = useState<boolean>(false);
@@ -334,14 +342,23 @@ export default function App() {
     const assets = assetsRef.current;
     if (!stage || !assets) return null;
     const activeId = stage.getActiveSceneId();
+    const sim = stage.getActiveSimulation() as {
+      getLoadError?: () => string | null;
+      getTrainRideMetrics?: () => TrainRideMetrics;
+      getCrowdCount?: () => number;
+    } | null;
+    const trainMetrics = sim?.getTrainRideMetrics?.();
+    if (trainMetrics) latestTrainMetricsRef.current = trainMetrics;
     const res = runRealismCheck({
       scene: stage.scene,
       camera: stage.camera,
       assets,
       sceneId: activeId,
+      trainRideMetrics: trainMetrics,
+      crowdCount: sim?.getCrowdCount?.(),
     });
+    multiSceneChecksRef.current[activeId] = res;
     setRealismCheck(res);
-    const sim = stage.getActiveSimulation() as { getLoadError?: () => string | null } | null;
     setSceneLoadError(sim?.getLoadError?.() ?? null);
     return res;
   }, []);
@@ -374,6 +391,7 @@ export default function App() {
     assetsRef.current = assets;
     audioRef.current = audio;
     stageRef.current = stage;
+    assets.setRenderer(stage.renderer);
 
     const unsubAssets = assets.subscribe(() => {
       setAssetStatus({ ...assets.status });
@@ -588,9 +606,9 @@ export default function App() {
       } else if (e.key === '0') {
         setSceneId(10);
       } else if (e.key === '[') {
-        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 27));
+        setSceneId((s) => (s > 1 ? ((s - 1) as SceneId) : 28));
       } else if (e.key === ']') {
-        setSceneId((s) => (s < 27 ? ((s + 1) as SceneId) : 1));
+        setSceneId((s) => (s < 28 ? ((s + 1) as SceneId) : 1));
       } else if (e.code === 'Space') {
         e.preventDefault();
         togglePlay();
@@ -765,6 +783,54 @@ export default function App() {
         setExportNotice('Film stills export canceled.');
       } else {
         setExportNotice(err instanceof Error ? err.message : 'Film stills export failed.');
+      }
+    } finally {
+      exportAbortRef.current = null;
+      setIsRendering(false);
+      timeRef.current = savedTime;
+      setTimeSec(savedTime);
+      audioRef.current?.syncMedia(savedTime, wasPlaying);
+      setPlaying(wasPlaying);
+    }
+  }, [activeDisplaySceneId]);
+
+  const handleExportLowriderProofs = useCallback(async () => {
+    if (!stageRef.current || !assetsRef.current || isRenderingRef.current) return;
+    const wasPlaying = playingRef.current;
+    const savedTime = timeRef.current;
+    setPlaying(false);
+    audioRef.current?.syncMedia(savedTime, false);
+
+    const abort = new AbortController();
+    exportAbortRef.current = abort;
+    setIsRendering(true);
+    setExportResult(null);
+    setExportNotice(null);
+    setExportProgress({
+      phase: 'preparing',
+      frame: 0,
+      totalFrames: LOWRIDER_PROOF_STILL_PRESETS.length,
+      timeSec: 0,
+      percent: 0,
+      sceneId: 28,
+      statusText: `Preparing ${LOWRIDER_PROOF_STILL_PRESETS.length} Lowrider B-Roll Proof Stills...`,
+    });
+
+    try {
+      const { sheetFilename, zipFilename } = await exportLowriderProofPack({
+        stage: stageRef.current,
+        assets: assetsRef.current,
+        createSimulation,
+        restoreSceneId: activeDisplaySceneId,
+        signal: abort.signal,
+        onProgress: (info) => setExportProgress(info),
+      });
+      setExportNotice(`Saved ${sheetFilename} + ${zipFilename}`);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setExportNotice('Lowrider proof stills export canceled.');
+      } else {
+        setExportNotice(err instanceof Error ? err.message : 'Lowrider proof stills export failed.');
       }
     } finally {
       exportAbortRef.current = null;
@@ -1561,8 +1627,15 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => downloadBlueprintFiles(assetStatus, realismCheck)}
-                title="Download Raindrops Project Blueprint (.md + .json)"
+                onClick={() =>
+                  downloadBlueprintFiles(
+                    assetStatus,
+                    realismCheck,
+                    multiSceneChecksRef.current,
+                    latestTrainMetricsRef.current,
+                  )
+                }
+                title="Download 14-Section Raindrops Project Blueprint (.md + .json)"
                 className="flex items-center gap-1 px-2 py-1 text-xs rounded bg-zinc-900 text-zinc-300 hover:bg-zinc-800 hover:text-white transition-colors whitespace-nowrap shrink-0"
               >
                 <FileText className="h-3.5 w-3.5" />
@@ -2149,14 +2222,31 @@ export default function App() {
                         <span>Intro Labels ({INTRO_LABEL_STILL_PRESETS.length}-Pack)</span>
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => downloadBlueprintFiles(assetStatus, realismCheck)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded bg-zinc-900 border border-zinc-700/80 px-2.5 py-1.5 font-medium text-zinc-200 hover:bg-zinc-800 transition-colors"
-                    >
-                      <FileText className="h-3.5 w-3.5" />
-                      <span>Download Blueprint (.md + .json)</span>
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleExportLowriderProofs}
+                        className="flex items-center justify-center gap-1.5 rounded bg-zinc-800 px-2.5 py-1.5 font-medium text-zinc-100 hover:bg-zinc-700 transition-colors"
+                      >
+                        <Camera className="h-3.5 w-3.5" />
+                        <span>Lowrider Proof ({LOWRIDER_PROOF_STILL_PRESETS.length}-Pack)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadBlueprintFiles(
+                            assetStatus,
+                            realismCheck,
+                            multiSceneChecksRef.current,
+                            latestTrainMetricsRef.current,
+                          )
+                        }
+                        className="flex items-center justify-center gap-1.5 rounded bg-zinc-900 border border-zinc-700/80 px-2.5 py-1.5 font-medium text-zinc-200 hover:bg-zinc-800 transition-colors"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>Blueprint (.md + .json)</span>
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-2 rounded bg-zinc-900/90 p-2.5">

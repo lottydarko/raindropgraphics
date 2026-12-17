@@ -1,25 +1,16 @@
 import * as THREE from 'three';
 import { RoomSimulation, LensSettings } from '../engine/RoomStage';
-import { SongState, smoothstep } from '../engine/songMap';
+import { SongState, clamp01, smoothstep } from '../engine/songMap';
 import { AssetStore } from '../engine/AssetStore';
 import { CameraMode } from '../engine/cinematicDirector';
 
-export const EMPIRE_CYCLE_SEC = 12.0;
+export const EMPIRE_CYCLE_SEC = 8.5;
 
 interface PolyContour {
   pts: [number, number][];
   area: number;
   depth: number;
   parentIdx: number;
-}
-
-interface DripInstance {
-  group: THREE.Group;
-  stem: THREE.Mesh;
-  bead: THREE.Mesh | null;
-  baseLen: number;
-  phase: number;
-  speed: number;
 }
 
 function signedArea(pts: [number, number][]): number {
@@ -174,13 +165,89 @@ function traceBinaryContours(bin: Uint8Array, w: number, h: number): [number, nu
   return loops;
 }
 
+function deterministicRand(seed: number): () => number {
+  let s = seed >>> 0 || 2626;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const ATOM_VERT = `
+  attribute vec3 aTargetPos;
+  attribute vec3 aDustPos;
+  attribute vec2 aAtomMeta;
+  uniform float uTime;
+  uniform float uGather;
+  uniform float uSolidify;
+  uniform float uPixelRatio;
+  varying float vSeed;
+  varying float vGather;
+  varying float vSolidify;
+
+  void main() {
+    vSeed = aAtomMeta.x;
+    float stagger = aAtomMeta.y;
+    float localGather = smoothstep(stagger * 0.28, 0.72 + stagger * 0.28, uGather);
+    localGather = localGather * localGather * (3.0 - 2.0 * localGather);
+    vGather = localGather;
+    vSolidify = uSolidify;
+
+    // Gentle suspended molecular drift in dust state; tapers to zero as points lock onto the EMPIRE surface
+    float driftWeight = (1.0 - localGather) * 0.22;
+    vec3 drift = vec3(
+      sin(uTime * 0.55 + vSeed * 19.3) * 0.28,
+      cos(uTime * 0.48 + vSeed * 27.1) * 0.22,
+      sin(uTime * 0.42 + vSeed * 31.7) * 0.20
+    ) * driftWeight;
+
+    vec3 pos = mix(aDustPos + drift, aTargetPos, localGather);
+    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPos;
+
+    float baseSize = mix(15.0, 11.0, localGather) * mix(1.0, 0.55, uSolidify);
+    gl_PointSize = clamp(baseSize * uPixelRatio / max(1.0, -mvPos.z), 1.4, 5.2);
+  }
+`;
+
+const ATOM_FRAG = `
+  uniform float uAlpha;
+  uniform float uRimRed;
+  varying float vSeed;
+  varying float vGather;
+  varying float vSolidify;
+
+  void main() {
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float d = length(uv);
+    if (d > 0.5) discard;
+    float core = smoothstep(0.5, 0.08, d);
+
+    // Silver-white point dust that catches restrained dark red edge rim right as it solidifies
+    vec3 silverWhite = vec3(0.84, 0.88, 0.94);
+    vec3 darkCrimsonRim = vec3(0.58, 0.04, 0.05);
+    float rimMix = clamp(uRimRed * (0.28 + 0.35 * sin(vSeed * 43.0)), 0.0, 0.45);
+    vec3 col = mix(silverWhite, darkCrimsonRim, rimMix);
+
+    float intensity = mix(0.68, 0.96, vGather) * (1.0 - vSolidify);
+    gl_FragColor = vec4(col, core * uAlpha * intensity);
+  }
+`;
+
 /**
- * 26. EMPIRE 3D — Rigid 3D Dark Satin-Red Wet Bloody Paint Sculpture over Deep Red Backing
+ * 26. EMPIRE 3D — Pure Black Space Simulation + Atomization
  *
- * Keeps the exact whole EMPIRE emblem + wordmark as ONE rigid 3D object (`empire-logo-3d.glb`
- * primary, with contour-extruded alpha/mask support) with smooth 3D rotation, light camera bob,
- * deep blood-red studio cyclorama backing, glossy legible bevel edges, and viscous downward paint
- * drips originating strictly from bottom silhouette edges so they never cover or crop the logo.
+ * One physical rigid 3D EMPIRE object (circular emblem + EMPIRE wordmark locked as ONE piece):
+ *   0.0 .. 1.3s  : Thousands of quiet silver-white atoms drift like dust in pure #000000 black space
+ *   1.3 .. 3.4s  : Dust pulls together cleanly onto exact surface points of the loaded EMPIRE mesh
+ *   3.4 .. 4.4s  : Holds crystal-clear and readable as pure particle emblem + wordmark
+ *   4.4 .. 5.2s  : Solidifies into the one rigid polished gunmetal / black-chrome 3D sculpture
+ *                  (particles fade to 0 before solid completion so particles NEVER cover the solid logo)
+ *   5.2 .. 12.2s : Full smooth 360° vertical-axis rotation with clean 90° edge-on bevel gleam,
+ *                  controlled sweeping white strip highlights, and restrained dark-dark-red rim light
+ *   12.2 .. 14.0s: Settles dead-front
  */
 export class Empire3dSimulation implements RoomSimulation {
   public readonly id = 26;
@@ -188,28 +255,31 @@ export class Empire3dSimulation implements RoomSimulation {
   private scene!: THREE.Scene;
   private root = new THREE.Group();
   private logoPivot = new THREE.Group();
+  private atomPivot = new THREE.Group();
   private logoModelGroup: THREE.Group | null = null;
-  private dripGroup: THREE.Group | null = null;
-  private drips: DripInstance[] = [];
-  private sharedDripStemGeo!: THREE.LatheGeometry;
-  private sharedBeadGeo!: THREE.SphereGeometry;
+  private atomPoints: THREE.Points | null = null;
 
   private keyStripLight!: THREE.DirectionalLight;
   private kickerLight!: THREE.DirectionalLight;
+  private rimLeft!: THREE.DirectionalLight;
+  private rimRight!: THREE.DirectionalLight;
   private camRef: THREE.PerspectiveCamera | null = null;
   private origCamFar = 120;
 
   private disposableGeos: THREE.BufferGeometry[] = [];
   private disposableMats: THREE.Material[] = [];
+  private disposableTexs: THREE.Texture[] = [];
+  private dripDropsGroup = new THREE.Group();
+  private dripDropStates: { mesh: THREE.Mesh; x: number; yStart: number; yDrop: number; z: number; phase: number; speed: number }[] = [];
+  private dripFlowUniform = { value: 0 };
+  private dripActiveUniform = { value: 1 };
+  private holdGlowUniform = { value: 0 };
 
   private builtSourceKey = '';
   private loadErrorMsg: string | null = null;
   private capMat!: THREE.MeshPhysicalMaterial;
   private wallMat!: THREE.MeshPhysicalMaterial;
-  private dripMat!: THREE.MeshPhysicalMaterial;
-  private readonly wetUniforms = {
-    uTime: { value: 0 },
-  };
+  private atomMat!: THREE.ShaderMaterial;
 
   public getLoadError(): string | null {
     return this.loadErrorMsg;
@@ -218,7 +288,7 @@ export class Empire3dSimulation implements RoomSimulation {
   public init(
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
-    _renderer: THREE.WebGLRenderer,
+    renderer: THREE.WebGLRenderer,
     assets: AssetStore,
   ): void {
     this.scene = scene;
@@ -230,13 +300,31 @@ export class Empire3dSimulation implements RoomSimulation {
     camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
 
-    // Rich deep oxblood/crimson studio backdrop (zero purple, zero flat card)
-    scene.background = new THREE.Color(0x160103);
-    scene.fog = null;
+    // Deep blood-red studio backing (#140204) with subtle radial crimson backdrop gradient — zero purple
+    scene.background = new THREE.Color(0x140204);
+    scene.fog = new THREE.FogExp2(0x180205, 0.014);
     scene.add(this.root);
 
-    this.buildDeepRedBacking();
-    this.buildSharedDripGeometries();
+    const backdropCv = document.createElement('canvas');
+    backdropCv.width = 512;
+    backdropCv.height = 512;
+    const bCtx = backdropCv.getContext('2d')!;
+    const grad = bCtx.createRadialGradient(256, 240, 24, 256, 256, 290);
+    grad.addColorStop(0, '#46050b');
+    grad.addColorStop(0.45, '#260307');
+    grad.addColorStop(1, '#100103');
+    bCtx.fillStyle = grad;
+    bCtx.fillRect(0, 0, 512, 512);
+    const backdropTex = new THREE.CanvasTexture(backdropCv);
+    backdropTex.colorSpace = THREE.SRGBColorSpace;
+    this.disposableTexs.push(backdropTex);
+    const studioWall = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(42, 32)),
+      this.trackMat(new THREE.MeshBasicMaterial({ map: backdropTex, depthWrite: false })),
+    );
+    studioWall.position.set(0, 0, -14);
+    studioWall.name = 'EmpireDeepRedBackdrop';
+    this.root.add(studioWall);
 
     this.logoPivot = new THREE.Group();
     this.logoPivot.name = 'Empire3DLogo';
@@ -247,169 +335,152 @@ export class Empire3dSimulation implements RoomSimulation {
     };
     this.root.add(this.logoPivot);
 
-    // Dark satin blood-red primary finish + wet dripping lacquer & crisp glossy edges (no front white blowout)
+    // Separate pivot for atom dust so Empire3DLogo's exact rigid Box3 stays clean
+    this.atomPivot = new THREE.Group();
+    this.atomPivot.name = 'EmpireAtomField';
+    this.root.add(this.atomPivot);
+
+    // Dark satin red wet dripping almost-bloody clearcoat front face — high contrast & sharp silhouette
     this.capMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x520408,
-        metalness: 0.06,
-        roughness: 0.54,
-        clearcoat: 0.38,
-        clearcoatRoughness: 0.24,
-        ior: 1.54,
-        reflectivity: 0.78,
-        specularIntensity: 0.75,
-        specularColor: new THREE.Color(0xffb8b0),
-        envMapIntensity: 0.28,
+        color: 0x42040a,
+        metalness: 0.42,
+        roughness: 0.24,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05,
+        ior: 1.64,
+        reflectivity: 0.98,
+        specularIntensity: 1.0,
+        specularColor: new THREE.Color(0xffc6c8),
+        envMapIntensity: 1.15,
       }),
     );
-    this.applyWetBloodPaintShader(this.capMat, 1.25);
+    this.applyBlackChromeEdgeShader(this.capMat, 1.0);
 
-    // Extruded walls & bevel edges: glossy dark crimson wet paint for crisp separation
+    // Side walls & chamfered bevels: slightly richer dark crimson satin alloy for crisp 360° & edge-on readability
     this.wallMat = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x62050a,
-        metalness: 0.16,
-        roughness: 0.14,
+        color: 0x56060e,
+        metalness: 0.56,
+        roughness: 0.19,
         clearcoat: 1.0,
         clearcoatRoughness: 0.04,
-        ior: 1.6,
+        ior: 1.68,
         reflectivity: 0.98,
         specularIntensity: 1.0,
-        specularColor: new THREE.Color(0xffe0da),
-        envMapIntensity: 1.15,
+        specularColor: new THREE.Color(0xffffff),
+        envMapIntensity: 1.25,
       }),
     );
-    this.applyWetBloodPaintShader(this.wallMat, 1.55);
+    this.applyBlackChromeEdgeShader(this.wallMat, 1.35);
 
-    // Liquid dark-blood hanging drip material (mirror-wet clearcoat over rich crimson core)
-    this.dripMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0x5a0308,
-        emissive: new THREE.Color(0x140001),
-        metalness: 0.05,
-        roughness: 0.05,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        ior: 1.58,
-        reflectivity: 0.98,
-        specularIntensity: 1.0,
-        specularColor: new THREE.Color(0xffd2cc),
-        envMapIntensity: 1.15,
+    this.atomMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        vertexShader: ATOM_VERT,
+        fragmentShader: ATOM_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uGather: { value: 0 },
+          uSolidify: { value: 0 },
+          uAlpha: { value: 1 },
+          uRimRed: { value: 0 },
+          uPixelRatio: { value: Math.min(2, renderer.getPixelRatio() || 1) },
+        },
       }),
     );
 
-    // Studio grazing strip lighting angled off-axis to catch bevel edges & wet drips without blowing out front faces
-    this.root.add(new THREE.AmbientLight(0x460508, 0.92));
+    // Crisp off-white specular key + warm steel kicker + deep crimson rim lights (zero purple)
+    this.root.add(new THREE.AmbientLight(0x280508, 0.85));
 
-    this.keyStripLight = new THREE.DirectionalLight(0xffeae4, 1.85);
-    this.keyStripLight.position.set(-6.4, 5.2, 2.8);
+    this.keyStripLight = new THREE.DirectionalLight(0xfff4f4, 2.45);
+    this.keyStripLight.position.set(-5.8, 4.6, 4.6);
     this.root.add(this.keyStripLight);
 
-    this.kickerLight = new THREE.DirectionalLight(0xf6d4ce, 1.45);
-    this.kickerLight.position.set(6.4, -2.2, 3.0);
+    this.kickerLight = new THREE.DirectionalLight(0xe8edf5, 1.55);
+    this.kickerLight.position.set(5.8, -2.4, 3.8);
     this.root.add(this.kickerLight);
 
-    const crimsonFill = new THREE.DirectionalLight(0xaa0b14, 1.05);
-    crimsonFill.position.set(-1.8, -1.0, 5.4);
-    this.root.add(crimsonFill);
-
-    const topCrownLight = new THREE.DirectionalLight(0xffdcd4, 1.25);
-    topCrownLight.position.set(0.2, 7.6, -0.5);
+    const topCrownLight = new THREE.DirectionalLight(0xfaf0f2, 1.45);
+    topCrownLight.position.set(0.0, 7.8, 1.6);
     this.root.add(topCrownLight);
 
-    const rimLeft = new THREE.DirectionalLight(0xde0c17, 2.55);
-    rimLeft.position.set(-6.8, 2.0, -4.2);
-    this.root.add(rimLeft);
+    // Deep blood-crimson rim/edge lights
+    this.rimLeft = new THREE.DirectionalLight(0x9e0610, 1.75);
+    this.rimLeft.position.set(-6.8, 1.8, -4.6);
+    this.root.add(this.rimLeft);
 
-    const rimRight = new THREE.DirectionalLight(0xcc0a14, 2.45);
-    rimRight.position.set(6.8, -1.5, -4.2);
-    this.root.add(rimRight);
+    this.rimRight = new THREE.DirectionalLight(0x88040c, 1.65);
+    this.rimRight.position.set(6.8, -1.5, -4.6);
+    this.root.add(this.rimRight);
 
     this.syncAssets(assets);
+    this.buildLiquidDripBeads();
   }
 
-  private buildDeepRedBacking(): void {
-    const domeGeo = this.trackGeo(new THREE.SphereGeometry(28, 48, 32));
-    const domeMat = this.trackMat(
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        uniforms: {
-          uTime: this.wetUniforms.uTime,
-        },
-        vertexShader: `
-          varying vec3 vDir;
-          void main() {
-            vDir = normalize(position);
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
-        `,
-        fragmentShader: `
-          uniform float uTime;
-          varying vec3 vDir;
-          void main() {
-            vec3 d = normalize(vDir);
-            // Center rich deep blood-crimson radial studio cove behind logo, fading to dark oxblood edges
-            float radial = clamp(length(d.xy * vec2(0.86, 1.08)), 0.0, 1.0);
-            float halo = exp(-radial * radial * 3.1);
-            float midGlow = exp(-radial * radial * 1.15);
-            float fold = sin(d.x * 6.0 + uTime * 0.14) * cos(d.y * 4.5 - uTime * 0.1) * 0.008;
-
-            vec3 edgeCol = vec3(0.042, 0.002, 0.003);
-            vec3 midCol = vec3(0.145, 0.006, 0.008);
-            vec3 coreCol = vec3(0.285, 0.012, 0.016);
-
-            vec3 col = mix(edgeCol, midCol, midGlow);
-            col = mix(col, coreCol, halo * 0.85) + vec3(fold, 0.0, 0.0);
-            gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
-          }
-        `,
+  private buildLiquidDripBeads(): void {
+    this.dripDropsGroup.name = 'EmpireLiquidDrips';
+    this.logoPivot.add(this.dripDropsGroup);
+    const dropGeo = this.trackGeo(new THREE.SphereGeometry(0.036, 10, 12));
+    dropGeo.scale(0.68, 2.1, 0.72);
+    const dropMat = this.trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x3b0206,
+        emissive: new THREE.Color(0x52040a),
+        emissiveIntensity: 0.45,
+        metalness: 0.2,
+        roughness: 0.08,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
       }),
     );
-    const dome = new THREE.Mesh(domeGeo, domeMat);
-    dome.name = 'EmpireDeepRedBackdrop';
-    this.root.add(dome);
+    const rand = deterministicRand(2677);
+    this.dripDropStates = [];
+    const xs = [-2.25, -1.72, -1.18, -0.58, 0.05, 0.68, 1.24, 1.85, 2.32, -1.42, 0.42, 1.56];
+    for (let i = 0; i < xs.length; i++) {
+      const mesh = new THREE.Mesh(dropGeo, dropMat);
+      const yStart = i % 3 === 0 ? 0.62 : i % 3 === 1 ? -0.18 : -0.82;
+      const yDrop = 0.85 + rand() * 0.85;
+      const z = (rand() - 0.5) * 0.16;
+      mesh.position.set(xs[i], yStart, z);
+      this.dripDropsGroup.add(mesh);
+      this.dripDropStates.push({
+        mesh,
+        x: xs[i],
+        yStart,
+        yDrop,
+        z,
+        phase: rand(),
+        speed: 0.55 + rand() * 0.35,
+      });
+    }
   }
 
-  private buildSharedDripGeometries(): void {
-    // Sculpted viscous paint drip profile from wide flared meniscus at y=0 down to rounded droplet bulb at y=-1
-    const profile: THREE.Vector2[] = [
-      new THREE.Vector2(0.0, 0.0),
-      new THREE.Vector2(1.85, 0.0),
-      new THREE.Vector2(1.26, -0.075),
-      new THREE.Vector2(0.70, -0.19),
-      new THREE.Vector2(0.42, -0.37),
-      new THREE.Vector2(0.36, -0.58),
-      new THREE.Vector2(0.58, -0.78),
-      new THREE.Vector2(0.84, -0.89),
-      new THREE.Vector2(0.70, -0.96),
-      new THREE.Vector2(0.34, -0.992),
-      new THREE.Vector2(0.0, -1.0),
-    ];
-    this.sharedDripStemGeo = this.trackGeo(new THREE.LatheGeometry(profile, 18));
-    this.sharedDripStemGeo.computeVertexNormals();
-
-    this.sharedBeadGeo = this.trackGeo(new THREE.SphereGeometry(1.0, 14, 12));
-  }
-
-  private applyWetBloodPaintShader(mat: THREE.MeshPhysicalMaterial, edgeBoost: number): void {
-    mat.customProgramCacheKey = () => `empire_wet_blood_v2_${edgeBoost.toFixed(2)}`;
+  private applyBlackChromeEdgeShader(mat: THREE.MeshPhysicalMaterial, edgeBoost: number): void {
+    mat.customProgramCacheKey = () => `empire_satin_crimson_wet_v3_${edgeBoost.toFixed(2)}`;
+    const dripFlow = this.dripFlowUniform;
+    const dripActive = this.dripActiveUniform;
+    const holdGlow = this.holdGlowUniform;
     mat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = this.wetUniforms.uTime;
+      shader.uniforms.uSweepX = { value: 0 };
       shader.uniforms.uEdgeBoost = { value: edgeBoost };
+      shader.uniforms.uDripFlow = dripFlow;
+      shader.uniforms.uDripActive = dripActive;
+      shader.uniforms.uHoldGlow = holdGlow;
 
       shader.vertexShader = shader.vertexShader
         .replace(
           '#include <common>',
           `#include <common>
-           attribute vec3 aLogoPos;
-           varying vec3 vLogoPos;
-           varying vec3 vLogoNorm;`,
+           varying vec3 vLogoNorm;
+           varying vec3 vLogoLocal;`,
         )
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-           vLogoPos = aLogoPos;
+           vLogoLocal = position;
            vLogoNorm = normalize(objectNormal);`,
         );
 
@@ -417,64 +488,26 @@ export class Empire3dSimulation implements RoomSimulation {
         .replace(
           '#include <common>',
           `#include <common>
-           uniform float uTime;
            uniform float uEdgeBoost;
-           varying vec3 vLogoPos;
+           uniform float uDripFlow;
+           uniform float uDripActive;
+           uniform float uHoldGlow;
            varying vec3 vLogoNorm;
-
-           float computeWetDripMask(vec3 p, float t) {
-             float c1 = sin(p.x * 4.8 + cos(p.z * 7.0) * 0.65);
-             float c2 = sin(p.x * 12.6 + 1.35 + sin(p.y * 1.45) * 0.42);
-             float c3 = sin(p.x * 24.7 - 0.7);
-             float col = smoothstep(0.24, 0.84, c1 * 0.48 + c2 * 0.35 + c3 * 0.17 + 0.38);
-             float flow = 0.64 + 0.36 * sin(p.y * 4.2 + t * 0.72 + c2 * 2.4);
-             float lower = smoothstep(1.9, -1.65, p.y);
-             return clamp(col * flow * (0.64 + 0.44 * lower), 0.0, 1.0);
-           }`,
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-           float wetColMask = computeWetDripMask(vLogoPos, uTime);
-           float bevelColCatch = smoothstep(0.20, 0.78, 1.0 - abs(vLogoNorm.z));
-           // Wet rivulets deepen to dark glossy blood crimson; bevel contours lift clearly for readability
-           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.24, 0.24), wetColMask * 0.62);
-           diffuseColor.rgb += vec3(0.085, 0.005, 0.006) * bevelColCatch * uEdgeBoost;`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-           float wetMask = computeWetDripMask(vLogoPos, uTime);
-           float bevelEdge = smoothstep(0.20, 0.76, 1.0 - abs(vLogoNorm.z));
-           roughnessFactor = clamp(roughnessFactor, 0.04, 0.90);
-           // Wet paint trails & beveled contours turn mirror-wet over the satin paint body
-           roughnessFactor = mix(roughnessFactor, 0.055, wetMask * 0.88);
-           roughnessFactor = mix(roughnessFactor, 0.075, bevelEdge * 0.82);`,
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `#include <normal_fragment_maps>
-           float wetRelief = computeWetDripMask(vLogoPos, uTime);
-           vec3 dPosX = dFdx( vViewPosition );
-           vec3 dPosY = dFdy( vViewPosition );
-           float dHx = dFdx( wetRelief );
-           float dHy = dFdy( wetRelief );
-           vec3 r1 = cross( dPosY, normal );
-           vec3 r2 = cross( normal, dPosX );
-           float det = dot( dPosX, r1 );
-           if ( abs( det ) > 1e-6 ) {
-             vec3 surfGrad = sign( det ) * ( dHx * r1 + dHy * r2 );
-             normal = normalize( abs( det ) * normal - surfGrad * 0.018 );
-           }`,
+           varying vec3 vLogoLocal;`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-           float bevelRim = smoothstep(0.22, 0.82, 1.0 - abs(vLogoNorm.z));
-           float fresnelRim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5);
-           // Crisp dark-ruby bevel sheen & glossy Fresnel rim keep emblem wings & EMPIRE clearly readable
-           totalEmissiveRadiance += vec3(0.095, 0.006, 0.007) * bevelRim * uEdgeBoost;
-           totalEmissiveRadiance += vec3(0.185, 0.010, 0.013) * fresnelRim;`,
+           float bevelEdge = smoothstep(0.22, 0.84, 1.0 - abs(vLogoNorm.z));
+           float fresnel = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.3);
+           // Viscous dark crimson wet paint drips running down the logo surface
+           float lane = sin(vLogoLocal.x * 9.5 + cos(vLogoLocal.x * 3.1) * 1.4) * 0.5 + 0.5;
+           float slideA = fract((1.8 - vLogoLocal.y) * 0.42 - uDripFlow * (0.65 + 0.35 * lane));
+           float dropHead = smoothstep(0.84, 0.98, slideA) * smoothstep(0.45, 0.95, lane);
+           float wetStreak = smoothstep(0.68, 0.96, lane) * smoothstep(0.18, 0.92, slideA) * uDripActive;
+           totalEmissiveRadiance += vec3(0.085, 0.008, 0.012) * bevelEdge * uEdgeBoost * (1.0 + 0.9 * uHoldGlow);
+           totalEmissiveRadiance += vec3(0.18, 0.014, 0.018) * fresnel * (1.0 + 1.15 * uHoldGlow);
+           totalEmissiveRadiance += vec3(0.22, 0.012, 0.016) * (wetStreak * 0.45 + dropHead * 0.85) * uDripActive;`,
         );
     };
   }
@@ -493,11 +526,11 @@ export class Empire3dSimulation implements RoomSimulation {
       });
       this.logoModelGroup = null;
     }
-    if (this.dripGroup) {
-      this.logoPivot.remove(this.dripGroup);
-      this.dripGroup = null;
+    if (this.atomPoints) {
+      this.atomPivot.remove(this.atomPoints);
+      this.atomPoints.geometry?.dispose();
+      this.atomPoints = null;
     }
-    this.drips = [];
   }
 
   private syncAssets(assets: AssetStore): void {
@@ -559,19 +592,16 @@ export class Empire3dSimulation implements RoomSimulation {
     const rawW = Math.max(0.01, rawSize.x);
     const rawH = Math.max(0.01, rawSize.y);
 
-    // Preserve exact 1:1 proportions with generous vertical headroom so underside drips never crop
     const finalScale = Math.min(3.55 / rawH, 5.85 / rawW);
 
     const wrap = new THREE.Group();
     wrap.name = 'Empire3DGlbEmblem';
     cloned.position.sub(rawCenter);
     wrap.add(cloned);
-    wrap.position.y = 0.16;
     wrap.scale.setScalar(finalScale);
     wrap.updateMatrixWorld(true);
 
-    const allPts: [number, number, number][] = [];
-    const tmpV = new THREE.Vector3();
+    const meshes: THREE.Mesh[] = [];
     cloned.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -579,29 +609,14 @@ export class Empire3dSimulation implements RoomSimulation {
         if (!mesh.geometry.attributes.normal) {
           mesh.geometry.computeVertexNormals();
         }
-
-        const pos = mesh.geometry.attributes.position as THREE.BufferAttribute | undefined;
-        if (pos && pos.count > 0) {
-          const logoPosArr = new Float32Array(pos.count * 3);
-          for (let i = 0; i < pos.count; i++) {
-            tmpV.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
-            logoPosArr[i * 3] = tmpV.x;
-            logoPosArr[i * 3 + 1] = tmpV.y;
-            logoPosArr[i * 3 + 2] = tmpV.z;
-            allPts.push([tmpV.x, tmpV.y, tmpV.z]);
-          }
-          mesh.geometry.setAttribute('aLogoPos', new THREE.BufferAttribute(logoPosArr, 3));
-        }
         mesh.material = this.capMat;
+        meshes.push(mesh);
       }
     });
 
     this.logoModelGroup = wrap;
     this.logoPivot.add(wrap);
-
-    if (allPts.length > 0) {
-      this.buildUndersideDripsFromCoords(allPts);
-    }
+    this.buildAtomCloudFromMeshes(meshes, wrap);
   }
 
   private buildExtrudedEmblemFromImage(img: HTMLImageElement, isMask: boolean): void {
@@ -625,9 +640,7 @@ export class Empire3dSimulation implements RoomSimulation {
       for (let x = 0; x < w; x++) {
         const idx = (y * w + x) * 4;
         const on = isMask ? data[idx] > 128 : data[idx + 3] > 128;
-        if (on) {
-          bin[y * w + x] = 1;
-        }
+        if (on) bin[y * w + x] = 1;
       }
     }
 
@@ -712,136 +725,135 @@ export class Empire3dSimulation implements RoomSimulation {
     const rawH = Math.max(1, bb.max.y - bb.min.y);
 
     const finalScale = Math.min(3.55 / rawH, 5.85 / rawW);
-
     rawGeo.translate(-cx, -cy, -cz);
     rawGeo.scale(finalScale, finalScale, finalScale);
-    rawGeo.translate(0, 0.16, 0);
     rawGeo.computeVertexNormals();
-
-    const pos = rawGeo.attributes.position as THREE.BufferAttribute;
-    const logoPosArr = new Float32Array(pos.count * 3);
-    const allPts: [number, number, number][] = [];
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vy = pos.getY(i);
-      const vz = pos.getZ(i);
-      logoPosArr[i * 3] = vx;
-      logoPosArr[i * 3 + 1] = vy;
-      logoPosArr[i * 3 + 2] = vz;
-      allPts.push([vx, vy, vz]);
-    }
-    rawGeo.setAttribute('aLogoPos', new THREE.BufferAttribute(logoPosArr, 3));
     this.trackGeo(rawGeo);
 
     const extrudedMesh = new THREE.Mesh(rawGeo, [this.capMat, this.wallMat]);
     extrudedMesh.name = 'Empire3DExtrudedEmblem';
     const wrap = new THREE.Group();
     wrap.add(extrudedMesh);
+    wrap.updateMatrixWorld(true);
     this.logoModelGroup = wrap;
     this.logoPivot.add(wrap);
 
-    this.buildUndersideDripsFromCoords(allPts);
+    this.buildAtomCloudFromMeshes([extrudedMesh], wrap);
   }
 
   /**
-   * Finds strictly the lowest silhouette Y contour per horizontal bin so every 3D paint drip
-   * clings flush underneath the bottom bevel of the wordmark/wings and flows straight down into
-   * empty space—never covering the emblem/EMPIRE face and never cropping at the frame bottom.
+   * Area-weighted triangle sampling over the EXACT loaded EMPIRE mesh geometry so atom
+   * dust points pull cleanly onto the true circular emblem + wordmark silhouette—never invented letters.
    */
-  private buildUndersideDripsFromCoords(coords: [number, number, number][]): void {
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const [x, y] of coords) {
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
+  private buildAtomCloudFromMeshes(meshes: THREE.Mesh[], rootWrap: THREE.Group): void {
+    rootWrap.updateMatrixWorld(true);
+    const rootInv = new THREE.Matrix4().copy(this.logoPivot.matrixWorld).invert();
+
+    interface TriRecord {
+      ax: number; ay: number; az: number;
+      bx: number; by: number; bz: number;
+      cx: number; cy: number; cz: number;
+      cumArea: number;
     }
-    const spanX = Math.max(0.2, maxX - minX);
-    const spanY = Math.max(0.2, maxY - minY);
-    const numBins = 44;
 
-    const binMinY = new Float32Array(numBins).fill(Infinity);
-    const binX = new Float32Array(numBins);
-    const binSumZ = new Float32Array(numBins);
-    const binZCount = new Int32Array(numBins);
+    const tris: TriRecord[] = [];
+    let totalArea = 0;
+    const va = new THREE.Vector3();
+    const vb = new THREE.Vector3();
+    const vc = new THREE.Vector3();
+    const ab = new THREE.Vector3();
+    const ac = new THREE.Vector3();
+    const cross = new THREE.Vector3();
+    const xf = new THREE.Matrix4();
 
-    for (const [x, y] of coords) {
-      const bi = Math.min(numBins - 1, Math.max(0, Math.floor(((x - minX) / spanX) * numBins)));
-      if (y < binMinY[bi]) {
-        binMinY[bi] = y;
-        binX[bi] = x;
+    for (const m of meshes) {
+      const pos = m.geometry.attributes.position as THREE.BufferAttribute | undefined;
+      if (!pos || pos.count < 3) continue;
+      xf.multiplyMatrices(rootInv, m.matrixWorld);
+      const index = m.geometry.index;
+      const triCount = index ? Math.floor(index.count / 3) : Math.floor(pos.count / 3);
+
+      for (let t = 0; t < triCount; t++) {
+        const i0 = index ? index.getX(t * 3) : t * 3;
+        const i1 = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+        va.fromBufferAttribute(pos, i0).applyMatrix4(xf);
+        vb.fromBufferAttribute(pos, i1).applyMatrix4(xf);
+        vc.fromBufferAttribute(pos, i2).applyMatrix4(xf);
+        ab.subVectors(vb, va);
+        ac.subVectors(vc, va);
+        cross.crossVectors(ab, ac);
+        const area = 0.5 * cross.length();
+        if (area <= 1e-8) continue;
+        totalArea += area;
+        tris.push({
+          ax: va.x, ay: va.y, az: va.z,
+          bx: vb.x, by: vb.y, bz: vb.z,
+          cx: vc.x, cy: vc.y, cz: vc.z,
+          cumArea: totalArea,
+        });
       }
     }
 
-    // Average Z strictly along each bin's bottom rim so drips anchor centered on underside thickness
-    for (const [x, y, z] of coords) {
-      const bi = Math.min(numBins - 1, Math.max(0, Math.floor(((x - minX) / spanX) * numBins)));
-      if (Number.isFinite(binMinY[bi]) && y <= binMinY[bi] + 0.045) {
-        binSumZ[bi] += z;
-        binZCount[bi]++;
+    if (tris.length === 0 || totalArea <= 0) return;
+
+    const POINT_COUNT = 6400;
+    const basePos = new Float32Array(POINT_COUNT * 3);
+    const targetPos = new Float32Array(POINT_COUNT * 3);
+    const dustPos = new Float32Array(POINT_COUNT * 3);
+    const meta = new Float32Array(POINT_COUNT * 2);
+    const rand = deterministicRand(2609);
+
+    for (let i = 0; i < POINT_COUNT; i++) {
+      const targetA = rand() * totalArea;
+      let lo = 0;
+      let hi = tris.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (tris[mid].cumArea < targetA) lo = mid + 1;
+        else hi = mid;
       }
+      const tr = tris[lo];
+      let r1 = rand();
+      let r2 = rand();
+      if (r1 + r2 > 1) {
+        r1 = 1 - r1;
+        r2 = 1 - r2;
+      }
+      const r0 = 1 - r1 - r2;
+      const tx = r0 * tr.ax + r1 * tr.bx + r2 * tr.cx;
+      const ty = r0 * tr.ay + r1 * tr.by + r2 * tr.cy;
+      const tz = r0 * tr.az + r1 * tr.bz + r2 * tr.cz;
+
+      targetPos[i * 3] = tx;
+      targetPos[i * 3 + 1] = ty;
+      targetPos[i * 3 + 2] = tz;
+
+      // Quiet wide cloud distribution around black space (no radial explosion burst)
+      const dx = (rand() - 0.5) * 11.2;
+      const dy = (rand() - 0.5) * 6.8;
+      const dz = (rand() - 0.5) * 4.4;
+      dustPos[i * 3] = dx;
+      dustPos[i * 3 + 1] = dy;
+      dustPos[i * 3 + 2] = dz;
+
+      basePos[i * 3] = tx;
+      basePos[i * 3 + 1] = ty;
+      basePos[i * 3 + 2] = tz;
+
+      meta[i * 2] = rand();
+      meta[i * 2 + 1] = clamp01(Math.abs(tx) / 3.2 * 0.65 + rand() * 0.35);
     }
 
-    const dripRoot = new THREE.Group();
-    dripRoot.name = 'Empire3DPaintDrips';
-    this.dripGroup = dripRoot;
-    this.logoPivot.add(dripRoot);
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(basePos, 3));
+    pGeo.setAttribute('aTargetPos', new THREE.BufferAttribute(targetPos, 3));
+    pGeo.setAttribute('aDustPos', new THREE.BufferAttribute(dustPos, 3));
+    pGeo.setAttribute('aAtomMeta', new THREE.BufferAttribute(meta, 2));
 
-    const minTipFloorY = -2.42; // Safe vertical margin inside 4:3 frame (cam z=9.2, fov=42 => ±3.53m)
-    let lastX = -Infinity;
-
-    for (let bi = 1; bi < numBins - 1; bi++) {
-      const vy = binMinY[bi];
-      if (!Number.isFinite(vy)) continue;
-      const vx = binX[bi];
-      const inCenterWordmark = Math.abs(vx) < spanX * 0.42;
-      // Anchor drips strictly to lowest baseline strokes in the wordmark or outer lower wing tips
-      if (vy > minY + (inCenterWordmark ? spanY * 0.14 : spanY * 0.52)) continue;
-      if (vx - lastX < 0.24) continue;
-
-      // Deterministic pseudo-random selector so drips cluster naturally across letters & outer tips
-      const seed = Math.abs(Math.sin(bi * 12.9898 + 4.1414) * 43758.5453) % 1;
-      if (seed < 0.44) continue;
-
-      const vz = binZCount[bi] > 0 ? binSumZ[bi] / binZCount[bi] : 0;
-      const desiredLen = 0.16 + ((seed * 3.7) % 1) * 0.34;
-      const maxSafeLen = Math.max(0.11, vy - minTipFloorY);
-      const baseLen = Math.min(desiredLen, maxSafeLen);
-      if (baseLen < 0.11) continue;
-
-      const radius = 0.022 + ((seed * 7.1) % 1) * 0.021;
-      const anchorY = vy + 0.022; // Slight meniscus embed into bottom bevel (zero gap)
-
-      const dGroup = new THREE.Group();
-      dGroup.position.set(vx, anchorY, vz);
-
-      const stem = new THREE.Mesh(this.sharedDripStemGeo, this.dripMat);
-      stem.scale.set(radius, baseLen, radius);
-      dGroup.add(stem);
-
-      let bead: THREE.Mesh | null = null;
-      if (baseLen > 0.24) {
-        bead = new THREE.Mesh(this.sharedBeadGeo, this.dripMat);
-        const br = radius * 0.78;
-        bead.scale.set(br, br * 1.28, br);
-        bead.position.set(0, -baseLen * 0.35, 0);
-        dGroup.add(bead);
-      }
-
-      dripRoot.add(dGroup);
-      this.drips.push({
-        group: dGroup,
-        stem,
-        bead,
-        baseLen,
-        phase: seed * Math.PI * 2.0,
-        speed: 0.42 + ((seed * 5.3) % 1) * 0.35,
-      });
-      lastX = vx;
-    }
+    this.atomPoints = new THREE.Points(pGeo, this.atomMat);
+    this.atomPoints.name = 'EmpireAtomParticles';
+    this.atomPivot.add(this.atomPoints);
   }
 
   public update(
@@ -851,58 +863,103 @@ export class Empire3dSimulation implements RoomSimulation {
     _cameraMode: CameraMode = 'sequence',
   ): LensSettings | void {
     this.syncAssets(assets);
-    this.wetUniforms.uTime.value = song.time;
-
     const cyc = ((song.time % EMPIRE_CYCLE_SEC) + EMPIRE_CYCLE_SEC) % EMPIRE_CYCLE_SEC;
 
-    // Smooth single-object 360° 3D spin:
-    //  - 0.0..1.1s  : crisp dead-front
-    //  - ~2.75s     : clean three-quarter (~38°)
-    //  - ~3.775s    : exact 90° edge-on
-    //  - 9.3..12.0s : dead-front final hold
-    const rotU = smoothstep(1.1, 9.3, cyc);
-    this.logoPivot.rotation.y = rotU * Math.PI * 2.0;
-    this.logoPivot.rotation.x = Math.sin(rotU * Math.PI * 2.0) * 0.032;
-    this.logoPivot.position.y = Math.sin(song.time * 0.72) * 0.035;
+    // Fast 8.5s sequence:
+    //  - 0.0 .. 1.6s : atomized crimson/steel dust pulls fast into exact EMPIRE logo
+    //  - 1.6 .. 2.2s : rapid solidification into rigid dark satin red wet clearcoat 3D logo
+    //  - 2.6 .. 5.8s : glossy dark blood-red drips run actively down faces while camera dollies forward
+    //  - 2.4 .. 6.2s : smooth 360-degree vertical rotation with crisp edge-on highlight
+    //  - 5.9 .. 6.6s : dripping stops cleanly as subtle crimson rim/edge glow blooms across bevels
+    //  - 6.6 .. 8.5s : brief locked dead-front hold before loop
+    const gather = smoothstep(0.15, 1.55, cyc);
+    const solidify = smoothstep(1.55, 2.2, cyc);
+    const dripPresence = smoothstep(2.45, 2.85, cyc) * (1.0 - smoothstep(5.85, 6.55, cyc));
+    const holdGlow = smoothstep(5.95, 7.1, cyc);
 
-    // Gentle viscous downward trickle & bead gravity pulse cleanly confined to underside drips
-    for (let i = 0; i < this.drips.length; i++) {
-      const d = this.drips[i];
-      const wave = 0.5 + 0.5 * Math.sin(song.time * d.speed + d.phase);
-      const lenScale = d.baseLen * (0.9 + 0.18 * wave);
-      d.stem.scale.y = lenScale;
-      if (d.bead) {
-        const dropFrac = ((song.time * d.speed * 0.24 + d.phase / (Math.PI * 2)) % 1 + 1) % 1;
-        const slideT = smoothstep(0.05, 0.92, dropFrac);
-        d.bead.position.y = -THREE.MathUtils.lerp(lenScale * 0.14, lenScale * 0.92, slideT);
-        const bulge = 1.0 - Math.abs(slideT - 0.8) * 0.25;
-        d.bead.visible = dropFrac > 0.06 && dropFrac < 0.94;
-        d.bead.scale.y = d.bead.scale.x * 1.32 * bulge;
+    this.dripFlowUniform.value = Math.max(0, cyc - 2.35) * 0.92;
+    this.dripActiveUniform.value = dripPresence;
+    this.holdGlowUniform.value = holdGlow;
+
+    if (this.atomMat) {
+      this.atomMat.uniforms.uTime.value = song.time;
+      this.atomMat.uniforms.uGather.value = gather;
+      this.atomMat.uniforms.uSolidify.value = solidify;
+      this.atomMat.uniforms.uAlpha.value = smoothstep(0.0, 0.2, cyc);
+      this.atomMat.uniforms.uRimRed.value = smoothstep(1.1, 2.0, cyc);
+    }
+
+    if (this.atomPoints) {
+      this.atomPoints.visible = solidify < 0.985;
+    }
+
+    if (this.logoModelGroup) {
+      const solidAlpha = smoothstep(1.55, 2.15, cyc);
+      this.logoModelGroup.visible = solidAlpha > 0.01;
+      const isFading = solidAlpha < 0.995;
+      for (const m of [this.capMat, this.wallMat]) {
+        if (m.transparent !== isFading || Math.abs(m.opacity - solidAlpha) > 0.005) {
+          m.transparent = isFading;
+          m.opacity = solidAlpha;
+          m.needsUpdate = true;
+        }
       }
     }
 
-    // Sweep grazing key & kicker softbox strips at off-axis angles so glossy bevels & wet drips gleam without front blowout
+    // Physical wet blood-red droplets gliding down vertical strokes during drip window, then stopping cleanly
+    this.dripDropsGroup.visible = dripPresence > 0.02 && solidify > 0.5;
+    if (this.dripDropsGroup.visible) {
+      for (let i = 0; i < this.dripDropStates.length; i++) {
+        const d = this.dripDropStates[i];
+        const cycleU = (((cyc - 2.4) * d.speed + d.phase) % 1.0 + 1.0) % 1.0;
+        const dropEase = cycleU * cycleU * (3 - 2 * cycleU);
+        d.mesh.position.set(d.x, d.yStart - dropEase * d.yDrop, d.z);
+        const dropScale = dripPresence * Math.sin(cycleU * Math.PI);
+        d.mesh.scale.set(
+          0.75 * dropScale,
+          (0.9 + 0.65 * cycleU) * dropScale,
+          0.75 * dropScale,
+        );
+      }
+    }
+
+    // Restrained dark crimson rim + edge glow swell on final hold
+    const rimPresence = smoothstep(1.4, 2.3, cyc) * (1.0 + holdGlow * 0.55);
+    if (this.rimLeft) this.rimLeft.intensity = 1.65 * rimPresence;
+    if (this.rimRight) this.rimRight.intensity = 1.55 * rimPresence;
+
+    const rotU = smoothstep(2.4, 6.2, cyc);
+    const rotY = rotU * Math.PI * 2.0;
+    const rotX = Math.sin(rotU * Math.PI * 2.0) * 0.032;
+    const bobY = Math.sin(song.time * 0.95) * 0.024;
+
+    this.logoPivot.rotation.set(rotX, rotY, 0);
+    this.logoPivot.position.set(0, bobY, 0);
+    this.atomPivot.rotation.set(rotX, rotY, 0);
+    this.atomPivot.position.set(0, bobY, 0);
+
+    // Controlled off-white specular strip lights sweeping wet crimson clearcoat bevels
     if (this.keyStripLight) {
       this.keyStripLight.position.set(
-        -5.6 + Math.sin(song.time * 0.74) * 2.2,
-        5.2 + Math.cos(song.time * 0.46) * 0.9,
-        2.8,
+        -5.6 + Math.sin(song.time * 0.95) * 2.6,
+        4.6 + Math.cos(song.time * 0.65) * 0.85,
+        4.6,
       );
     }
     if (this.kickerLight) {
       this.kickerLight.position.set(
-        5.6 + Math.cos(song.time * 0.55) * 1.8,
-        -2.2,
-        3.0,
+        5.6 + Math.cos(song.time * 0.8) * 1.9,
+        -2.4,
+        3.8,
       );
     }
 
-    // Light camera bob with clean centered framing (never cropping emblem or underside drips)
+    // Active continuous dolly forward locking clean dead-front composition
     if (this.camRef) {
-      const dollyZ = THREE.MathUtils.lerp(9.35, 8.95, smoothstep(0.0, 11.4, cyc));
+      const dollyZ = THREE.MathUtils.lerp(9.65, 8.25, smoothstep(0.0, 7.6, cyc));
       this.camRef.position.set(
-        Math.sin(song.time * 0.36) * 0.14,
-        Math.sin(song.time * 0.72) * 0.045,
+        Math.sin(song.time * 0.48) * 0.09,
+        Math.sin(song.time * 0.78) * 0.032,
         dollyZ,
       );
       this.camRef.lookAt(0, 0, 0);
@@ -910,9 +967,9 @@ export class Empire3dSimulation implements RoomSimulation {
 
     return {
       cameraOverride: true,
-      focusDistance: 9.1,
+      focusDistance: 8.6,
       aperture: 0.015,
-      exposure: 1.08,
+      exposure: 1.12,
       starburstBoost: 0,
     };
   }
@@ -936,5 +993,6 @@ export class Empire3dSimulation implements RoomSimulation {
     this.scene.remove(this.root);
     for (const g of this.disposableGeos) g.dispose();
     for (const m of this.disposableMats) m.dispose();
+    for (const t of this.disposableTexs) t.dispose();
   }
 }

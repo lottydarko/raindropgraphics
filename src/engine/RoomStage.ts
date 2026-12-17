@@ -90,7 +90,8 @@ const SCENE_GRADES: Record<SceneId, FilmGrade> = {
   24: { tint: [1.02, 0.97, 0.96], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 1.02, vignette: 0.18, grain: 0.014 }, // Raindrops Realism Chrome & Blood-Red Noir Intro
   25: { tint: [1.03, 0.98, 0.95], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 1.04, vignette: 0.2, grain: 0.016 }, // South LA Night Court Dirt Bikes
   26: { tint: [1.0, 1.0, 1.0], lift: [0.0, 0.0, 0.0], contrast: 1.04, sat: 1.0, vignette: 0.06, grain: 0.01 }, // EMPIRE 3D Pure Black Studio
-  27: { tint: [1.01, 0.97, 0.96], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.016 }, // Take The Stairs Noir Ascent
+  27: { tint: [1.01, 0.97, 0.96], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.016 }, // UP THE STAIRS Noir Ascent
+  28: { tint: [1.01, 0.98, 0.99], lift: [0.002, 0.002, 0.003], contrast: 1.07, sat: 1.02, vignette: 0.16, grain: 0.014 }, // Endless Lowrider B-Roll Wet Crimson Noir
 };
 
 const POST_VERTEX = `
@@ -688,8 +689,8 @@ export class RoomStage {
   }
 
   private polishEnvironmentMaterials(targetScene: THREE.Scene, sceneId: number): void {
-    // Scene 1 (pitch-black eye abyss), Scene 17 (Monarch room), and Scene 26 (EMPIRE 3D black studio) manage their own material darkness/env
-    if (sceneId === 17 || sceneId === 1 || sceneId === 26) return;
+    // Scene 1 (pitch-black eye abyss), Scene 17 (Monarch room), Scene 26 (EMPIRE 3D), and Scene 28 (Lowrider rain-beaded clearcoat) manage their own material finish/env
+    if (sceneId === 17 || sceneId === 1 || sceneId === 26 || sceneId === 28) return;
     const isDarkRoom = sceneId === 13 || sceneId === 16 || sceneId === 23;
     const seen = new Set<THREE.Material>();
 

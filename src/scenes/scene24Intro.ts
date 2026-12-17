@@ -12,6 +12,7 @@ import {
   IntroWaypoint,
 } from '../engine/beatSequencer';
 import { InstancedCrowdSystem, CrowdPersonSpec } from '../engine/instancedCrowd';
+import { drawComputerScreenFrame } from '../engine/lowriderTextures';
 
 export const INTRO_CYCLE_SEC = 42.0;
 
@@ -199,32 +200,6 @@ const MARQUEE_FRAG = `
   }
 `;
 
-const TV_STATIC_FRAG = `
-  uniform float uTime;
-  uniform float uMorph;
-  varying vec2 vUv;
-
-  float hash12(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.x + p3.y) * p3.z);
-  }
-
-  void main() {
-    vec2 cell = floor(vUv * vec2(180.0, 120.0));
-    float snow = hash12(cell + fract(uTime * 19.7) * 97.0);
-    float bar = 0.72 + 0.28 * sin(vUv.y * 28.0 - uTime * 18.0);
-    float scan = 0.82 + 0.18 * sin(vUv.y * 240.0);
-    vec2 d = (vUv - 0.5) * vec2(1.4, 1.0);
-    float radial = length(d);
-    float eyeGlow = smoothstep(0.32, 0.08, abs(radial - 0.22)) * smoothstep(0.25, 0.9, uMorph);
-    vec3 snowCol = mix(vec3(snow * 0.86), vec3(0.72, 0.12, 0.16) * snow, 0.22) * bar * scan;
-    vec3 col = snowCol + vec3(0.84, 0.10, 0.14) * eyeGlow * 0.75;
-    float alpha = clamp(1.0 - smoothstep(0.45, 0.98, uMorph), 0.0, 1.0);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
 const SKY_DOME_VERT = `
   varying vec3 vWorldDir;
   void main() {
@@ -243,6 +218,8 @@ const SKY_DOME_FRAG = `
   uniform float uDarkMix;
   uniform sampler2D uSkyTex;
   uniform float uHasSkyTex;
+  uniform sampler2D uSkyTex2;
+  uniform float uHasSkyTex2;
   varying vec3 vWorldDir;
 
   float hash21(vec2 p) {
@@ -279,38 +256,46 @@ const SKY_DOME_FRAG = `
     float elev = max(0.0, dir.y);
     float angle = atan(dir.z, dir.x);
 
-    // Freakish layered storm-cloud coordinates warped radially overhead
-    vec2 cloudUv = dir.xz / (elev + 0.22);
-    float n1 = fbm(cloudUv * 0.95 + vec2(uTime * 0.018, -uTime * 0.012));
-    float n2 = fbm(cloudUv * 2.35 - vec2(uTime * 0.032, uTime * 0.019) + n1 * 0.85);
-    float strata = smoothstep(0.28, 0.82, n1 * 0.62 + n2 * 0.38);
-    float wisps = smoothstep(0.55, 0.92, sin(angle * 3.0 + n2 * 5.2 + uTime * 0.12) * 0.5 + 0.5) * n2;
+    // Freakish layered storm-cloud coordinates visible low above buildings as well as overhead
+    vec2 cloudUv = dir.xz / (elev + 0.16);
+    float n1 = fbm(cloudUv * 0.85 + vec2(uTime * 0.020, -uTime * 0.014));
+    float n2 = fbm(cloudUv * 2.25 - vec2(uTime * 0.036, uTime * 0.022) + n1 * 0.9);
+    float strata = smoothstep(0.24, 0.78, n1 * 0.58 + n2 * 0.42);
+    float wisps = smoothstep(0.40, 0.84, sin(angle * 3.0 + n2 * 5.2 + uTime * 0.12) * 0.5 + 0.5) * n2;
 
-    // Obsidian black zenith -> slate storm belly -> brooding blood-crimson city underglow at horizon
-    vec3 zenithCol = vec3(0.008, 0.010, 0.014);
-    vec3 cloudDark = vec3(0.024, 0.028, 0.036);
-    vec3 cloudSilver = vec3(0.075, 0.088, 0.108);
-    vec3 crimsonGlow = vec3(0.22, 0.018, 0.024);
+    // Obsidian black voids -> brooding slate-silver storm ridges -> dark blood-crimson cloud underglow (zero purple)
+    vec3 zenithCol = vec3(0.010, 0.012, 0.016);
+    vec3 cloudDark = vec3(0.048, 0.056, 0.070);
+    vec3 cloudSilver = vec3(0.19, 0.22, 0.27);
+    vec3 crimsonGlow = vec3(0.38, 0.022, 0.026);
 
-    float horizonBand = exp(-abs(dir.y) * 5.8);
-    vec3 col = mix(zenithCol, cloudDark, strata * smoothstep(0.0, 0.25, elev + 0.15));
-    col = mix(col, cloudSilver, wisps * 0.65 * smoothstep(0.04, 0.45, elev));
-    col += crimsonGlow * horizonBand * (0.45 + 0.55 * n1);
+    float horizonBand = exp(-abs(dir.y - 0.03) * 4.4);
+    float redRimMask = horizonBand * (0.45 + 0.55 * n1) + smoothstep(0.03, 0.34, elev) * (1.0 - strata) * 0.24;
+    vec3 col = mix(zenithCol, cloudDark, strata * smoothstep(-0.04, 0.14, dir.y));
+    col = mix(col, cloudSilver, wisps * 0.85 * smoothstep(0.01, 0.26, elev));
+    col += crimsonGlow * redRimMask;
 
-    // Subtle distant lightning sheet flash deep inside storm clouds
+    // Distant storm sheet-lightning flicker deep inside anvil cloud layers
     float flashTick = pow(max(0.0, sin(uTime * 0.85) * sin(uTime * 2.37 + 1.1)), 12.0);
-    col += vec3(0.32, 0.36, 0.44) * flashTick * wisps * smoothstep(0.08, 0.6, elev);
+    col += vec3(0.44, 0.48, 0.56) * flashTick * wisps * smoothstep(0.04, 0.5, elev);
 
     if (uHasSkyTex > 0.5) {
       vec2 skyUv = vec2(angle / 6.2831853 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265 + 0.5);
-      vec3 texCol = texture2D(uSkyTex, skyUv).rgb;
-      // Grade loaded sky JPG into brooding obsidian/blood-red freakish atmosphere
-      float texLum = dot(texCol, vec3(0.299, 0.587, 0.114));
-      vec3 gradedSky = mix(texCol * vec3(0.78, 0.56, 0.58), vec3(texLum * 0.68, texLum * 0.22, texLum * 0.22), 0.28);
-      col = mix(col, gradedSky * 0.72 + crimsonGlow * horizonBand * 0.6, smoothstep(-0.08, 0.42, dir.y) * 0.78);
+      vec3 tex1 = texture2D(uSkyTex, skyUv).rgb;
+      if (uHasSkyTex2 > 0.5) {
+        vec2 skyUv2 = vec2(fract(skyUv.x + 0.28 + uTime * 0.002), skyUv.y);
+        vec3 tex2 = texture2D(uSkyTex2, skyUv2).rgb;
+        tex1 = mix(tex1, tex2, clamp(0.35 + 0.25 * n1, 0.0, 0.72));
+      }
+      // Darken equirect sky dome into high-contrast storm cloud drama with dark crimson rim (zero purple)
+      float texLum = dot(tex1, vec3(0.299, 0.587, 0.114));
+      float cloudPeak = smoothstep(0.06, 0.55, texLum);
+      vec3 stormRgb = mix(vec3(0.016, 0.018, 0.022), vec3(0.24, 0.27, 0.32), cloudPeak);
+      stormRgb += crimsonGlow * (horizonBand * 0.85 + (1.0 - cloudPeak) * smoothstep(0.0, 0.32, elev) * 0.34);
+      col = mix(col, stormRgb, smoothstep(-0.10, 0.22, dir.y) * 0.84);
     }
 
-    // Blend cleanly into underwater, space, or pitch-black eye room
+    // Blend cleanly into underwater, space, or pitch-black eye/computer room
     col = mix(col, vec3(0.012, 0.036, 0.052), uUnderMix * 0.92);
     col = mix(col, vec3(0.004, 0.004, 0.006), clamp(max(uSpaceMix, uDarkMix), 0.0, 1.0));
     gl_FragColor = vec4(col * (0.95 + 0.05 * h), 1.0);
@@ -431,7 +416,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private skyDomeMesh!: THREE.Mesh;
   private skylineRingMat!: THREE.MeshBasicMaterial;
   private skylineRingMesh!: THREE.Mesh;
-  private tvStaticMat!: THREE.ShaderMaterial;
 
   private elevatorRails: THREE.Mesh[] = [];
   private empireElevators: { mesh: THREE.Mesh; x: number; phase: number; minY: number; maxY: number }[] = [];
@@ -450,6 +434,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private roadMat!: THREE.MeshStandardMaterial;
   private sidewalkMat!: THREE.MeshStandardMaterial;
   private subTileMat!: THREE.MeshStandardMaterial;
+  private darkTunnelWallMat!: THREE.MeshStandardMaterial;
+  private darkTunnelCeilingMat!: THREE.MeshStandardMaterial;
+  private metroHullMat!: THREE.MeshStandardMaterial;
+  private metroSteelMat!: THREE.MeshStandardMaterial;
+  private metroGrimeMat!: THREE.MeshStandardMaterial;
+  private maxAniso = 1;
   private mallFacadeMat!: THREE.MeshStandardMaterial;
   private stageDeckMat!: THREE.MeshStandardMaterial;
   private dirtbikeMat!: THREE.MeshStandardMaterial;
@@ -483,6 +473,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
   private argSignGroup!: THREE.Group;
   private subwayTrains: MetroTrainRig[] = [];
+  private subwayStartSec = 13.21;
+  private subwayEndSec = 18.68;
+  private subwaySparksMesh: THREE.InstancedMesh | null = null;
+  private subwaySparkData: { x: number; y: number; zOff: number; phase: number; speed: number }[] = [];
   private underwaterBubbles: THREE.InstancedMesh | null = null;
   private bubbleData: { x: number; y0: number; z: number; speed: number; s: number }[] = [];
   private underwaterCausticLight!: THREE.PointLight;
@@ -520,7 +514,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private rainSplashData: { x: number; z: number; phase: number; speed: number }[] = [];
 
   private stagePerformer: ManActor | null = null;
-  private eyeRoomActor: ManActor | null = null;
   private crowdSurfActor: THREE.Group = new THREE.Group();
   private realCrowdContainer = new THREE.Group();
   private realPropsContainer = new THREE.Group();
@@ -528,6 +521,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private realCourtContainer = new THREE.Group();
   private realCrowdSlots: CrowdGlbSlot[] = [];
   private instancedCrowd!: InstancedCrowdSystem;
+  private crowdSpecsCount = 0;
   private baddieMount = new THREE.Group();
   private lastPeopleSignature = '';
 
@@ -542,9 +536,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private basketball!: THREE.Mesh;
   private finaleGroup!: THREE.Group;
 
-  private tvStaticScreen!: THREE.Mesh;
-  private tvHousingGroup: THREE.Group | null = null;
-  private introEyes: { group: THREE.Group; eyeball: THREE.Mesh; phase: number }[] = [];
+  private computerScreenCv: HTMLCanvasElement | null = null;
+  private computerScreenCtx: CanvasRenderingContext2D | null = null;
+  private computerScreenTex: THREE.CanvasTexture | null = null;
+  private lastScreenDrawSec = -999;
 
   private readonly nightBg = new THREE.Color(0x020203);
   private readonly underBg = new THREE.Color(0x03080d);
@@ -574,6 +569,39 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     };
   }
 
+  public getTrainRideMetrics(): {
+    startSec: number;
+    endSec: number;
+    durationSec: number;
+    trackLenMeters: number;
+    travelMeters: number;
+    avgSpeedMps: number;
+    peakSpeedMps: number;
+    stationsPassed: string[];
+    tunnelsPassed: string[];
+  } {
+    const dur = Math.max(0.5, this.subwayEndSec - this.subwayStartSec);
+    const travel = 148;
+    return {
+      startSec: Number(this.subwayStartSec.toFixed(2)),
+      endSec: Number(this.subwayEndSec.toFixed(2)),
+      durationSec: Number(dur.toFixed(2)),
+      trackLenMeters: 232,
+      travelMeters: travel,
+      avgSpeedMps: Number((travel / dur).toFixed(1)),
+      peakSpeedMps: Number(((travel * 1.5) / dur).toFixed(1)),
+      stationsPassed: [
+        'Subway Supertube Station (z=-304..-348)',
+        'Midtown Deep Exchange Station (z=-402..-434)',
+      ],
+      tunnelsPassed: ['Subway Dark Concrete & Factory Tunnel (z=-350..-486)'],
+    };
+  }
+
+  public getCrowdCount(): number {
+    return this.crowdSpecsCount + this.realCrowdSlots.length + (this.stagePerformer ? 1 : 0);
+  }
+
   private rebuildBeatCurves(): void {
     this.beatSeq = generateIntroBeatSequence(this.activeSeed);
     this.timeToULut = buildWarpLut(this.beatSeq.slowAnchors);
@@ -590,14 +618,26 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       'centripetal',
       0.5,
     );
+    const totalWeight = Math.max(0.001, this.beatSeq.beats.reduce((acc, b) => acc + b.durationWeight, 0));
     const blimpWpIdx = this.beatSeq.beats.findIndex((b) => b.id === 'hollywood_blimp');
     if (blimpWpIdx >= 0) {
       const midU = this.beatSeq.beats
         .slice(0, blimpWpIdx + 1)
         .reduce((acc, b, idx) => acc + (idx === blimpWpIdx ? b.durationWeight * 0.65 : b.durationWeight), 0) /
-        this.beatSeq.beats.reduce((acc, b) => acc + b.durationWeight, 0);
+        totalWeight;
       this.blimpAnchorTime = introTimeForSplineU(midU, this.timeToULut);
     }
+    let subwayBeforeW = 0;
+    let subwayW = 6.0;
+    for (const b of this.beatSeq.beats) {
+      if (b.id === 'subway_multi_station') {
+        subwayW = b.durationWeight;
+        break;
+      }
+      subwayBeforeW += b.durationWeight;
+    }
+    this.subwayStartSec = introTimeForSplineU(subwayBeforeW / totalWeight, this.timeToULut);
+    this.subwayEndSec = introTimeForSplineU((subwayBeforeW + subwayW) / totalWeight, this.timeToULut);
 
     // Bake uniform-time camera trajectory LUT and apply 2 symmetric Gaussian passes
     // in time-space over pos, normalized gaze direction, focal mm, and roll to eliminate shakes & pass-by whips.
@@ -689,7 +729,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.disposed = false;
     this.scoreboardRedraws = [];
     this.empireFaceMesh = null;
-    this.tvHousingGroup = null;
     this.scene = scene;
     this.camRef = camera;
     this.origCamFar = camera.far;
@@ -742,7 +781,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.realCrowdSlots = [];
     this.laserBeams = [];
     this.confettiData = [];
-    this.introEyes = [];
 
     this.root.add(this.realPropsContainer);
     this.instancedCrowd = new InstancedCrowdSystem();
@@ -750,7 +788,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.buildHighDensityInstancedCrowd();
     this.rebuildBeatCurves();
 
-    const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    const maxAniso = Math.max(1, renderer.capabilities.getMaxAnisotropy());
+    this.maxAniso = maxAniso;
+    assets.setRenderer?.(renderer);
     const boxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
 
     const chromeMat = this.trackMat(
@@ -784,14 +824,14 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }),
     );
     // Max Payne Noir palette: deep dark crimson red + sodium amber + wet cold steel (zero pink/purple!)
-    const pinkGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xa80b18 }));
-    const violetGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x6b060e }));
+    const crimsonGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xa80b18 }));
+    const deepCrimsonMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x6b060e }));
     const goldGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xd8882a }));
     const cyanGlowMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x4d667e }));
     const redLedMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xc80d1e }));
     this.blankLedTex = this.createBlankLedMatrixTexture(maxAniso);
 
-    // Freakish Noir CGI Sky Dome (backside storm sky sphere with moving clouds, horizon glow & Realism Pack JPG sky)
+    // Freakish Noir CGI Sky Dome (backside storm sky sphere with moving clouds, dark red rim & Realism Pack JPG sky)
     this.skyDomeMat = this.trackMat(
       new THREE.ShaderMaterial({
         uniforms: {
@@ -801,6 +841,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           uDarkMix: { value: 0 },
           uSkyTex: { value: this.blankLedTex },
           uHasSkyTex: { value: 0 },
+          uSkyTex2: { value: this.blankLedTex },
+          uHasSkyTex2: { value: 0 },
         },
         vertexShader: SKY_DOME_VERT,
         fragmentShader: SKY_DOME_FRAG,
@@ -808,9 +850,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         depthWrite: false,
       }),
     );
-    this.skyDomeMesh = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(860, 40, 28)), this.skyDomeMat);
+    this.skyDomeMesh = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(520, 40, 28)), this.skyDomeMat);
     this.skyDomeMesh.name = 'NoirSkyDome';
-    this.skyDomeMesh.position.set(0, 0, -400);
+    this.skyDomeMesh.position.set(0, 0, -40);
     this.root.add(this.skyDomeMesh);
 
     this.skylineRingMat = this.trackMat(
@@ -910,7 +952,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       lobbyGroup.add(step);
       const nosing = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(4.36, 0.055, 0.08)),
-        s % 2 === 0 ? pinkGlowMat : violetGlowMat,
+        s % 2 === 0 ? crimsonGlowMat : deepCrimsonMat,
       );
       nosing.position.set(0, sy + 0.14, sz + 0.33);
       lobbyGroup.add(nosing);
@@ -943,7 +985,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       shaftGroup.add(rail);
       const led = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(0.08, 60, 0.08)),
-        rx < 0 ? pinkGlowMat : violetGlowMat,
+        rx < 0 ? crimsonGlowMat : deepCrimsonMat,
       );
       led.position.set(rx * 0.94, 30, rz * 0.94);
       shaftGroup.add(led);
@@ -954,7 +996,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       const fy = floorYList[i];
       const frameBar = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(5.6, 0.16, 0.14)),
-        i % 2 === 0 ? pinkGlowMat : violetGlowMat,
+        i % 2 === 0 ? crimsonGlowMat : deepCrimsonMat,
       );
       frameBar.position.set(0, fy, -2.82);
       this.elevatorRails.push(frameBar);
@@ -1054,7 +1096,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         rail.position.set(side * 12.6, 1.15, bz);
         const stripe = new THREE.Mesh(
           this.trackGeo(new THREE.BoxGeometry(0.06, 0.14, 5.8)),
-          Math.abs(Math.round(bz)) % 14 < 7 ? pinkGlowMat : goldGlowMat,
+          Math.abs(Math.round(bz)) % 14 < 7 ? crimsonGlowMat : goldGlowMat,
         );
         stripe.position.set(side * 12.24, 0.72, bz);
         this.root.add(jersey, rail, stripe);
@@ -1068,7 +1110,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.root.add(portalTop);
       const neonTop = new THREE.Mesh(
         this.trackGeo(new THREE.BoxGeometry(9.2, 0.08, 0.08)),
-        Math.abs(z) % 9 < 4 ? pinkGlowMat : violetGlowMat,
+        Math.abs(z) % 9 < 4 ? crimsonGlowMat : deepCrimsonMat,
       );
       neonTop.position.set(0, 8.65, z);
       this.supertubeChevrons.push(neonTop);
@@ -1162,7 +1204,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
             tank.position.set(bx - side * 1.1, bh + 1.15, bz);
             this.root.add(tank);
           } else {
-            const crown = new THREE.Mesh(boxGeo, tier % 2 === 0 ? pinkGlowMat : violetGlowMat);
+            const crown = new THREE.Mesh(boxGeo, tier % 2 === 0 ? crimsonGlowMat : deepCrimsonMat);
             crown.scale.set(bw * 0.88, 0.22, bd * 0.88);
             crown.position.set(bx, bh + 0.11, bz);
             this.root.add(crown);
@@ -1170,7 +1212,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         }
 
         if (tier === 0) {
-          const edge = new THREE.Mesh(boxGeo, i % 3 === 0 ? redLedMat : i % 3 === 1 ? violetGlowMat : goldGlowMat);
+          const edge = new THREE.Mesh(boxGeo, i % 3 === 0 ? redLedMat : i % 3 === 1 ? deepCrimsonMat : goldGlowMat);
           edge.scale.set(0.18, bh * 0.94, 0.18);
           edge.position.set(bx - side * (bw * 0.5 + 0.08), bh * 0.5, bz + bd * 0.42);
           this.root.add(edge);
@@ -1246,7 +1288,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           if ((bz > -298 || bz < -540) && bz > -715) {
             const awning = new THREE.Mesh(
               boxGeo,
-              i % 3 === 0 ? pinkGlowMat : i % 3 === 1 ? violetGlowMat : goldGlowMat,
+              i % 3 === 0 ? crimsonGlowMat : i % 3 === 1 ? deepCrimsonMat : goldGlowMat,
             );
             awning.scale.set(0.95, 0.16, 4.6);
             awning.position.set(side * 16.4, 3.1, bz);
@@ -1364,7 +1406,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         jRail.position.set(0, hw.y + 1.05, hw.z + rzOff);
         this.root.add(jRail);
       }
-      const underLed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(hw.width, 0.16, 0.22)), pinkGlowMat);
+      const underLed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(hw.width, 0.16, 0.22)), crimsonGlowMat);
       underLed.position.set(0, hw.y - 0.78, hw.z + hw.depth * 0.5);
       this.root.add(underLed);
 
@@ -1520,7 +1562,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     for (let b = 0; b < 4; b++) {
       const dir: 1 | -1 = b % 2 === 0 ? 1 : -1;
-      const bus = this.buildCityBus(chromeMat, darkMetalMat, cyanGlowMat, pinkGlowMat, b, dir);
+      const bus = this.buildCityBus(chromeMat, darkMetalMat, cyanGlowMat, crimsonGlowMat, b, dir);
       this.root.add(bus.group);
       this.cityBuses.push(bus);
     }
@@ -1554,7 +1596,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         const parapet = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.45, 1.05, len)), this.rooftopMat);
         parapet.position.set(rd.x + sx * (rd.w * 0.5 - 0.22), rd.y + 0.5, midZ);
         this.root.add(parapet);
-        const edgeGlow = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, 0.12, len)), rIdx === 0 ? pinkGlowMat : cyanGlowMat);
+        const edgeGlow = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, 0.12, len)), rIdx === 0 ? crimsonGlowMat : cyanGlowMat);
         edgeGlow.position.set(rd.x + sx * (rd.w * 0.5 - 0.2), rd.y + 1.06, midZ);
         this.root.add(edgeGlow);
       }
@@ -1925,24 +1967,44 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       subwayGroup.add(ribLed);
     }
 
-    // Long Enclosed Dark & Dimly Lit Concrete Tunnel (`localZ = -92 .. +34`, `worldZ = -476 .. -350`)
-    const darkTunnelMat = this.trackMat(
+    // Long Enclosed Dark & Dimly Lit Concrete Tunnel (`localZ = -102 .. +34`, `worldZ = -486 .. -350`)
+    this.darkTunnelWallMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x090a0d,
-        roughness: 0.94,
-        metalness: 0.14,
+        color: 0x16181d,
+        roughness: 0.72,
+        metalness: 0.22,
       }),
     );
-    const tunnelCeiling = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(20.4, 0.95, 128)), darkTunnelMat);
-    tunnelCeiling.position.set(0, 9.95, -29);
+    this.darkTunnelCeilingMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x121418,
+        roughness: 0.86,
+        metalness: 0.16,
+      }),
+    );
+    const tunnelCeiling = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(20.4, 0.95, 138)), this.darkTunnelCeilingMat);
+    tunnelCeiling.position.set(0, 9.95, -34);
     const tunnelPortalCollar = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(20.4, 1.4, 1.2)), darkMetalMat);
     tunnelPortalCollar.position.set(0, 9.4, 34.5);
     subwayGroup.add(tunnelCeiling, tunnelPortalCollar);
     for (const side of [-1, 1]) {
-      const darkWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.95, 10.6, 128)), darkTunnelMat);
-      darkWall.position.set(side * 9.6, 4.9, -29);
+      const darkWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.95, 10.6, 138)), this.darkTunnelWallMat);
+      darkWall.position.set(side * 9.6, 4.9, -34);
       subwayGroup.add(darkWall);
     }
+
+    // Wet dark-steel floor reflection strips flanking track bed for streaking specular shimmer
+    const wetSteelFloorMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x101318,
+        roughness: 0.16,
+        metalness: 0.84,
+      }),
+    );
+    const wetCorridorStrip = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(5.6, 168)), wetSteelFloorMat);
+    wetCorridorStrip.rotation.x = -Math.PI * 0.5;
+    wetCorridorStrip.position.set(1.2, 0.025, -14);
+    subwayGroup.add(wetCorridorStrip);
 
     // Structural ribs, dim sparse lights, and scattered bright crack light-seepage inside dark tunnel
     const crackAmberMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xffcf78 }));
@@ -1957,7 +2019,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         side: THREE.DoubleSide,
       }),
     );
-    for (let rz = -88, idx = 0; rz <= 32; rz += 7.5, idx++) {
+    for (let rz = -98, idx = 0; rz <= 32; rz += 7.5, idx++) {
       const ribTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(19.0, 0.42, 0.56)), darkMetalMat);
       ribTop.position.set(0, 9.28, rz);
       subwayGroup.add(ribTop);
@@ -2011,19 +2073,19 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const trackGroup = new THREE.Group();
     trackGroup.name = 'SubwayBallastedTrack';
     trackGroup.userData = { checkerRole: 'track', railTopY: -8.36 };
-    const trackLen = 188;
+    const trackLen = 232;
     const trackX = -3.8;
     const ballastMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x17181d, roughness: 0.92, metalness: 0.18 }));
     const tieMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x262320, roughness: 0.88, metalness: 0.14 }));
     const railMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xb6bec8, roughness: 0.24, metalness: 0.92 }));
     const ballast = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.8, 0.08, trackLen)), ballastMat);
-    ballast.position.set(trackX, 0.04, -4);
+    ballast.position.set(trackX, 0.04, -12);
     trackGroup.add(ballast);
     const tieGeo = this.trackGeo(new THREE.BoxGeometry(2.9, 0.06, 0.28));
     const tieCount = Math.floor(trackLen / 0.8);
     const tieMesh = new THREE.InstancedMesh(tieGeo, tieMat, tieCount);
     for (let ti = 0; ti < tieCount; ti++) {
-      this._tmpPos.set(trackX, 0.07, -4 - trackLen * 0.5 + 0.4 + ti * 0.8);
+      this._tmpPos.set(trackX, 0.07, -12 - trackLen * 0.5 + 0.4 + ti * 0.8);
       this._tmpQuat.identity();
       this._tmpScale.setScalar(1);
       this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
@@ -2033,21 +2095,66 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     trackGroup.add(tieMesh);
     for (const rOff of [-1.18, 1.18]) {
       const rail = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, 0.08, trackLen)), railMat);
-      rail.position.set(trackX + rOff, 0.10, -4);
+      rail.position.set(trackX + rOff, 0.10, -12);
       trackGroup.add(rail);
     }
     subwayGroup.add(trackGroup);
 
+    // Station 2: Midtown Deep Exchange Station (`localZ = -18 .. -50`, `worldZ = -402 .. -434`) on +X side
+    const midStationDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.4, 0.62, 32)), this.subTileMat);
+    midStationDeck.position.set(7.4, 0.31, -34);
+    const midStationEdge = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.22, 0.1, 32)), goldGlowMat);
+    midStationEdge.position.set(5.8, 0.66, -34);
+    const midStationBanner = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.16, 0.68, 26)), redLedMat);
+    midStationBanner.position.set(9.05, 5.4, -34);
+    subwayGroup.add(midStationDeck, midStationEdge, midStationBanner);
+
+    // High-speed horizontal light-streak strips inside tunnel (`localZ = -96 .. +30`)
+    for (let sz = -94; sz <= 28; sz += 14) {
+      for (const side of [-1, 1]) {
+        const streak = new THREE.Mesh(
+          this.trackGeo(new THREE.BoxGeometry(0.08, 0.09, 6.2)),
+          sz % 28 === 0 ? goldGlowMat : cyanGlowMat,
+        );
+        streak.position.set(side * 9.02, 5.1, sz);
+        subwayGroup.add(streak);
+      }
+    }
+
     // Strictly ONE long 7-car articulated stainless-steel express metro train streaking -Z flush on rails (`worldY = -8.36`)
-    const metro = this.buildMetroTrain(chromeMat, darkMetalMat, cyanGlowMat, redLedMat, goldGlowMat, 1, maxAniso);
+    const metro = this.buildMetroTrain(chromeMat, darkMetalMat, cyanGlowMat, redLedMat, goldGlowMat, 0, maxAniso);
     metro.group.name = 'MetroExpressTrain';
     metro.group.userData = { checkerRole: 'train', railTopY: -8.36 };
     metro.group.position.set(trackX, 0.14, 0);
     metro.x = trackX;
     metro.z0 = 0;
-    metro.speed = -18.0;
+    metro.speed = -28.5;
     subwayGroup.add(metro.group);
     this.subwayTrains.push(metro);
+
+    // Rail-wheel bogie contact sparks trailing under train during express speed
+    const sparkGeo = this.trackGeo(new THREE.BoxGeometry(0.055, 0.045, 0.38));
+    const sparkMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xffb248,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    this.subwaySparksMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, 36);
+    this.subwaySparkData = [];
+    for (let si = 0; si < 36; si++) {
+      this.subwaySparkData.push({
+        x: (si % 2 === 0 ? -1.16 : 1.16) + ((si % 5) - 2) * 0.035,
+        y: 0.04 + (si % 3) * 0.04,
+        zOff: -28 + Math.floor(si / 6) * 9.5 + (si % 6) * 0.45,
+        phase: si * 0.61,
+        speed: 4.5 + (si % 4) * 1.6,
+      });
+    }
+    metro.group.add(this.subwaySparksMesh);
 
     // -------------------------------------------------------------------------
     // 7. DEEP MULTI-BAY UNDERWATER MALL (`z: -470 .. -534`, `y: -12.0 .. 0`)
@@ -2851,248 +2958,75 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // 14. DARK BRICK APARTMENT WINDOW (`z = -804`) -> SHADOWED LIVING ROOM + TV -> PITCH-BLACK EYE ROOM (`-824..-848`)
+    // 14. DARK-WORLD COMPUTER SCREEN WORKSTATION (`z = -804..-818`, ZERO Eye-Scene Window!)
     // -------------------------------------------------------------------------
     const darkChamber = new THREE.Group();
+    darkChamber.name = 'IntroDarkComputerChamber';
     this.root.add(darkChamber);
 
-    // Pre-war dark brick apartment facade standing across the end of the avenue (`z = -804`)
-    // Leaves a true OPEN 4.2m x 3.2m second-story window centered at (0, 4.6, -804) — zero wall clipping!
-    const aptBrickMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        map: brickMats[2].map,
-        bumpMap: brickMats[2].bumpMap,
-        bumpScale: 0.04,
-        color: 0x3b3538,
-        roughness: 0.88,
-        metalness: 0.10,
-      }),
+    const floorSlabMat = this.trackMat(
+      new THREE.MeshPhysicalMaterial({ color: 0x090a0d, roughness: 0.24, metalness: 0.35, clearcoat: 0.72 }),
     );
-    const aptStoneMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x1e1f24, roughness: 0.86, metalness: 0.12 }),
+    const deskSlabMat = this.trackMat(
+      new THREE.MeshPhysicalMaterial({ color: 0x0c0e13, roughness: 0.16, metalness: 0.76, clearcoat: 0.9 }),
     );
-    const aptLeftPier = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(22.0, 22.0, 1.4)), aptBrickMat);
-    aptLeftPier.position.set(-13.1, 11.0, -804.0);
-    const aptRightPier = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(22.0, 22.0, 1.4)), aptBrickMat);
-    aptRightPier.position.set(13.1, 11.0, -804.0);
-    const aptLowerSpandrel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.2, 3.0, 1.4)), aptBrickMat);
-    aptLowerSpandrel.position.set(0, 1.5, -804.0);
-    const aptUpperLintelWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.2, 15.8, 1.4)), aptBrickMat);
-    aptUpperLintelWall.position.set(0, 14.1, -804.0);
-    darkChamber.add(aptLeftPier, aptRightPier, aptLowerSpandrel, aptUpperLintelWall);
+    const chamberFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(24.0, 0.2, 26.0)), floorSlabMat);
+    chamberFloor.position.set(0, -0.1, -810.0);
+    const backWall = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(24.0, 14.0, 0.4)),
+      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 0.92 })),
+    );
+    backWall.position.set(0, 7.0, -820.0);
+    darkChamber.add(chamberFloor, backWall);
 
-    // Limestone window sill, upper header lintel, recessed dark jambs, raised bottom sash, and parted drapes
-    const winSill = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.8, 0.24, 1.72)), aptStoneMat);
-    winSill.position.set(0, 2.92, -804.0);
-    const winLintel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.9, 0.32, 1.72)), aptStoneMat);
-    winLintel.position.set(0, 6.28, -804.0);
-    darkChamber.add(winSill, winLintel);
-    for (const sx of [-2.12, 2.12]) {
-      const jamb = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, 3.22, 1.5)), darkMetalMat);
-      jamb.position.set(sx, 4.6, -804.0);
-      const drape = new THREE.Mesh(
-        this.trackGeo(new THREE.BoxGeometry(0.38, 3.1, 0.32)),
-        this.trackMat(new THREE.MeshStandardMaterial({ color: 0x160a0d, roughness: 0.92 })),
-      );
-      drape.position.set(sx * 0.88, 4.6, -804.55);
-      darkChamber.add(jamb, drape);
+    const screenCv = document.createElement('canvas');
+    screenCv.width = 1024;
+    screenCv.height = 680;
+    const screenCtx = screenCv.getContext('2d')!;
+    drawComputerScreenFrame(screenCtx, 1024, 680, 0);
+    const screenTex = new THREE.CanvasTexture(screenCv);
+    screenTex.colorSpace = THREE.SRGBColorSpace;
+    screenTex.anisotropy = maxAniso;
+    this.disposableTexs.push(screenTex);
+    this.computerScreenCv = screenCv;
+    this.computerScreenCtx = screenCtx;
+    this.computerScreenTex = screenTex;
+
+    const terminalGroup = new THREE.Group();
+    terminalGroup.name = 'IntroComputerScreen';
+    terminalGroup.userData = {
+      checkerRole: 'sign',
+      supportType: 'grounded',
+      heroLabel: 'RAINDROPS COMPUTER SCREEN',
+      expectedFloorY: 0,
+    };
+    terminalGroup.position.set(0, 0, -812.0);
+
+    const deskTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(5.0, 0.16, 2.4)), deskSlabMat);
+    deskTop.position.set(0, 0.84, 0);
+    for (const lx of [-2.2, 2.2]) {
+      const leg = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.065, 0.065, 0.84, 10)), darkMetalMat);
+      leg.position.set(lx, 0.42, 0);
+      terminalGroup.add(leg);
     }
-    const raisedSash = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.1, 0.36, 0.14)), darkMetalMat);
-    raisedSash.position.set(0, 6.02, -804.1);
-    const fireEscapeBalcony = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.6, 0.14, 1.6)), darkMetalMat);
-    fireEscapeBalcony.position.set(-6.8, 3.1, -802.5);
-    const fireEscapeRail = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.6, 1.05, 0.1)), darkMetalMat);
-    fireEscapeRail.position.set(-6.8, 3.7, -801.75);
-    darkChamber.add(raisedSash, fireEscapeBalcony, fireEscapeRail);
-
-    // Dim neighboring apartment windows across the brick facade for nocturnal realism
-    const dimAptWinMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x2a241c }));
-    const darkAptWinMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x060709 }));
-    for (const [wx, wy, lit] of [
-      [-7.4, 4.6, true],
-      [7.4, 4.6, false],
-      [-7.4, 10.6, false],
-      [0.0, 10.6, true],
-      [7.4, 10.6, true],
-    ] as const) {
-      const nw = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.8, 2.5, 0.14)), lit ? dimAptWinMat : darkAptWinMat);
-      nw.position.set(wx, wy, -803.22);
-      darkChamber.add(nw);
-    }
-
-    // Shadowed Dark Apartment Living Room interior (`z = -804.6 .. -824.2`)
-    const aptPlasterMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x0c0d11, roughness: 0.9, metalness: 0.08 }),
+    const pedestal = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.18, 0.72, 12)), darkMetalMat);
+    pedestal.position.set(0, 1.24, -0.22);
+    const monitorFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.16, 2.12, 0.18)), deskSlabMat);
+    monitorFrame.position.set(0, 1.92, -0.14);
+    const monitorFace = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(2.92, 1.92)),
+      this.trackMat(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })),
     );
-    const aptFloorMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x16110e, roughness: 0.78, metalness: 0.12 }),
-    );
-    const aptFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11.6, 0.3, 20.0)), aptFloorMat);
-    aptFloor.position.set(0, 1.85, -814.5);
-    const aptCeiling = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(11.6, 0.3, 20.0)), aptPlasterMat);
-    aptCeiling.position.set(0, 7.55, -814.5);
-    darkChamber.add(aptFloor, aptCeiling);
-    for (const side of [-1, 1]) {
-      const roomWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.35, 5.8, 20.0)), aptPlasterMat);
-      roomWall.position.set(side * 5.6, 4.7, -814.5);
-      darkChamber.add(roomWall);
-    }
-    const sofaBase = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.6, 0.85, 3.8)), darkMetalMat);
-    sofaBase.position.set(-4.2, 2.42, -812.0);
-    const radiator = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.4, 0.7, 0.45)), darkMetalMat);
-    radiator.position.set(2.4, 2.35, -806.2);
-    darkChamber.add(sofaBase, radiator);
+    monitorFace.position.set(0, 1.92, -0.04);
 
-    // Interior apartment archway (`z = -824.0`, open doorway x: -2.8..2.8, y: 0..6.2) opening into black Eye Room
-    const archLeft = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.2, 7.6, 0.5)), aptPlasterMat);
-    archLeft.position.set(-4.4, 3.8, -824.0);
-    const archRight = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.2, 7.6, 0.5)), aptPlasterMat);
-    archRight.position.set(4.4, 3.8, -824.0);
-    const archHeader = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(5.8, 1.5, 0.5)), aptPlasterMat);
-    archHeader.position.set(0, 6.9, -824.0);
-    darkChamber.add(archLeft, archRight, archHeader);
+    terminalGroup.add(deskTop, pedestal, monitorFrame, monitorFace);
+    darkChamber.add(terminalGroup);
 
-    // 5-sided pitch-black Eyeball Room chamber (`z = -824 .. -848`, open at z = -824 doorway!)
-    const voidMat = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x000000 }));
-    const eyeBackWall = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(34, 22)), voidMat);
-    eyeBackWall.position.set(0, 7, -848);
-    const eyeFloor = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(34, 26)), voidMat);
-    eyeFloor.rotation.x = -Math.PI * 0.5;
-    eyeFloor.position.set(0, -0.04, -836);
-    const eyeCeil = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(34, 26)), voidMat);
-    eyeCeil.rotation.x = Math.PI * 0.5;
-    eyeCeil.position.set(0, 14.5, -836);
-    darkChamber.add(eyeBackWall, eyeFloor, eyeCeil);
-    for (const side of [-1, 1]) {
-      const eyeSide = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(26, 22)), voidMat);
-      eyeSide.rotation.y = side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      eyeSide.position.set(side * 16, 7, -836);
-      darkChamber.add(eyeSide);
-    }
-
-    // Glowing CRT TV tucked slightly left of glide path inside shadowed living room (`z = -818.8`)
-    const tvHousing = new THREE.Group();
-    tvHousing.position.set(-1.45, 2.95, -818.8);
-    tvHousing.rotation.y = 0.28;
-    this.tvHousingGroup = tvHousing;
-    darkChamber.add(tvHousing);
-
-    const crtPlasticTex = this.createCrtPlasticTexture(maxAniso);
-    const crtPlasticMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ map: crtPlasticTex, roughness: 0.72, metalness: 0.14 }),
-    );
-    const tvBody = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.6, 2.0, 1.4)), crtPlasticMat);
-    tvBody.position.z = -0.7;
-    tvHousing.add(tvBody);
-
-    this.tvStaticMat = this.trackMat(
-      new THREE.ShaderMaterial({
-        uniforms: { uTime: { value: 0 }, uMorph: { value: 0 } },
-        vertexShader: GIF_ATLAS_VERT,
-        fragmentShader: TV_STATIC_FRAG,
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
-    this.tvStaticScreen = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.25, 1.65)), this.tvStaticMat);
-    this.tvStaticScreen.position.set(0, 0.04, 0.04);
-    tvHousing.add(this.tvStaticScreen);
-
-    const tvStand = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.1, 0.95, 1.1)), darkMetalMat);
-    tvStand.position.set(0, -1.45, -0.6);
-    tvHousing.add(tvStand);
-
-    const tvGlow = new THREE.PointLight(0x8ea0b8, 5.5, 10);
-    tvGlow.position.set(-0.9, 3.1, -817.2);
-    darkChamber.add(tvGlow);
-
-    const eyeGraze = new THREE.DirectionalLight(0xc2ccd8, 0.28);
-    eyeGraze.position.set(0.4, 3.8, -822);
-    darkChamber.add(eyeGraze);
-
-    const eyeBallGeo = this.trackGeo(this.buildFrontPlanarEyeballGeo());
-    const skinTex = createEyelidSkinTextures(maxAniso);
-    this.disposableTexs.push(skinTex.map, skinTex.bumpMap);
-    const lidMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        map: skinTex.map,
-        bumpMap: skinTex.bumpMap,
-        bumpScale: 0.014,
-        color: 0x0b0b0f,
-        roughness: 0.92,
-      }),
-    );
-
-    const eyeMats = [0, 1, 2].map((k) => {
-      const tex = this.createOrganicEyeTexture(910 + k * 37, maxAniso);
-      return this.trackMat(
-        new THREE.MeshPhysicalMaterial({
-          map: tex,
-          roughness: 0.22,
-          clearcoat: 0.68,
-          clearcoatRoughness: 0.14,
-        }),
-      );
-    });
-
-    for (let r = 0; r < 4; r++) {
-      for (let c = 0; c < 6; c++) {
-        const ex = (c - 2.5) * 1.48;
-        const ey = 0.65 + r * 1.06;
-        const eGroup = this.spawnEyeDome(eyeBallGeo, eyeMats[(r + c) % 3], lidMat, 0.72, 0.46, 0.44);
-        eGroup.group.position.set(ex, ey, -838.2);
-        darkChamber.add(eGroup.group);
-        this.introEyes.push(eGroup);
-      }
-    }
-    for (const side of [-1, 1]) {
-      for (let depth = 0; depth < 3; depth++) {
-        const f = depth / 2;
-        const ez = -836.5 + f * 6.0;
-        const ex = side * (4.6 + f * 1.55);
-        const scale = 0.85 + f * 0.42;
-        for (let r = 0; r < 3; r++) {
-          const eGroup = this.spawnEyeDome(eyeBallGeo, eyeMats[(r + depth) % 3], lidMat, 0.74 * scale, 0.48 * scale, 0.46 * scale);
-          eGroup.group.position.set(ex, 0.85 + r * 1.28, ez);
-          eGroup.group.rotation.y = side * (-Math.PI * 0.5 + 0.28);
-          darkChamber.add(eGroup.group);
-          this.introEyes.push(eGroup);
-        }
-      }
-    }
-
-    this.eyeRoomActor = new ManActor(assets, maxAniso, { lotty: true, modelSlot: 'lotty', cloneMaterials: true });
-    this.eyeRoomActor.root.position.set(0, 0, -832.2);
-    darkChamber.add(this.eyeRoomActor.root);
-
-    const eyeSpot = new THREE.SpotLight(0xf6f0ea, 9.5, 10, 0.36, 0.75, 1.5);
-    eyeSpot.position.set(0.6, 4.2, -828.8);
-    eyeSpot.target.position.set(0, 1.0, -832.2);
-    darkChamber.add(eyeSpot, eyeSpot.target);
+    const termCrimsonLight = new THREE.PointLight(0xb8101c, 7.5, 14);
+    termCrimsonLight.position.set(0, 3.0, -809.2);
+    darkChamber.add(termCrimsonLight);
 
     this.syncRealPeopleAndBrands(assets);
-  }
-
-  private spawnEyeDome(
-    geo: THREE.SphereGeometry,
-    eyeMat: THREE.Material,
-    lidMat: THREE.Material,
-    rx: number,
-    ry: number,
-    rz: number,
-  ): { group: THREE.Group; eyeball: THREE.Mesh; phase: number } {
-    const g = new THREE.Group();
-    const eyeball = new THREE.Mesh(geo, eyeMat);
-    eyeball.scale.set(rx, ry, rz);
-    g.add(eyeball);
-
-    // Very thin retracted lid rim (barely eyelids)
-    const rim = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(1.0, 0.045, 6, 20)), lidMat);
-    rim.scale.set(rx * 1.01, ry * 0.98, rz * 0.55);
-    rim.position.z = rz * 0.12;
-    g.add(rim);
-
-    return { group: g, eyeball, phase: Math.random() * Math.PI * 2 };
   }
 
   private syncRealPeopleAndBrands(assets: AssetStore): void {
@@ -3113,6 +3047,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       assets.customTextures.map((t) => t.filename).join(','),
       assets.skyTextures.map((t) => t.filename).join(','),
       assets.skylineTextures.map((t) => t.filename).join(','),
+      assets.spriteTextures.map((t) => t.filename).join(','),
       assets.pbrTextures ? Object.keys(assets.pbrTextures).sort().join(',') : '',
       assets.infraGlbs ? Object.keys(assets.infraGlbs).sort().join(',') : '',
       geminiKeys,
@@ -3126,18 +3061,32 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.blimpGroup.userData = { checkerRole: 'blimp', supportType: 'aerial', heroLabel: 'HOLLYWOOD SUNSHINE' };
     }
 
-    // 1) Wire Realism Pack JPG sky dome + panoramic skyline ring + PBR facades/ground + Gemini graphics
+    // 1) Wire Realism Pack JPG sky domes (kloofendal + kloppenheim07) + panoramic skyline ring + PBR facades/ground + sprites + Gemini graphics
     if (this.skyDomeMat) {
-      const skyEntry = assets.skyTextures[0];
-      if (skyEntry?.texture) {
-        skyEntry.texture.wrapS = THREE.RepeatWrapping;
-        skyEntry.texture.wrapT = THREE.ClampToEdgeWrapping;
-        skyEntry.texture.rotation = 0;
-        skyEntry.texture.needsUpdate = true;
-        this.skyDomeMat.uniforms.uSkyTex.value = skyEntry.texture;
+      const sky1 =
+        assets.skyTextures.find((s) => /kloofendal|storm/i.test(s.filename)) ?? assets.skyTextures[0];
+      const sky2 =
+        assets.skyTextures.find((s) => /kloppenheim|night/i.test(s.filename) && s !== sky1) ??
+        assets.skyTextures[1];
+      if (sky1?.texture) {
+        sky1.texture.wrapS = THREE.RepeatWrapping;
+        sky1.texture.wrapT = THREE.ClampToEdgeWrapping;
+        sky1.texture.rotation = 0;
+        sky1.texture.needsUpdate = true;
+        this.skyDomeMat.uniforms.uSkyTex.value = sky1.texture;
         this.skyDomeMat.uniforms.uHasSkyTex.value = 1;
       } else {
         this.skyDomeMat.uniforms.uHasSkyTex.value = 0;
+      }
+      if (sky2?.texture) {
+        sky2.texture.wrapS = THREE.RepeatWrapping;
+        sky2.texture.wrapT = THREE.ClampToEdgeWrapping;
+        sky2.texture.rotation = 0;
+        sky2.texture.needsUpdate = true;
+        this.skyDomeMat.uniforms.uSkyTex2.value = sky2.texture;
+        this.skyDomeMat.uniforms.uHasSkyTex2.value = 1;
+      } else {
+        this.skyDomeMat.uniforms.uHasSkyTex2.value = 0;
       }
       this.skyDomeMat.needsUpdate = true;
     }
@@ -3164,9 +3113,25 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       /(facade|building|window|brick|glass|tower|skyline|store|concrete[-_ ]?wall)/.test(e.key) &&
       !/(normal|rough|metal|ao|bump|height)/.test(e.key),
     );
+    const pbrFacadeNormals = pbrEntries.filter((e) =>
+      /(facade|building|window|brick|glass|tower|skyline|store|concrete[-_ ]?wall)/.test(e.key) &&
+      /(normal|_nor|_nrm)/.test(e.key),
+    );
+    const pbrFacadeRough = pbrEntries.filter((e) =>
+      /(facade|building|window|brick|glass|tower|skyline|store|concrete[-_ ]?wall)/.test(e.key) &&
+      /(rough|_rgh)/.test(e.key),
+    );
     const pbrGroundMaps = pbrEntries.filter((e) =>
       /(ground|asphalt|road|street|pave|sidewalk)/.test(e.key) &&
       !/(normal|rough|metal|ao|bump|height)/.test(e.key),
+    );
+    const pbrGroundNormals = pbrEntries.filter((e) =>
+      /(ground|asphalt|road|street|pave|sidewalk)/.test(e.key) &&
+      /(normal|_nor|_nrm)/.test(e.key),
+    );
+    const pbrGroundRough = pbrEntries.filter((e) =>
+      /(ground|asphalt|road|street|pave|sidewalk)/.test(e.key) &&
+      /(rough|_rgh)/.test(e.key),
     );
     const prepRepeatTex = (t: THREE.Texture | null | undefined, rx = 1, ry = 1): THREE.Texture | null => {
       if (!t) return null;
@@ -3186,9 +3151,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       const m0 = prepRepeatTex(pbrFacadeMaps[0]?.texture ?? texCycle(1) ?? g['ps2_ghetto_storefronts.jpg']);
       const m1 = prepRepeatTex(pbrFacadeMaps[1]?.texture ?? texCycle(2) ?? g['ps2_arcade_mall_front.jpg']);
       const m2 = prepRepeatTex(pbrFacadeMaps[2]?.texture ?? texCycle(0) ?? g['ps2_ghetto_neon_mural.jpg'] ?? g['ps2_ghetto_storefronts.jpg']);
-      if (m0) { this.brickMats[0].map = m0; this.brickMats[0].needsUpdate = true; }
-      if (m1) { this.brickMats[1].map = m1; this.brickMats[1].needsUpdate = true; }
-      if (m2) { this.brickMats[2].map = m2; this.brickMats[2].needsUpdate = true; }
+      const n0 = prepRepeatTex(pbrFacadeNormals[0]?.texture);
+      const r0 = prepRepeatTex(pbrFacadeRough[0]?.texture);
+      if (m0) { this.brickMats[0].map = m0; if (n0) this.brickMats[0].normalMap = n0; if (r0) this.brickMats[0].roughnessMap = r0; this.brickMats[0].needsUpdate = true; }
+      if (m1) { this.brickMats[1].map = m1; if (n0) this.brickMats[1].normalMap = n0; if (r0) this.brickMats[1].roughnessMap = r0; this.brickMats[1].needsUpdate = true; }
+      if (m2) { this.brickMats[2].map = m2; if (n0) this.brickMats[2].normalMap = n0; if (r0) this.brickMats[2].roughnessMap = r0; this.brickMats[2].needsUpdate = true; }
     }
     const arcTex = prepRepeatTex(pbrFacadeMaps[1]?.texture ?? texCycle(2) ?? g['ps2_arcade_mall_front.jpg']);
     if (arcTex && this.arcadeMat) { this.arcadeMat.map = arcTex; this.arcadeMat.needsUpdate = true; }
@@ -3201,9 +3168,20 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const stgTex = prepRepeatTex(texCycle(6) ?? texCycle(0));
     if (stgTex && this.stageDeckMat) { this.stageDeckMat.map = stgTex; this.stageDeckMat.needsUpdate = true; }
     const rdTex = prepRepeatTex(pbrGroundMaps[0]?.texture ?? texCycle(7), 1, 24);
-    if (rdTex && this.roadMat) { this.roadMat.map = rdTex; this.roadMat.needsUpdate = true; }
+    const rdNorm = prepRepeatTex(pbrGroundNormals[0]?.texture, 1, 24);
+    const rdRough = prepRepeatTex(pbrGroundRough[0]?.texture, 1, 24);
+    if (rdTex && this.roadMat) {
+      this.roadMat.map = rdTex;
+      if (rdNorm) this.roadMat.normalMap = rdNorm;
+      if (rdRough) this.roadMat.roughnessMap = rdRough;
+      this.roadMat.needsUpdate = true;
+    }
     const swTex = prepRepeatTex(pbrGroundMaps[1]?.texture ?? texCycle(8), 2, 48);
-    if (swTex && this.sidewalkMat) { this.sidewalkMat.map = swTex; this.sidewalkMat.needsUpdate = true; }
+    if (swTex && this.sidewalkMat) {
+      this.sidewalkMat.map = swTex;
+      if (rdNorm) this.sidewalkMat.normalMap = rdNorm;
+      this.sidewalkMat.needsUpdate = true;
+    }
 
     if (g['ps2_dirtbike_motocross.jpg'] && this.dirtbikeMat) {
       this.dirtbikeMat.map = g['ps2_dirtbike_motocross.jpg'];
@@ -3217,6 +3195,102 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.earthMat.map = g['ps2_earth_night_lights.jpg'];
       this.earthMat.emissiveMap = g['ps2_earth_night_lights.jpg'];
       this.earthMat.needsUpdate = true;
+    }
+    // Wire 8K subway car side + 4K train steel/grime + 4K tunnel concrete/factory PBR maps
+    const findPbrExact = (basePrefix: string, channel: 'diffuse' | 'emissive' | 'normal' | 'roughness'): THREE.Texture | null => {
+      const chRe =
+        channel === 'diffuse'
+          ? /(diffuse|albedo|basecolor|color|_col)/
+          : channel === 'emissive'
+            ? /(emissive|_emi)/
+            : channel === 'normal'
+              ? /(normal|_nor|_nrm)/
+              : /(rough|_rgh)/;
+      const hit = pbrEntries.find((e) => e.key.includes(basePrefix) && chRe.test(e.key))?.texture;
+      if (!hit) return null;
+      hit.colorSpace = channel === 'diffuse' || channel === 'emissive' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      hit.wrapS = THREE.RepeatWrapping;
+      hit.wrapT = THREE.RepeatWrapping;
+      hit.generateMipmaps = true;
+      hit.minFilter = THREE.LinearMipmapLinearFilter;
+      hit.magFilter = THREE.LinearFilter;
+      hit.anisotropy = this.maxAniso;
+      hit.rotation = 0;
+      hit.needsUpdate = true;
+      return hit;
+    };
+
+    const carSideDiff = findPbrExact('subway-car-side', 'diffuse');
+    const carSideEmiss = findPbrExact('subway-car-side', 'emissive');
+    const steelDiff = findPbrExact('train-steel-plate', 'diffuse');
+    const steelNorm = findPbrExact('train-steel-plate', 'normal');
+    const steelRough = findPbrExact('train-steel-plate', 'roughness');
+    if (this.metroHullMat) {
+      if (carSideDiff) {
+        carSideDiff.wrapS = THREE.ClampToEdgeWrapping;
+        carSideDiff.wrapT = THREE.ClampToEdgeWrapping;
+        this.metroHullMat.map = carSideDiff;
+      } else if (steelDiff) {
+        this.metroHullMat.map = steelDiff;
+      }
+      if (carSideEmiss) {
+        carSideEmiss.wrapS = THREE.ClampToEdgeWrapping;
+        carSideEmiss.wrapT = THREE.ClampToEdgeWrapping;
+        this.metroHullMat.emissiveMap = carSideEmiss;
+        this.metroHullMat.emissive.setHex(0xffe0a8);
+        this.metroHullMat.emissiveIntensity = 1.35;
+      }
+      if (steelNorm) this.metroHullMat.normalMap = steelNorm;
+      if (steelRough) this.metroHullMat.roughnessMap = steelRough;
+      this.metroHullMat.needsUpdate = true;
+    }
+    if (this.metroSteelMat) {
+      if (steelDiff) this.metroSteelMat.map = steelDiff;
+      if (steelNorm) this.metroSteelMat.normalMap = steelNorm;
+      if (steelRough) this.metroSteelMat.roughnessMap = steelRough;
+      this.metroSteelMat.needsUpdate = true;
+    }
+    const grimeDiff = findPbrExact('train-grime-rusty', 'diffuse');
+    const grimeNorm = findPbrExact('train-grime-rusty', 'normal');
+    const grimeRough = findPbrExact('train-grime-rusty', 'roughness');
+    if (this.metroGrimeMat) {
+      if (grimeDiff) this.metroGrimeMat.map = grimeDiff;
+      if (grimeNorm) this.metroGrimeMat.normalMap = grimeNorm;
+      if (grimeRough) this.metroGrimeMat.roughnessMap = grimeRough;
+      this.metroGrimeMat.needsUpdate = true;
+    }
+    const tunConDiff = prepRepeatTex(findPbrExact('tunnel-cracked-concrete', 'diffuse'), 10, 2);
+    const tunConNorm = prepRepeatTex(findPbrExact('tunnel-cracked-concrete', 'normal'), 10, 2);
+    const tunConRough = prepRepeatTex(findPbrExact('tunnel-cracked-concrete', 'roughness'), 10, 2);
+    const tunFacDiff = prepRepeatTex(findPbrExact('tunnel-factory-wall', 'diffuse'), 12, 2);
+    const tunFacNorm = prepRepeatTex(findPbrExact('tunnel-factory-wall', 'normal'), 12, 2);
+    const tunFacRough = prepRepeatTex(findPbrExact('tunnel-factory-wall', 'roughness'), 12, 2);
+    if (this.darkTunnelWallMat) {
+      const wd = tunFacDiff ?? tunConDiff;
+      const wn = tunFacNorm ?? tunConNorm;
+      const wr = tunFacRough ?? tunConRough;
+      if (wd) { this.darkTunnelWallMat.map = wd; this.darkTunnelWallMat.color.setHex(0x6e727a); }
+      if (wn) this.darkTunnelWallMat.normalMap = wn;
+      if (wr) this.darkTunnelWallMat.roughnessMap = wr;
+      this.darkTunnelWallMat.needsUpdate = true;
+    }
+    if (this.darkTunnelCeilingMat) {
+      if (tunConDiff) { this.darkTunnelCeilingMat.map = tunConDiff; this.darkTunnelCeilingMat.color.setHex(0x5a5e66); }
+      if (tunConNorm) this.darkTunnelCeilingMat.normalMap = tunConNorm;
+      if (tunConRough) this.darkTunnelCeilingMat.roughnessMap = tunConRough;
+      this.darkTunnelCeilingMat.needsUpdate = true;
+    }
+
+    // Bind loaded atmospheric sprite texture (steam/smoke/crimson bloom) without touching billboard faces
+    const smokeSprite = assets.spriteTextures.find((s) => /(smoke|steam|fog|mist|glow)/.test(s.key))?.texture;
+    if (smokeSprite && this.cloudDeckGroup) {
+      for (const ch of this.cloudDeckGroup.children) {
+        const m = (ch as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+        if (m && m.map !== smokeSprite) {
+          m.map = smokeSprite;
+          m.needsUpdate = true;
+        }
+      }
     }
 
     // Wire Realism Pack Infrastructure GLBs (barriers, streetlights, traffic cones, recolored guardrails, signal gantry, tunnel portal)
@@ -3445,9 +3519,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         [-14.6, 0.22, -220, 0.15], [14.6, 0.22, -252, -0.35],
         [-14.8, 0.22, -278, 0.25], [14.8, 0.22, -288, -0.25],
         [-2.8, 22.4, -222, 0.5], [2.4, 22.4, -248, -0.4],
-        [-8.0, -11.3, -396, 0.3], [8.0, -11.3, -412, -0.3],
-        [-6.2, 2.0, -567, 0.2], [6.2, 2.0, -567, -0.2],
-        [4.2, 0.22, -630, -0.25], [-10.5, 0.22, -652, 0.4], [10.5, 0.22, -668, -0.4],
+        [-8.0, -11.3, -496, 0.3], [8.0, -11.3, -512, -0.3],
+        [-6.2, 2.0, -667, 0.2], [6.2, 2.0, -667, -0.2],
+        [4.2, 0.22, -738, -0.25], [-10.5, 0.22, -754, 0.4], [10.5, 0.22, -768, -0.4],
       ];
       for (let i = 0; i < propPlacements.length; i++) {
         const [px, py, pz, ry] = propPlacements[i];
@@ -3500,12 +3574,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         this.realCrowdSlots.push({ wrapper: w, baseY: pos[1], phase: idx * 0.73, mode });
       };
 
-      // Dense street-racing & avenue spectators strictly BEHIND barricades on both sides (z = -16..-296 AND -446..-645)
-      const raceCrosswalks = [-46, -98, -150, -202, -504, -640];
+      // Dense street-racing & avenue spectators strictly BEHIND barricades on both sides (z = -16..-296 AND -540..-748)
+      const raceCrosswalks = [-46, -98, -150, -202, -564, -640];
       for (let i = 0; i < 140; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         const row = i % 3;
-        const zBand = i < 104 ? -16 - Math.floor(i / 2) * 5.2 : -448 - Math.floor((i - 104) / 2) * 10.5;
+        const zBand = i < 104 ? -16 - Math.floor(i / 2) * 5.2 : -540 - Math.floor((i - 104) / 2) * 11.2;
         if (raceCrosswalks.some((iz) => Math.abs(zBand - iz) < 5.0)) continue;
         mountClone(
           i,
@@ -3530,26 +3604,26 @@ export class RaindropsIntroSimulation implements RoomSimulation {
         const side = i % 2 === 0 ? -1 : 1;
         mountClone(i + 2, [side * (6.7 + (i % 3) * 0.72), -7.85, -306 - Math.floor(i / 2) * 2.2], side > 0 ? -Math.PI * 0.5 : Math.PI * 0.5, 'walk');
       }
-      // Underwater mall shoppers (`z = -380..-426`)
+      // Underwater mall shoppers (`z = -476..-526`)
       for (let i = 0; i < 24; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        mountClone(i + 3, [side * (7.4 + (i % 3) * 0.85), -11.3, -380 - Math.floor(i / 2) * 3.6], side > 0 ? -0.35 : 0.35, 'walk');
+        mountClone(i + 3, [side * (7.4 + (i % 3) * 0.85), -11.3, -476 - Math.floor(i / 2) * 4.0], side > 0 ? -0.35 : 0.35, 'walk');
       }
-      // Densely packed arena pit crowd in front of upgraded stage & around thrust catwalk
+      // Densely packed arena pit crowd in front of upgraded stage (`z = -668`) & around thrust catwalk
       for (let i = 0; i < 120; i++) {
         const row = Math.floor(i / 12);
         const col = i % 12;
         const px = (col - 5.5) * 1.75 + (row % 2 === 0 ? 0.32 : -0.32);
-        const pz = -573.5 - row * 1.85;
-        if (Math.abs(px) < 2.6 && pz > -580.4) continue; // keep catwalk footprint clear
+        const pz = -674.0 - row * 1.55;
+        if (Math.abs(px) < 2.6 && pz > -680.4) continue; // keep catwalk footprint clear
         mountClone(i, [px, 0.02, pz], Math.PI, 'cheer', 1.0);
       }
-      // Courtside players & full bleacher spectators
-      const players: [number, number][] = [[-2.4, -656], [1.9, -658], [-0.4, -662], [2.9, -664], [-3.0, -666]];
+      // Courtside players & full bleacher spectators (`z = -748..-772`)
+      const players: [number, number][] = [[-2.4, -754], [1.9, -756], [-0.4, -760], [2.9, -763], [-3.0, -766]];
       players.forEach(([px, pz], idx) => mountClone(idx + 5, [px, 0.04, pz], idx % 2 === 0 ? 0.4 : -0.4, 'court'));
       for (let s = 0; s < 48; s++) {
         const side = s % 2 === 0 ? -1 : 1;
-        mountClone(s + 8, [side * (13.6 + (s % 3) * 0.92), 0.95 + (s % 3) * 0.72, -671 + Math.floor(s / 6) * 2.4], side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5, 'cheer');
+        mountClone(s + 8, [side * (13.6 + (s % 3) * 0.92), 0.95 + (s % 3) * 0.72, -771 + Math.floor(s / 6) * 2.4], side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5, 'cheer');
       }
     }
 
@@ -3572,7 +3646,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
   public onAssetsChanged(assets: AssetStore): void {
     this.stagePerformer?.rebuildVisual(4);
-    this.eyeRoomActor?.rebuildVisual(4);
     this.syncRealPeopleAndBrands(assets);
   }
 
@@ -3592,8 +3665,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const beat = song.beatPulse;
     const t = song.time;
 
-    if (this.camRef && this.camRef.far !== 790) {
-      this.camRef.far = 790;
+    if (this.camRef && this.camRef.far !== 960) {
+      this.camRef.far = 960;
       this.camRef.updateProjectionMatrix();
     }
 
@@ -3605,11 +3678,11 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const camZ = this.camRef ? this.camRef.position.z : -40;
 
     // World-position-driven atmospheric sky/fog transitions (100% seed-independent)
-    const inUnder = camY < 2.0 && camZ <= -370 && camZ >= -436 ? clamp01(1.0 - Math.abs((camZ + 402) / 34)) : 0;
-    const inClouds = camY >= 46 && camZ <= -452 && camZ >= -526;
+    const inUnder = camY < 2.0 && camZ <= -468 && camZ >= -536 ? clamp01(1.0 - Math.abs((camZ + 502) / 34)) : 0;
+    const inClouds = camY >= 46 && camZ <= -546 && camZ >= -612;
     const inSpaceEnv = camY >= 84;
     const inSpace = smoothstep(80, 122, camY);
-    const inDarkRoom = smoothstep(-694, -714, camZ);
+    const inDarkRoom = smoothstep(-794, -816, camZ);
 
     this.cloudDeckGroup.visible = inClouds;
     this.earthGlobe.visible = inSpaceEnv;
@@ -3622,11 +3695,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     if (this.skyDomeMat && this.skyDomeMesh) {
+      const camX = this.camRef ? this.camRef.position.x : 0;
       this.skyDomeMat.uniforms.uTime.value = t;
       this.skyDomeMat.uniforms.uUnderMix.value = inUnder;
       this.skyDomeMat.uniforms.uSpaceMix.value = inSpace;
       this.skyDomeMat.uniforms.uDarkMix.value = inDarkRoom;
-      this.skyDomeMesh.position.set(0, 0, camZ * 0.4);
+      this.skyDomeMesh.position.set(camX, 0, camZ);
       this.skyDomeMesh.visible = inDarkRoom < 0.92;
     }
     if (this.skylineRingMesh && this.skylineRingMat.map) {
@@ -3974,13 +4048,35 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // 5. ONE long 7-car express metro train on ballasted rails (y = 0.14 local / -8.36 world)
+    // Continuous cycle-locked express travel from z=+68m -> -80m (148m) along the 232m track (never teleports!)
+    const tRideA = Math.max(0.5, this.subwayStartSec - 1.2);
+    const tRideB = Math.min(INTRO_CYCLE_SEC - 0.5, this.subwayEndSec + 1.2);
+    const uTrain = smoothstep(tRideA, tRideB, cycleT);
+    const continuousTrainZ = THREE.MathUtils.lerp(68, -80, uTrain);
+    // Analytical velocity factor during subway express ride (derivative of smoothstep * span / duration)
+    const rawDu = uTrain > 0.001 && uTrain < 0.999 ? 6 * uTrain * (1 - uTrain) : 0;
+    const trainSpeedAbs = (148 / Math.max(1.0, tRideB - tRideA)) * rawDu + 8.5;
     for (let i = 0; i < this.subwayTrains.length; i++) {
       const tr = this.subwayTrains[i];
-      let tz = ((tr.z0 + t * tr.speed + 54) % 108) - 54;
-      if (tz < -54) tz += 108;
-      tr.group.position.set(tr.x, 0.14, tz);
+      tr.group.position.set(tr.x, 0.14, continuousTrainZ);
       for (let w = 0; w < tr.wheels.length; w++) {
-        tr.wheels[w].rotation.x = -t * tr.speed * 1.25;
+        tr.wheels[w].rotation.x -= Math.max(0.016, dt) * trainSpeedAbs * 0.9;
+      }
+    }
+    if (this.subwaySparksMesh) {
+      const showSparks = cycleT >= tRideA && cycleT <= tRideB;
+      this.subwaySparksMesh.visible = showSparks;
+      if (showSparks) {
+        for (let si = 0; si < this.subwaySparkData.length; si++) {
+          const sp = this.subwaySparkData[si];
+          const life = (t * sp.speed + sp.phase) % 1.0;
+          this._tmpPos.set(sp.x, sp.y + Math.sin(life * Math.PI) * 0.18, sp.zOff + life * 2.4);
+          this._tmpQuat.identity();
+          this._tmpScale.set(1, 1, Math.max(0.25, 1.4 - life));
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          this.subwaySparksMesh.setMatrixAt(si, this._tmpMat);
+        }
+        this.subwaySparksMesh.instanceMatrix.needsUpdate = true;
       }
     }
     this.underwaterCausticLight.intensity = 22 + Math.sin(t * 4.2) * 7;
@@ -3997,14 +4093,14 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.underwaterBubbles.instanceMatrix.needsUpdate = true;
     }
 
-    // 6. Scary-Cool Giant Butterfly / Dragonfly wing flap + bank over filled city (z = -454)
+    // 6. Scary-Cool Giant Butterfly / Dragonfly wing flap + bank over filled city (z = -554)
     const flap = Math.sin(t * 6.2) * 0.44 + 0.12;
     this.wingL.rotation.z = flap;
     this.wingR.rotation.z = -flap;
     this.butterflyGroup.position.set(
       Math.sin(t * 0.9) * 1.8,
       30.8 + Math.sin(t * 2.2) * 0.65,
-      -454.0 + Math.cos(t * 0.7) * 1.4,
+      -554.0 + Math.cos(t * 0.7) * 1.4,
     );
     this.butterflyGroup.rotation.z = -Math.cos(t * 0.9) * 0.14;
 
@@ -4025,7 +4121,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.blimpGroup.position.set(
       Math.sin(blimpAng) * 3.6,
       40.5 + Math.sin(t * 1.4) * 0.45,
-      -540.0 - (1.0 - Math.cos(blimpAng)) * 4.5,
+      -640.0 - (1.0 - Math.cos(blimpAng)) * 4.5,
     );
     this.blimpGroup.rotation.y = Math.cos(blimpAng) * 0.08;
     this.blimpGroup.rotation.z = -Math.sin(blimpAng) * 0.03;
@@ -4046,12 +4142,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           handReach: 0.45 + Math.sin(t * 3.1) * 0.25,
           breath: 0.35 + beat * 0.25,
         },
-        liveDt,
-      );
-    }
-    if (this.eyeRoomActor) {
-      this.eyeRoomActor.setPose(
-        { clipKind: 'standingIdle', stripHorizontalRootMotion: true, breath: 0.25 },
         liveDt,
       );
     }
@@ -4095,7 +4185,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.basketball.position.set(
       Math.sin(t * 2.2) * 2.1,
       1.35 + Math.abs(Math.sin(t * 4.4)) * 2.1,
-      -660.0 + Math.cos(t * 1.9) * 3.2,
+      -760.0 + Math.cos(t * 1.9) * 3.2,
     );
     this.lottyPrism.position.y = 5.2 + Math.sin(t * 1.4) * 0.025;
     this.directorPrism.position.y = 5.2 + Math.sin(t * 1.3 + 0.8) * 0.025;
@@ -4105,16 +4195,13 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const flashBurst = Math.exp(-Math.pow((flashCycle - 0.18) / 0.06, 2));
     this.igPhoneFlash.intensity = 2.2 + flashBurst * 9.5;
 
-    // 9. TV Static -> Eye Room transition + Eye tracking (driven by world Z)
-    const tvFade = smoothstep(-712, -724, camZ);
-    this.tvStaticMat.uniforms.uTime.value = t;
-    this.tvStaticMat.uniforms.uMorph.value = tvFade;
-    this.tvStaticScreen.visible = camZ > -726;
-
-    for (let i = 0; i < this.introEyes.length; i++) {
-      const e = this.introEyes[i];
-      e.eyeball.rotation.y = Math.sin(t * 0.7 + e.phase) * 0.12;
-      e.eyeball.rotation.x = Math.cos(t * 0.55 + e.phase) * 0.08;
+    // 9. Dark-World Computer Screen Terminal live update (driven when approaching finale)
+    if (camZ < -780 && this.computerScreenCtx && this.computerScreenCv && this.computerScreenTex) {
+      if (Math.abs(t - this.lastScreenDrawSec) > 0.05) {
+        this.lastScreenDrawSec = t;
+        drawComputerScreenFrame(this.computerScreenCtx, this.computerScreenCv.width, this.computerScreenCv.height, t);
+        this.computerScreenTex.needsUpdate = true;
+      }
     }
 
     const inDirtRack = camZ <= -18 && camZ >= -265;
@@ -4123,7 +4210,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       ? THREE.MathUtils.lerp(4.6, 12.2, rackMix)
       : camZ > -18
         ? 8.5
-        : camZ < -704
+        : camZ < -804
           ? 6.5
           : 15.0;
     const aperture = inDirtRack ? THREE.MathUtils.lerp(0.36, 0.50, Math.min(1, (1 - stuntTimeScale) * 1.4)) : 0.06;
@@ -4132,7 +4219,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       cameraOverride: true,
       focusDistance,
       aperture,
-      exposure: camZ < -704 ? 1.24 : 1.12,
+      exposure: camZ < -804 ? 1.24 : 1.12,
       starburstBoost: 0,
     };
   }
@@ -4376,13 +4463,28 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const tGrp = new THREE.Group();
     const wheels: THREE.Mesh[] = [];
     const trainTex = this.createSubwayTrainTexture(maxAniso);
-    const hullMat = this.trackMat(
+    this.metroHullMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: trainTex,
-        metalness: 0.84,
-        roughness: 0.28,
+        metalness: 0.78,
+        roughness: 0.30,
       }),
     );
+    this.metroSteelMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x3b4048,
+        metalness: 0.86,
+        roughness: 0.32,
+      }),
+    );
+    this.metroGrimeMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1a1c20,
+        metalness: 0.52,
+        roughness: 0.68,
+      }),
+    );
+    const hullMat = this.metroHullMat;
     const accentMat = variant === 0 ? redGlowMat : steelGlowMat;
     const winMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -4412,12 +4514,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       const car = new THREE.Group();
       car.position.z = cz;
 
-      // Corrugated stainless steel body + lower skirt + curved dark roof + HVAC units
+      // Corrugated stainless steel body + lower grime skirt + steel roof + crimson stripe
       const body = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.88, 3.02, 10.6)), hullMat);
       body.position.y = 1.92;
-      const skirt = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.74, 0.42, 10.2)), darkMat);
+      const skirt = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.74, 0.42, 10.2)), this.metroGrimeMat);
       skirt.position.y = 0.54;
-      const roof = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.58, 0.30, 10.3)), darkMat);
+      const roof = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.58, 0.30, 10.3)), this.metroSteelMat);
       roof.position.y = 3.54;
       const stripe = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.94, 0.24, 10.5)), accentMat);
       stripe.position.y = 1.38;
@@ -4425,7 +4527,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
       // Rooftop HVAC compressor pods & pantograph frame
       for (const hz of [-2.8, 2.8]) {
-        const hvac = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.75, 0.36, 2.2)), darkMat);
+        const hvac = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.75, 0.36, 2.2)), this.metroSteelMat);
         hvac.position.set(0, 3.84, hz);
         const ventGrill = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.35, 0.08, 1.8)), chromeMat);
         ventGrill.position.set(0, 4.04, hz);
@@ -4435,7 +4537,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       // Door leaves + warm lit cabin windows + undercarriage bogie trucks
       for (const side of [-1, 1]) {
         for (const dz of [-2.4, 2.4]) {
-          const door = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.06, 2.25, 1.28)), chromeMat);
+          const door = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.06, 2.25, 1.28)), this.metroSteelMat);
           door.position.set(side * 1.45, 1.84, dz);
           const doorWin = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.08, 0.85, 0.82)), winMat);
           doorWin.position.set(side * 1.46, 2.38, dz);
@@ -4447,13 +4549,13 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           car.add(win);
         }
         for (const bz of [-3.4, 3.4]) {
-          const bogieSide = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.18, 0.38, 1.7)), darkMat);
+          const bogieSide = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.18, 0.38, 1.7)), this.metroGrimeMat);
           bogieSide.position.set(side * 1.28, 0.42, bz);
           car.add(bogieSide);
           for (const ax of [-0.55, 0.55]) {
             const w = new THREE.Mesh(wheelGeo, chromeMat);
             w.position.set(side * 1.18, 0.36, bz + ax);
-            const hub = new THREE.Mesh(wheelHubGeo, darkMat);
+            const hub = new THREE.Mesh(wheelHubGeo, this.metroGrimeMat);
             w.add(hub);
             wheels.push(hub);
             car.add(w);
@@ -4708,9 +4810,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // Southern neon avenue crowd (`z = -444..-648`)
-    for (let z = -444; z >= -646; z -= 4.2) {
-      if (raceCrosswalks.some((iz) => Math.abs(z - iz) < 4.8)) continue;
+    // Southern neon avenue crowd (`z = -540..-748`)
+    const southCrosswalks = [-564, -640];
+    for (let z = -540; z >= -746; z -= 4.4) {
+      if (southCrosswalks.some((iz) => Math.abs(z - iz) < 4.8)) continue;
       for (const side of [-1, 1]) {
         specs.push({
           x: side * (13.6 + ((Math.abs(z) * 11) % 6) * 0.15),
@@ -4760,13 +4863,13 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       });
     }
 
-    // 4. Underwater mall shoppers (`z = -376..-428`)
+    // 4. Underwater mall shoppers (`z = -475..-528`)
     for (let i = 0; i < 34; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       specs.push({
         x: side * (7.2 + (i % 3) * 0.95),
         y: -11.3,
-        z: -377 - Math.floor(i / 2) * 3.0,
+        z: -475 - Math.floor(i / 2) * 3.0,
         rotY: side > 0 ? -0.35 : 0.35,
         mode: 'walk',
         walkSpan: 1.4,
@@ -4774,12 +4877,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       });
     }
 
-    // 5. Dense Live Concert Pit Crowd (180+ cheering fans packing front & back around the thrust catwalk!)
+    // 5. Dense Live Concert Pit Crowd (180+ cheering fans packing front & back around the thrust catwalk at z=-668!)
     for (let row = 0; row < 12; row++) {
-      const pz = -573.4 - row * 1.55;
+      const pz = -674.0 - row * 1.55;
       for (let col = 0; col < 15; col++) {
         const px = (col - 7) * 1.42 + (row % 2 === 0 ? 0.28 : -0.28);
-        if (Math.abs(px) < 2.65 && pz > -580.6) continue; // keep thrust catwalk deck clear
+        if (Math.abs(px) < 2.65 && pz > -680.6) continue; // keep thrust catwalk deck clear
         specs.push({
           x: px,
           y: 0.02,
@@ -4791,9 +4894,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
-    // 6. Courtside Players + Full 3-Tier Arena Bleacher Spectators (`z = -648..-672`)
+    // 6. Courtside Players + Full 3-Tier Arena Bleacher Spectators (`z = -748..-772`)
     const courtPlayers: [number, number][] = [
-      [-2.4, -656], [1.9, -658], [-0.4, -662], [2.9, -664], [-3.0, -666],
+      [-2.4, -754], [1.9, -756], [-0.4, -760], [2.9, -762], [-3.0, -765],
     ];
     courtPlayers.forEach(([px, pz], idx) => {
       specs.push({
@@ -4811,7 +4914,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           specs.push({
             x: side * (13.6 + tier * 1.9),
             y: 0.95 + tier * 0.75,
-            z: -671.5 + s * 1.75,
+            z: -771.5 + s * 1.75,
             rotY: side < 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
             mode: 'sit',
             foreground: tier < 2 && s % 2 === 0,
@@ -4820,6 +4923,7 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       }
     }
 
+    this.crowdSpecsCount = specs.length;
     this.instancedCrowd.setCrowd(specs);
   }
 
@@ -5216,95 +5320,6 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(4, 8);
-    tex.anisotropy = maxAniso;
-    this.disposableTexs.push(tex);
-    return tex;
-  }
-
-  private createCrtPlasticTexture(maxAniso: number): THREE.CanvasTexture {
-    const cv = document.createElement('canvas');
-    cv.width = 256;
-    cv.height = 256;
-    const ctx = cv.getContext('2d')!;
-    ctx.fillStyle = '#14121a';
-    ctx.fillRect(0, 0, 256, 256);
-    const rand = seededRand(772);
-    for (let i = 0; i < 1600; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.12)';
-      ctx.fillRect(rand() * 256, rand() * 256, 3, 2);
-    }
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = maxAniso;
-    this.disposableTexs.push(tex);
-    return tex;
-  }
-
-  private buildFrontPlanarEyeballGeo(): THREE.SphereGeometry {
-    const geo = new THREE.SphereGeometry(1, 24, 18);
-    const pos = geo.attributes.position;
-    const uv = geo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getZ(i) > -0.1) uv.setXY(i, 0.5 + pos.getX(i) * 0.48, 0.5 + pos.getY(i) * 0.48);
-      else uv.setXY(i, 0.02, 0.02);
-    }
-    uv.needsUpdate = true;
-    return geo;
-  }
-
-  private createOrganicEyeTexture(seed: number, maxAniso: number): THREE.CanvasTexture {
-    const size = 256;
-    const cv = document.createElement('canvas');
-    cv.width = size;
-    cv.height = size;
-    const ctx = cv.getContext('2d')!;
-    const rand = seededRand(seed);
-    const c = size / 2;
-    const R = size * 0.48;
-    ctx.fillStyle = '#181a22';
-    ctx.fillRect(0, 0, size, size);
-
-    const sc = ctx.createRadialGradient(c, c, R * 0.25, c, c, R);
-    sc.addColorStop(0, '#a8adb8');
-    sc.addColorStop(0.7, '#7c828e');
-    sc.addColorStop(1, '#1a1c24');
-    ctx.fillStyle = sc;
-    ctx.beginPath();
-    ctx.arc(c, c, R, 0, Math.PI * 2);
-    ctx.fill();
-
-    for (let v = 0; v < 24; v++) {
-      let ang = rand() * Math.PI * 2;
-      let r = R * 0.95;
-      ctx.strokeStyle = 'rgba(138,52,66,0.42)';
-      ctx.lineWidth = 1.0;
-      ctx.beginPath();
-      ctx.moveTo(c + Math.cos(ang) * r, c + Math.sin(ang) * r);
-      for (let s = 0; s < 4; s++) {
-        r -= R * 0.06;
-        ang += (rand() - 0.5) * 0.22;
-        ctx.lineTo(c + Math.cos(ang) * r, c + Math.sin(ang) * r);
-      }
-      ctx.stroke();
-    }
-
-    const irisR = R * 0.54;
-    const ig = ctx.createRadialGradient(c, c, R * 0.2, c, c, irisR);
-    ig.addColorStop(0, '#7c1a24');
-    ig.addColorStop(0.8, '#2c0b10');
-    ig.addColorStop(1, '#10080a');
-    ctx.fillStyle = ig;
-    ctx.beginPath();
-    ctx.arc(c, c, irisR, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#07070b';
-    ctx.beginPath();
-    ctx.arc(c, c, R * 0.24, 0, Math.PI * 2);
-    ctx.fill();
-
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = maxAniso;
     this.disposableTexs.push(tex);
     return tex;

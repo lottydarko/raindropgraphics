@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { unzipSync } from 'three/examples/jsm/libs/fflate.module.js';
 import {
   VSplatLoader,
@@ -84,6 +85,8 @@ export interface NamedTextureEntry {
   key: string;
   filename: string;
   texture: THREE.Texture;
+  width?: number;
+  height?: number;
 }
 
 export interface PbrTextureSet {
@@ -221,6 +224,7 @@ export interface AssetStatus {
   skylineNames: string[];
   pbrCount: number;
   pbrNames: string[];
+  pbrDimensions: Record<string, string>;
   spriteCount: number;
   spriteNames: string[];
   infraGlbCount: number;
@@ -627,6 +631,7 @@ export class AssetStore {
     skylineNames: [],
     pbrCount: 0,
     pbrNames: [],
+    pbrDimensions: {},
     spriteCount: 0,
     spriteNames: [],
     infraGlbCount: 0,
@@ -640,11 +645,26 @@ export class AssetStore {
   };
 
   private listeners = new Set<() => void>();
+  private maxAniso = 4;
+  private ktx2Loader: KTX2Loader | null = null;
 
   constructor() {
     void this.preloadBundledMonarchStills();
     void this.preloadBundledGeminiGraphics();
     void this.preloadBundledSignTextures();
+  }
+
+  public setRenderer(renderer: THREE.WebGLRenderer): void {
+    this.maxAniso = Math.max(1, renderer.capabilities.getMaxAnisotropy());
+    if (!this.ktx2Loader) {
+      this.ktx2Loader = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer);
+    } else {
+      this.ktx2Loader.detectSupport(renderer);
+    }
+    for (const p of Object.values(this.pbrTextures)) {
+      p.texture.anisotropy = this.maxAniso;
+      p.texture.needsUpdate = true;
+    }
   }
 
   private dracoLoader: DRACOLoader | null = null;
@@ -810,13 +830,14 @@ export class AssetStore {
     return (preferred ?? this.hdriTextures[0]).texture;
   }
 
-  public getMissingAssetReport(scope: 'all' | 'intro' | 'dirtbikes' | 'empire3d' | 'stairs' = 'all'): {
+  public getMissingAssetReport(scope: 'all' | 'intro' | 'dirtbikes' | 'empire3d' | 'stairs' | 'lowrider' = 'all'): {
     missingCritical: string[];
     missingRecommended: string[];
   } {
     const missingCritical: string[] = [];
     const missingRecommended: string[] = [];
     const signKeys = new Set(this.signTextures.map((s) => s.key));
+    const pbrKeys = new Set(Object.keys(this.pbrTextures).map((k) => k.toLowerCase()));
 
     const requiredBundledSigns = [
       'sign-arcade.png',
@@ -835,7 +856,7 @@ export class AssetStore {
     }
 
     if (!this.audioElement && !this.videoElement) missingCritical.push('raindrops-2.wav');
-    if (scope !== 'empire3d' && scope !== 'stairs') {
+    if (scope !== 'empire3d' && scope !== 'stairs' && scope !== 'lowrider') {
       if (!this.heroSplat && !this.lottySplat) missingCritical.push('hero.vsplat / lotty.vsplat');
       if (!this.clips.standingIdle) missingRecommended.push('standing-idle.glb');
     }
@@ -867,6 +888,43 @@ export class AssetStore {
       if (this.skylineTextures.length === 0) {
         missingRecommended.push('skyline-dark-night-manila.jpg');
       }
+      const trainPbrFiles = [
+        'subway-car-side-8k-diffuse.jpg',
+        'subway-car-side-8k-emissive.jpg',
+        'train-steel-plate-4k-diffuse.jpg',
+        'train-steel-plate-4k-normal.jpg',
+        'train-steel-plate-4k-roughness.jpg',
+        'train-grime-rusty-4k-diffuse.jpg',
+        'train-grime-rusty-4k-normal.jpg',
+        'train-grime-rusty-4k-roughness.jpg',
+        'tunnel-cracked-concrete-4k-diffuse.jpg',
+        'tunnel-cracked-concrete-4k-normal.jpg',
+        'tunnel-cracked-concrete-4k-roughness.jpg',
+        'tunnel-factory-wall-4k-diffuse.jpg',
+        'tunnel-factory-wall-4k-normal.jpg',
+        'tunnel-factory-wall-4k-roughness.jpg',
+      ];
+      for (const f of trainPbrFiles) {
+        const stem = f.replace(/\.(jpg|jpeg|png|ktx2)$/i, '');
+        if (![...pbrKeys].some((k) => k.includes(stem))) {
+          missingRecommended.push(f);
+        }
+      }
+    }
+
+    if (scope === 'all' || scope === 'lowrider') {
+      if (this.skyTextures.length === 0) missingRecommended.push('kloofendal_48d_partly_cloudy_night_4k.jpg');
+      const roadFiles = [
+        'tex-dark-asphalt-diffuse.jpg',
+        'tex-dark-asphalt-normal.jpg',
+        'tex-dark-asphalt-roughness.jpg',
+      ];
+      for (const rf of roadFiles) {
+        const stem = rf.replace(/\.jpg$/i, '');
+        if (![...pbrKeys].some((k) => k.includes(stem))) missingRecommended.push(rf);
+      }
+      if (![...pbrKeys].some((k) => k.includes('facade'))) missingRecommended.push('facade-01-diffuse.jpg');
+      if (this.crowdGlbs.length === 0) missingRecommended.push('crowd-*.glb');
     }
 
     if (scope === 'all' || scope === 'intro' || scope === 'dirtbikes') {
@@ -1202,6 +1260,7 @@ export class AssetStore {
   public async clearCachedAssets(): Promise<void> {
     await clearStoredAssets();
     this.status.hasSavedCache = false;
+    this.status.pbrDimensions = {};
     this.status.failedFiles = [];
     this.status.notice = 'Cleared saved IndexedDB asset cache.';
     this.emit();
@@ -1231,7 +1290,7 @@ export class AssetStore {
   }
 
   private isPbrRealismTextureFilename(lower: string): boolean {
-    return /^(facade|ground|tex-metal|tex-all-metal|tex-road|tex-asphalt|tex-concrete|tex-roof|tex-brick|tex-plaster|tex-tiles|tex-corrugated)[-_]/i.test(
+    return /^(facade|ground|subway[-_ ]?car[-_ ]?side|train|tunnel|tex-metal|tex-all-metal|tex-road|tex-asphalt|tex-dark-asphalt|tex-concrete|tex-roof|tex-brick|tex-plaster|tex-tiles|tex-corrugated)[-_]/i.test(
       lower,
     );
   }
@@ -1365,6 +1424,8 @@ export class AssetStore {
             this.status.hasSavedCache = true;
           }
           continue;
+        } else if (ext === 'ktx2') {
+          await this.loadRealismKtx2Entry(file, persist);
         } else if (file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp)$/i.test(lower)) {
           const isPack3 = /^3\.(png|jpg|jpeg|webp)$/i.test(lower);
           if (lower.includes('-bw')) {
@@ -1888,6 +1949,42 @@ export class AssetStore {
     this.emit();
   }
 
+  public async loadRealismKtx2Entry(file: File, persist = true): Promise<void> {
+    if (!this.ktx2Loader) {
+      throw new Error('KTX2Loader not ready — renderer support not initialized');
+    }
+    const buf = await file.arrayBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: 'application/octet-stream' }));
+    try {
+      const tex = await this.ktx2Loader.loadAsync(url);
+      const lower = file.name.toLowerCase();
+      const isLinearDataMap = /(normal|nor_gl|nrm|rough|rgh|\bao\b|_ao\.|metal|bump|disp|height)/i.test(lower);
+      tex.colorSpace = isLinearDataMap ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.generateMipmaps = true;
+      tex.anisotropy = this.maxAniso;
+      tex.needsUpdate = true;
+      if (this.pbrTextures[lower]) this.pbrTextures[lower].texture.dispose();
+      const w = (tex.image as { width?: number } | undefined)?.width;
+      const h = (tex.image as { height?: number } | undefined)?.height;
+      this.pbrTextures[lower] = { key: lower, filename: file.name, texture: tex, width: w, height: h };
+      const names = Object.values(this.pbrTextures)
+        .map((e) => e.filename)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+      this.status.pbrCount = names.length;
+      this.status.pbrNames = names;
+      if (w && h) this.status.pbrDimensions[file.name] = `${w}x${h}`;
+      if (persist) {
+        await saveStoredAsset(`pbr:${file.name}`, file.name, 'application/octet-stream', buf);
+        this.status.hasSavedCache = true;
+      }
+      this.emit();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   public async loadRealismImageEntry(
     file: File,
     kind: 'sky' | 'skyline' | 'pbr' | 'sprite',
@@ -1900,6 +1997,12 @@ export class AssetStore {
       URL.revokeObjectURL(url);
       throw new Error(`Unreadable ${kind} image`);
     }
+    const iw = img.naturalWidth || img.width || 0;
+    const ih = img.naturalHeight || img.height || 0;
+    if (iw > 8192 || ih > 8192) {
+      URL.revokeObjectURL(url);
+      throw new Error(`Oversized ${kind} texture (${iw}x${ih} exceeds 8192 max; no 12K allowed)`);
+    }
     this.monarchUrls.push(url);
     const lower = file.name.toLowerCase();
     const isLinearDataMap =
@@ -1908,17 +2011,19 @@ export class AssetStore {
     tex.colorSpace = isLinearDataMap ? THREE.NoColorSpace : THREE.SRGBColorSpace;
     tex.wrapS = kind === 'sky' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     tex.wrapT = kind === 'sky' ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+    tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = this.maxAniso;
     tex.needsUpdate = true;
 
     if (kind === 'sky') {
       const idx = this.skyTextures.findIndex((s) => s.key === lower);
       if (idx >= 0) {
         this.skyTextures[idx].texture.dispose();
-        this.skyTextures[idx] = { key: lower, filename: file.name, texture: tex };
+        this.skyTextures[idx] = { key: lower, filename: file.name, texture: tex, width: iw, height: ih };
       } else {
-        this.skyTextures.push({ key: lower, filename: file.name, texture: tex });
+        this.skyTextures.push({ key: lower, filename: file.name, texture: tex, width: iw, height: ih });
       }
       this.skyTextures.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }));
       this.status.skyCount = this.skyTextures.length;
@@ -1927,9 +2032,9 @@ export class AssetStore {
       const idx = this.skylineTextures.findIndex((s) => s.key === lower);
       if (idx >= 0) {
         this.skylineTextures[idx].texture.dispose();
-        this.skylineTextures[idx] = { key: lower, filename: file.name, texture: tex };
+        this.skylineTextures[idx] = { key: lower, filename: file.name, texture: tex, width: iw, height: ih };
       } else {
-        this.skylineTextures.push({ key: lower, filename: file.name, texture: tex });
+        this.skylineTextures.push({ key: lower, filename: file.name, texture: tex, width: iw, height: ih });
       }
       this.skylineTextures.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }));
       this.status.skylineCount = this.skylineTextures.length;
@@ -1940,21 +2045,22 @@ export class AssetStore {
       const idx = this.spriteTextures.findIndex((s) => s.key === lower);
       if (idx >= 0) {
         this.spriteTextures[idx].texture.dispose();
-        this.spriteTextures[idx] = { key: lower, filename: file.name, texture: tex };
+        this.spriteTextures[idx] = { key: lower, filename: file.name, texture: tex, width: iw, height: ih };
       } else {
-        this.spriteTextures.push({ key: lower, filename: file.name, texture: tex });
+        this.spriteTextures.push({ key: lower, filename: file.name, texture: tex, width: iw, height: ih });
       }
       this.spriteTextures.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true, sensitivity: 'base' }));
       this.status.spriteCount = this.spriteTextures.length;
       this.status.spriteNames = this.spriteTextures.map((s) => s.filename);
     } else {
       if (this.pbrTextures[lower]) this.pbrTextures[lower].texture.dispose();
-      this.pbrTextures[lower] = { key: lower, filename: file.name, texture: tex };
+      this.pbrTextures[lower] = { key: lower, filename: file.name, texture: tex, width: iw, height: ih };
       const names = Object.values(this.pbrTextures)
         .map((e) => e.filename)
         .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
       this.status.pbrCount = names.length;
       this.status.pbrNames = names;
+      if (iw > 0 && ih > 0) this.status.pbrDimensions[file.name] = `${iw}x${ih}`;
     }
 
     if (persist) {
@@ -2566,6 +2672,7 @@ export class AssetStore {
     this.skylineTextures = [];
     Object.values(this.pbrTextures).forEach((p) => p.texture.dispose());
     this.pbrTextures = {};
+    this.status.pbrDimensions = {};
     this.spriteTextures.forEach((s) => s.texture.dispose());
     this.spriteTextures = [];
     this.infraGlbs = {};

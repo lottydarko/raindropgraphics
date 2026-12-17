@@ -236,7 +236,7 @@ const SUBWAY_BEAT: BeatTemplate = {
   category: 'transit',
   allowedCameras: ['near_pov_follow', 'orbit_sweep', 'wide_establishing'],
   stunts: ['express_train_side_mount', 'platform_commuters', 'cabin_window_glide'],
-  durationWeight: 4.4,
+  durationWeight: 7.5,
   makeWaypoints: (cam) => {
     const sidePad = cam === 'wide_establishing' ? 0.35 : 0.0;
     return [
@@ -290,12 +290,12 @@ const AERIAL_SHOWCASE_POOL: BeatTemplate[] = [
     durationWeight: 2.7,
     makeWaypoints: (_cam, _r, rng) => {
       const dir = rng() > 0.5 ? 1 : -1;
-      // Smooth sweeping upward climb -> full 360 barrel-orbit arc -> swift plunge down to blimp
+      // Smooth sweeping upward climb + continuous -Z forward motion through 360° barrel-orbit -> plunge to blimp
       return [
-        { u: 0, pos: [dir * -7, 58, -562], look: [0, 114, -588], mm: 20, rollDeg: 0 },
-        { u: 0.25, pos: [dir * -28, 128, -560], look: [0, 144, -592], mm: 22, rollDeg: dir * 115 },
-        { u: 0.5, pos: [dir * -8, 148, -550], look: [0, 144, -592], mm: 23, rollDeg: dir * 235 },
-        { u: 0.75, pos: [dir * 22, 134, -574], look: [0, 134, -602], mm: 22, rollDeg: dir * 340 },
+        { u: 0, pos: [dir * -7, 58, -562], look: [0, 114, -590], mm: 20, rollDeg: 0 },
+        { u: 0.25, pos: [dir * -26, 124, -570], look: [0, 140, -598], mm: 22, rollDeg: dir * 115 },
+        { u: 0.5, pos: [dir * -6, 146, -580], look: [0, 140, -606], mm: 23, rollDeg: dir * 235 },
+        { u: 0.75, pos: [dir * 20, 130, -592], look: [0, 126, -616], mm: 22, rollDeg: dir * 340 },
         { u: 1, pos: [dir * 6, 70, -604], look: [-1.5, 44, -636], mm: 21, rollDeg: dir * 360 },
       ];
     },
@@ -433,34 +433,29 @@ const VIP_AND_COURT_BEAT: BeatTemplate[] = [
 const FINALE_AND_EYE_BEATS: BeatTemplate[] = [
   {
     id: 'raindrops_finale',
-    label: 'RAINDROPS IN THE NIGHT -> Dark Apartment Window',
+    label: 'RAINDROPS IN THE NIGHT -> Computer Screen Bay',
     category: 'finale',
     allowedCameras: ['slow_hold'],
     stunts: ['title_monument_hold'],
-    durationWeight: 2.4,
+    durationWeight: 2.3,
     makeWaypoints: () => [
       { u: 0.0, pos: [0.0, 8.6, -758.0], look: [0.0, 12.2, -786.0], mm: 23, rollDeg: 0 },
       { u: 0.52, pos: [0.0, 11.4, -761.5], look: [0.0, 12.2, -786.0], mm: 23, rollDeg: 0 },
-      // Glide beside RAINDROPS sign toward the dark brick apartment building window ahead
-      { u: 1.0, pos: [-9.2, 5.4, -786.0], look: [0.0, 4.6, -804.0], mm: 22, rollDeg: 0 },
+      // Glide cleanly past RAINDROPS monument toward dark-world Computer Screen workstation (no window clip)
+      { u: 1.0, pos: [0.0, 4.2, -792.0], look: [0.0, 2.2, -812.0], mm: 24, rollDeg: 0 },
     ],
   },
   {
-    id: 'tv_eye_room',
-    label: 'Dark Apartment Window Entry -> Pitch-Black Eye Room',
+    id: 'raindrops_computer_screen',
+    label: 'Dark-World Computer Screen Terminal',
     category: 'finale',
     allowedCameras: ['slow_hold'],
-    stunts: ['apartment_window_entry', 'tv_static_morph'],
-    durationWeight: 2.6,
+    stunts: ['computer_screen_push'],
+    durationWeight: 2.5,
     makeWaypoints: () => [
-      // Aim straight through open brick apartment window (0, 4.6, -804) into shadowed living room
-      { u: 0.0, pos: [0.0, 4.65, -797.5], look: [0.0, 4.2, -812.0], mm: 24, rollDeg: 0 },
-      // Glide cleanly through the open window jambs inside toward dimly lit CRT TV & doorway
-      { u: 0.36, pos: [0.0, 4.3, -805.0], look: [0.0, 3.25, -819.0], mm: 25, rollDeg: 0 },
-      // Pass smoothly right past the glowing CRT static inside the dark apartment doorway
-      { u: 0.68, pos: [0.75, 3.1, -816.2], look: [0.0, 2.25, -834.0], mm: 25, rollDeg: 0 },
-      // Settle cleanly into Pitch-Black Eyeball Room facing Lotty + staring eye wall (sets up Scene 1)
-      { u: 1.0, pos: [0.0, 1.75, -829.2], look: [0.0, 1.9, -838.5], mm: 28, rollDeg: 0 },
+      { u: 0.0, pos: [0.0, 3.1, -798.5], look: [0.0, 2.05, -812.0], mm: 25, rollDeg: 0 },
+      { u: 0.5, pos: [0.0, 2.1, -804.8], look: [0.0, 1.92, -812.0], mm: 27, rollDeg: 0 },
+      { u: 1.0, pos: [0.0, 1.92, -808.2], look: [0.0, 1.92, -812.0], mm: 30, rollDeg: 0 },
     ],
   },
 ];
@@ -528,11 +523,10 @@ export function generateIntroBeatSequence(rawSeed: number): IntroBeatSequence {
   pushTpl(EMPIRE_CREDIT);
   pushTpl(ARG_CREDIT);
 
-  // Act 4: Subway -> Underwater Mall -> Dragonfly / Space Orbit (shuffled aerial order!)
+  // Act 4: Subway -> Underwater Mall -> Dragonfly -> Space Orbit (monotonic -Z order, seeded cameras/rolls)
   pushTpl(SUBWAY_BEAT);
   pushTpl(UNDERWATER_BEAT);
-  const aerialOrder = buildNonRepeatingSequence(AERIAL_SHOWCASE_POOL, rng, AERIAL_SHOWCASE_POOL.length, 'transit');
-  for (const aer of aerialOrder) pushTpl(aer);
+  for (const aer of AERIAL_SHOWCASE_POOL) pushTpl(aer);
 
   // Act 5: Hollywood Sunshine Blimp (Scoreboard LED)
   pushTpl(BLIMP_BEAT);
