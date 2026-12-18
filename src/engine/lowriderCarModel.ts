@@ -220,8 +220,11 @@ function buildSculptedBodyShellGeo(): THREE.BufferGeometry {
       const b = a + 1;
       const c = (iz + 1) * ringStride + ir;
       const d = c + 1;
-      indices.push(a, c, b);
-      indices.push(b, c, d);
+      // Winding must face OUTWARD (ring runs bottom->right->top->left while z
+      // increases nose->tail). The old (a,c,b)/(b,c,d) order pointed every
+      // normal INTO the hull, so FrontSide culling made the body see-through.
+      indices.push(a, b, c);
+      indices.push(b, d, c);
     }
   }
 
@@ -451,6 +454,13 @@ export function createHeroCar(opts: CreateHeroCarOptions): HeroCarRig {
       clearcoatNormalMap: tex.rainBeadNormal,
       clearcoatNormalScale: new THREE.Vector2(0.36, 0.36),
       envMapIntensity: 2.15,
+      // Body panels are SOLID — never transparent, always depth-writing.
+      // DoubleSide so the open nose/tail rings of the lofted shell read as a
+      // closed solid hull from every angle instead of showing through.
+      transparent: false,
+      opacity: 1.0,
+      depthWrite: true,
+      side: THREE.DoubleSide,
     }),
   );
 
