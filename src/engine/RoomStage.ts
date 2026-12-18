@@ -87,10 +87,10 @@ const SCENE_GRADES: Record<SceneId, FilmGrade> = {
   21: { tint: [1.03, 0.97, 0.95], lift: [0.005, 0.003, 0.004], contrast: 1.07, sat: 1.0, vignette: 0.2, grain: 0.016 }, // Noir Atelier Dollhouse
   22: { tint: [1.04, 0.97, 0.94], lift: [0.005, 0.003, 0.004], contrast: 1.09, sat: 1.04, vignette: 0.19, grain: 0.017 }, // Crimson/Gold/Black 2:47 AM Studio
   23: { tint: [0.98, 0.98, 1.02], lift: [0.002, 0.002, 0.006], contrast: 1.08, sat: 0.94, vignette: 0.25, grain: 0.02 }, // Late-Night CRT Noir Bedroom Nook
-  24: { tint: [1.02, 0.97, 0.96], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 1.02, vignette: 0.18, grain: 0.014 }, // Raindrops Realism Chrome & Blood-Red Noir Intro
+  24: { tint: [1.01, 0.97, 0.97], lift: [0.001, 0.001, 0.002], contrast: 1.13, sat: 0.96, vignette: 0.24, grain: 0.017 }, // Raindrops Noir Photorealism Intro
   25: { tint: [1.03, 0.98, 0.95], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 1.04, vignette: 0.2, grain: 0.016 }, // South LA Night Court Dirt Bikes
   26: { tint: [1.0, 1.0, 1.0], lift: [0.0, 0.0, 0.0], contrast: 1.04, sat: 1.0, vignette: 0.06, grain: 0.01 }, // EMPIRE 3D Pure Black Studio
-  27: { tint: [1.01, 0.97, 0.96], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 0.98, vignette: 0.22, grain: 0.016 }, // UP THE STAIRS Noir Ascent
+  27: { tint: [1.01, 0.97, 0.97], lift: [0.001, 0.001, 0.002], contrast: 1.12, sat: 0.98, vignette: 0.24, grain: 0.017 }, // TAKE THE STAIRS Skyscraper Ascent
   28: { tint: [1.01, 0.98, 0.99], lift: [0.002, 0.002, 0.003], contrast: 1.07, sat: 1.02, vignette: 0.16, grain: 0.014 }, // Endless Lowrider B-Roll Wet Crimson Noir
 };
 
@@ -558,7 +558,7 @@ export class RoomStage {
     if (this.isSoftwareGl && Math.max(exportW, exportH) > 4096) {
       return {
         ok: false,
-        reason: 'Software WebGL renderer active (cannot natively render 7680x4320).',
+        reason: 'Software WebGL renderer active (cannot natively render 5760x4320 4:3).',
         maxTextureSize,
         maxRenderbufferSize,
         deviceMemoryGb,
@@ -587,7 +587,7 @@ export class RoomStage {
     if (Math.max(exportW, exportH) > 4096 && deviceMemoryGb !== null && deviceMemoryGb < 8) {
       return {
         ok: false,
-        reason: `Reported browser memory (${deviceMemoryGb} GB) is below 8 GB required for native 7680x4320 framebuffers.`,
+        reason: `Reported browser memory (${deviceMemoryGb} GB) is below 8 GB required for native 5760x4320 (4:3) framebuffers.`,
         maxTextureSize,
         maxRenderbufferSize,
         deviceMemoryGb,

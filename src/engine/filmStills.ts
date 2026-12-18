@@ -154,14 +154,14 @@ export const FILM_STILL_PRESETS: Record<SceneId, readonly [FilmStillShotSpec, Fi
     { role: 'close', timeSec: 18.2, pos: [6.8, 59.8, -66.5], look: [0.0, 56.5, -77.5], mm: 26, aperture: 0.5, exposure: 1.22, keyMult: 1.3, fillMult: 0.58, contrast: 1.12, sat: 1.14, halation: 1.95, liftMult: 0.48 },
   ],
   26: [
-    { role: 'wide', timeSec: 1.9, pos: [0.0, 0.0, 9.55], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.18, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.1, liftMult: 0.0 },
-    { role: 'hero', timeSec: 4.1, pos: [0.0, 0.04, 8.95], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.05, sat: 1.0, halation: 1.15, liftMult: 0.0 },
-    { role: 'close', timeSec: 7.4, pos: [0.0, 0.0, 8.25], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.1, keyMult: 1.2, fillMult: 0.45, contrast: 1.06, sat: 1.0, halation: 1.15, liftMult: 0.0 },
+    { role: 'wide', timeSec: 2.9, pos: [0.0, 0.0, 9.45], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.16, keyMult: 1.22, fillMult: 0.48, contrast: 1.05, sat: 1.0, halation: 1.2, liftMult: 0.0 },
+    { role: 'hero', timeSec: 7.2, pos: [0.0, 0.04, 8.85], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.18, keyMult: 1.28, fillMult: 0.48, contrast: 1.06, sat: 1.0, halation: 1.35, liftMult: 0.0 },
+    { role: 'close', timeSec: 12.3, pos: [0.0, 0.0, 8.25], look: [0.0, 0.0, 0.0], mm: 31, aperture: 0.015, exposure: 1.12, keyMult: 1.2, fillMult: 0.45, contrast: 1.06, sat: 1.0, halation: 1.15, liftMult: 0.0 },
   ],
   27: [
-    { role: 'wide', timeSec: 5.5, pos: [0.1, 4.9, -8.5], look: [0.2, 5.4, -17.5], mm: 26, aperture: 0.14, exposure: 1.06, keyMult: 1.18, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
-    { role: 'hero', timeSec: 12.6, pos: [0.0, 9.0, -18.4], look: [0.0, 11.2, -31.8], mm: 28, aperture: 0.12, exposure: 1.06, keyMult: 1.2, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
-    { role: 'close', timeSec: 18.0, pos: [0.0, 9.65, -19.6], look: [0.0, 11.45, -31.8], mm: 29, aperture: 0.1, exposure: 1.06, keyMult: 1.2, fillMult: 0.55, contrast: 1.08, sat: 0.98, halation: 1.45, liftMult: 0.35 },
+    { role: 'wide', timeSec: 5.5, pos: [0.1, 4.9, -8.5], look: [0.2, 7.8, -18.5], mm: 24, aperture: 0.08, exposure: 1.1, keyMult: 1.24, fillMult: 0.55, contrast: 1.1, sat: 0.98, halation: 1.5, liftMult: 0.3 },
+    { role: 'hero', timeSec: 18.0, pos: [0.0, 9.0, 3.2], look: [0.0, 29.2, -34.2], mm: 19, aperture: 0.06, exposure: 1.12, keyMult: 1.26, fillMult: 0.55, contrast: 1.1, sat: 0.98, halation: 1.5, liftMult: 0.3 },
+    { role: 'close', timeSec: 13.5, pos: [0.0, 10.4, -17.5], look: [0.0, 12.2, -31.8], mm: 26, aperture: 0.08, exposure: 1.1, keyMult: 1.22, fillMult: 0.55, contrast: 1.1, sat: 0.98, halation: 1.5, liftMult: 0.3 },
   ],
   28: [
     { role: 'wide', timeSec: 3.5, pos: [-4.2, 1.32, 2.2], look: [0.0, 0.85, -9.8], mm: 24, aperture: 0.14, exposure: 1.14, keyMult: 1.18, fillMult: 0.6, contrast: 1.07, sat: 1.02, halation: 1.4, liftMult: 0.35 },
@@ -243,9 +243,9 @@ export const INTRO_LABEL_STILL_PRESETS: readonly IntroLabelStillSpec[] = [
     spec: { role: 'wide', timeSec: introTimeForSplineU(0.935), pos: [0.0, 11.4, -761.5], look: [0.0, 12.2, -786.0], mm: 23, aperture: 0.04, exposure: 1.12, keyMult: 1.2, fillMult: 0.72, contrast: 1.09, sat: 1.12, halation: 1.55, liftMult: 0.5 },
   },
   {
-    id: '13-computer-screen',
-    label: 'Dark-World Computer Screen Workstation',
-    spec: { role: 'wide', timeSec: introTimeForSplineU(0.985), pos: [0.0, 2.0, -804.8], look: [0.0, 1.92, -812.0], mm: 30, aperture: 0.08, exposure: 1.14, keyMult: 1.18, fillMult: 0.5, contrast: 1.09, sat: 1.04, halation: 1.45, liftMult: 0.3 },
+    id: '13-window-tv-static',
+    label: 'Lit Building Window & TV Ending',
+    spec: { role: 'wide', timeSec: introTimeForSplineU(0.964), pos: [0.0, 5.56, -809.6], look: [0.0, 5.56, -818.25], mm: 29, aperture: 0.08, exposure: 1.12, keyMult: 1.18, fillMult: 0.55, contrast: 1.09, sat: 1.04, halation: 1.45, liftMult: 0.3 },
   },
 ];
 

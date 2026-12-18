@@ -504,7 +504,7 @@ export default function App() {
           }
         }
 
-        const introU = targetScene === 24 ? evalWarpedIntroU(t % INTRO_CYCLE_SEC) : 0;
+        const introU = targetScene === 24 ? evalWarpedIntroU(Math.min(INTRO_CYCLE_SEC, t)) : 0;
         audio.syncMedia(t, isPlaying);
         audio.updateProceduralPulse(t, isPlaying, targetScene, introU);
 
@@ -2088,14 +2088,13 @@ export default function App() {
 
                 <div className="grid grid-cols-[1.65fr_1fr] gap-2">
                   <div>
-                    <div className="mb-1 text-[11px] text-zinc-400">Resolution</div>
-                    <div className="grid grid-cols-5 gap-1">
+                    <div className="mb-1 text-[11px] text-zinc-400">Resolution (4:3)</div>
+                    <div className="grid grid-cols-4 gap-1">
                       {([
                         { id: '720p', label: '720p', title: '960×720 (4:3 native)' },
                         { id: '1080p', label: '1080p', title: '1440×1080 (4:3 native)' },
-                        { id: '1080p-wide', label: '16:9', title: '1920×1080 (16:9 widescreen)' },
-                        { id: '4k', label: '4K', title: '3840×2160 native (GPU intensive)' },
-                        { id: '8k', label: '8K', title: '7680×4320 native (no fake upscaling)' },
+                        { id: '4k', label: '4K', title: '2880×2160 (4:3 native)' },
+                        { id: '8k', label: '8K', title: '5760×4320 (4:3 native)' },
                       ] as const).map((res) => (
                         <button
                           key={res.id}

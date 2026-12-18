@@ -355,7 +355,7 @@ function makeCreditBeat(
 // Arena Stage + Alex Clark at (0, 13.8, -666.5)
 // lottydarko (-4.2, 5.2, -701), Directed by Jolaade Adeleye (4.2, 5.2, -716.5), Written & Composed (-4.2, 5.2, -734)
 // VIP Baddie booth at (5.8, 0, -740.5), Court at -760, Raindrops Finale at -786
-// Dark Apartment Window portal at (0, 4.6, -804) -> CRT TV -> Eyeball Room (-838.2)
+// Ending Building Facade at z = -816 -> One Lit Window (0, 5.56, -816) -> Room -> Back-wall TV (0, 5.56, -828.35) -> Static
 
 const EMPIRE_CREDIT = makeCreditBeat('empire', 'EMPIRE Video Billboard', [0, 22.8, -272.0], 21.5, 11.2, 25, 2.4);
 const ARG_CREDIT = makeCreditBeat('arg', 'ARG Management Video Sign', [0.0, 14.8, -296.5], 16.0, -8.5, 25, 2.1);
@@ -433,29 +433,38 @@ const VIP_AND_COURT_BEAT: BeatTemplate[] = [
 const FINALE_AND_EYE_BEATS: BeatTemplate[] = [
   {
     id: 'raindrops_finale',
-    label: 'RAINDROPS IN THE NIGHT -> Computer Screen Bay',
+    label: 'RAINDROPS IN THE NIGHT -> Lit Building Window',
     category: 'finale',
     allowedCameras: ['slow_hold'],
     stunts: ['title_monument_hold'],
-    durationWeight: 2.3,
+    durationWeight: 2.2,
     makeWaypoints: () => [
       { u: 0.0, pos: [0.0, 8.6, -758.0], look: [0.0, 12.2, -786.0], mm: 23, rollDeg: 0 },
       { u: 0.52, pos: [0.0, 11.4, -761.5], look: [0.0, 12.2, -786.0], mm: 23, rollDeg: 0 },
-      // Glide cleanly past RAINDROPS monument toward dark-world Computer Screen workstation (no window clip)
-      { u: 1.0, pos: [0.0, 4.2, -792.0], look: [0.0, 2.2, -812.0], mm: 24, rollDeg: 0 },
+      // Glide cleanly under RAINDROPS monument toward the lit window in the ending building facade
+      { u: 1.0, pos: [0.0, 5.56, -796.5], look: [0.0, 5.56, -828.35], mm: 24, rollDeg: 0 },
     ],
   },
   {
-    id: 'raindrops_computer_screen',
-    label: 'Dark-World Computer Screen Terminal',
+    id: 'raindrops_window_tv_static',
+    label: 'Lit Building Window -> Apartment Room -> Back Wall TV -> Static Finale',
     category: 'finale',
     allowedCameras: ['slow_hold'],
-    stunts: ['computer_screen_push'],
-    durationWeight: 2.5,
+    stunts: ['window_tv_static_push'],
+    durationWeight: 3.4,
     makeWaypoints: () => [
-      { u: 0.0, pos: [0.0, 3.1, -798.5], look: [0.0, 2.05, -812.0], mm: 25, rollDeg: 0 },
-      { u: 0.5, pos: [0.0, 2.1, -804.8], look: [0.0, 1.92, -812.0], mm: 27, rollDeg: 0 },
-      { u: 1.0, pos: [0.0, 1.92, -808.2], look: [0.0, 1.92, -812.0], mm: 30, rollDeg: 0 },
+      // 1. Settle outside on the one lit window with the TV visible in the back of the dark room
+      { u: 0.0, pos: [0.0, 5.56, -799.0], look: [0.0, 5.50, -828.35], mm: 25, rollDeg: 0 },
+      // 2. Push up to the open window frame revealing the room interior and back-wall TV
+      { u: 0.18, pos: [0.0, 5.50, -809.6], look: [0.0, 5.38, -828.35], mm: 26, rollDeg: 0 },
+      // 3. Glide cleanly through the open window into the dark grimy apartment loft (wide lens to feel the walls, floor & lamp)
+      { u: 0.34, pos: [0.0, 5.36, -816.2], look: [0.0, 5.20, -828.35], mm: 22, rollDeg: 0 },
+      // 4. Float through the middle of the room past the rug, corner lamp & armchair toward the back-wall TV
+      { u: 0.56, pos: [0.0, 5.18, -821.8], look: [0.0, 5.34, -828.35], mm: 23, rollDeg: 0 },
+      // 5. Push directly onto the CRT TV screen at the back wall as picture fades to static
+      { u: 0.78, pos: [0.0, 5.56, -827.02], look: [0.0, 5.56, -828.35], mm: 33, rollDeg: 0 },
+      // 6. Hold steady on pure TV static as the final image
+      { u: 1.0, pos: [0.0, 5.56, -827.02], look: [0.0, 5.56, -828.35], mm: 33, rollDeg: 0 },
     ],
   },
 ];

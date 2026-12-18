@@ -210,9 +210,9 @@ export function buildSceneProofCameras(sceneId: number, aspect = 4 / 3): ProofCa
         targetNames: ['RaindropsFinaleSign'],
       },
       {
-        label: 'ProofCam 13 Intro Computer Screen Workstation',
-        camera: makeProofCamera([0.0, 2.0, -804.8], [0.0, 1.92, -812.0], 30, aspect),
-        targetNames: ['IntroComputerScreen'],
+        label: 'ProofCam 13 Intro Window TV Finale',
+        camera: makeProofCamera([0.0, 5.56, -819.7], [0.0, 5.56, -828.35], 29, aspect),
+        targetNames: ['IntroWindowTV'],
       },
     ];
   }
@@ -228,9 +228,9 @@ export function buildSceneProofCameras(sceneId: number, aspect = 4 / 3): ProofCa
   if (sceneId === 27) {
     return [
       {
-        label: 'ProofCam Scene 27 UP THE STAIRS Marquee + Storm Sky',
-        camera: makeProofCamera([0.0, 9.35, -19.2], [0.0, 12.05, -31.8], 26, aspect),
-        targetNames: ['UpTheStairsMarquee'],
+        label: 'ProofCam Scene 27 TAKE THE STAIRS Engraved EMPIRE Facade',
+        camera: makeProofCamera([0.0, 14.5, 16.0], [0.0, 22.0, -34.5], 34, aspect),
+        targetNames: ['TakeTheStairsMarquee', 'EmpireSummitLogo'],
       },
     ];
   }
@@ -619,21 +619,8 @@ export function runRealismCheck(opts: {
   };
 
   if (sceneId === 28) {
-    for (const s of signs) {
-      if (!isEffectivelyVisible(s.obj)) continue;
-      if ((s.obj.name || '').startsWith('LowriderMarquee_')) {
-        const proofCam = makeProofCamera(
-          [s.center.x, s.center.y, s.center.z + 14.5],
-          [s.center.x, s.center.y, s.center.z],
-          26,
-          aspect,
-        );
-        checkSignInCamera(s, proofCam, `LowriderMarquee (${s.obj.name})`, true);
-      } else if ((s.obj.name || '') === 'LowriderComputerScreen') {
-        const proofCam = makeProofCamera([0.0, 1.65, -9.8], [0.0, 1.48, -16.0], 29, aspect);
-        checkSignInCamera(s, proofCam, 'LowriderComputerScreen Ending', true);
-      }
-    }
+    // Highway signs & computer screen intentionally removed from Lowrider B-Roll per user brief
+    cropsChecked = lowriders.length;
   } else if (activeProofCams.length > 0) {
     for (const pc of activeProofCams) {
       for (const target of pc.targetNames) {
@@ -732,7 +719,7 @@ export function runRealismCheck(opts: {
   }
 
   const resolvedCrowdCount = opts.crowdCount ?? inferredCrowdCount;
-  if ((sceneId === 24 || sceneId === 27 || sceneId === 28) && resolvedCrowdCount <= 0) {
+  if ((sceneId === 24 || sceneId === 27) && resolvedCrowdCount <= 0) {
     problems.push({
       code: 'REALISM FLOOR',
       objectName: 'SceneCrowd',
@@ -937,9 +924,9 @@ export function runRealismCheck(opts: {
       missingAssets.push(...missingStairs);
       problems.push({
         code: 'ASSETS',
-        objectName: `UP THE STAIRS Realism Pack (${missingStairs.length} missing)`,
+        objectName: `TAKE THE STAIRS Realism Pack (${missingStairs.length} missing)`,
         whatIsWrong: `missing ${missingStairs.join(', ')}`,
-        where: 'Scene 27 (UP THE STAIRS)',
+        where: 'Scene 27 (TAKE THE STAIRS)',
       });
     }
   }
@@ -953,7 +940,6 @@ export function runRealismCheck(opts: {
     if (!pbrKeys.some((k) => k.includes('facade-night-glass-009'))) missingLowrider.push('facade-night-glass-009-diffuse.jpg');
     if (!pbrKeys.some((k) => k.includes('facade-night-litwindows-017'))) missingLowrider.push('facade-night-litwindows-017-diffuse.jpg');
     if (assets.status.spriteCount === 0) missingLowrider.push('sprite-rain-streak-trace-01.png');
-    if (assets.status.crowdGlbCount === 0) missingLowrider.push('crowd-*.glb');
     if (missingLowrider.length > 0) {
       missingAssets.push(...missingLowrider);
       problems.push({

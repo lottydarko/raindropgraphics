@@ -29,6 +29,8 @@ export interface LowriderSharedTextures {
   wetAsphaltNormal: THREE.CanvasTexture;
   facadeGlass: { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
   facadeLoft: { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
+  facadeRibbedConcrete: { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
+  facadeIndustrialSteel: { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture };
   computerScreen: THREE.CanvasTexture;
   computerScreenCanvas: HTMLCanvasElement;
   computerScreenCtx: CanvasRenderingContext2D;
@@ -48,10 +50,12 @@ function createRainBeadNormalMap(maxAniso: number): THREE.CanvasTexture {
   }
 
   const rand = seededRand(8821);
-  for (let b = 0; b < 170; b++) {
+  // Dual-scale realistic automotive rain condensation: dense mist beads + crisp hero droplets
+  for (let b = 0; b < 520; b++) {
     const cx = rand() * size;
     const cy = rand() * size;
-    const r = 1.6 + rand() * 3.8;
+    const isHero = b < 190;
+    const r = isHero ? 2.2 + rand() * 3.8 : 0.9 + rand() * 1.4;
     const rInt = Math.ceil(r);
     for (let dy = -rInt; dy <= rInt; dy++) {
       for (let dx = -rInt; dx <= rInt; dx++) {
@@ -61,11 +65,11 @@ function createRainBeadNormalMap(maxAniso: number): THREE.CanvasTexture {
         const py = ((Math.round(cy + dy) % size) + size) % size;
         const nx = dx / r;
         const ny = dy / r;
-        const nz = Math.sqrt(Math.max(0.05, 1.0 - nx * nx - ny * ny));
+        const nz = Math.sqrt(Math.max(0.04, 1.0 - nx * nx - ny * ny));
         const idx = (py * size + px) * 4;
-        d[idx] = Math.round((nx * 0.55 + 0.5) * 255);
-        d[idx + 1] = Math.round((ny * 0.55 + 0.5) * 255);
-        d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+        d[idx] = Math.max(0, Math.min(255, Math.round((nx * 0.78 + 0.5) * 255)));
+        d[idx + 1] = Math.max(0, Math.min(255, Math.round((ny * 0.78 + 0.5) * 255)));
+        d[idx + 2] = Math.max(0, Math.min(255, Math.round((nz * 0.5 + 0.5) * 255)));
       }
     }
   }
@@ -75,7 +79,7 @@ function createRainBeadNormalMap(maxAniso: number): THREE.CanvasTexture {
   tex.colorSpace = THREE.NoColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(5, 3);
+  tex.repeat.set(7, 4);
   tex.anisotropy = maxAniso;
   tex.needsUpdate = true;
   return tex;
@@ -215,65 +219,65 @@ function createWetAsphaltBundle(maxAniso: number): {
   const [ncv, nctx] = createOffscreenCanvas(size, size);
   const rand = seededRand(4027);
 
-  ctx.fillStyle = '#090a0e';
+  ctx.fillStyle = '#040507';
   ctx.fillRect(0, 0, size, size);
-  rctx.fillStyle = '#8e8e8e';
+  rctx.fillStyle = '#626262';
   rctx.fillRect(0, 0, size, size);
 
-  // Subtle tire wear sheen lanes (mirror wet tracks)
+  // Glossy wet tire wear ruts reflecting city & crimson light ribbons
   for (const wx of [185, 325, 695, 835]) {
     const g = ctx.createLinearGradient(wx - 48, 0, wx + 48, 0);
-    g.addColorStop(0, 'rgba(6,7,10,0)');
-    g.addColorStop(0.5, 'rgba(18,20,27,0.75)');
-    g.addColorStop(1, 'rgba(6,7,10,0)');
+    g.addColorStop(0, 'rgba(3,4,6,0)');
+    g.addColorStop(0.5, 'rgba(11,13,18,0.82)');
+    g.addColorStop(1, 'rgba(3,4,6,0)');
     ctx.fillStyle = g;
     ctx.fillRect(wx - 48, 0, 96, size);
 
     const rg = rctx.createLinearGradient(wx - 55, 0, wx + 55, 0);
-    rg.addColorStop(0, 'rgba(142,142,142,0)');
-    rg.addColorStop(0.5, 'rgba(26,26,26,0.9)');
-    rg.addColorStop(1, 'rgba(142,142,142,0)');
+    rg.addColorStop(0, 'rgba(98,98,98,0)');
+    rg.addColorStop(0.5, 'rgba(10,10,10,0.95)');
+    rg.addColorStop(1, 'rgba(98,98,98,0)');
     rctx.fillStyle = rg;
     rctx.fillRect(wx - 55, 0, 110, size);
   }
 
-  // Wet rain puddles reflecting crimson city neon & taillights
-  for (let p = 0; p < 24; p++) {
+  // Dark mirror puddles
+  for (let p = 0; p < 28; p++) {
     const px = rand() * size;
     const py = rand() * size;
     const rx = 38 + rand() * 88;
     const ry = 70 + rand() * 140;
     const pg = rctx.createRadialGradient(px, py, 6, px, py, Math.max(rx, ry));
-    pg.addColorStop(0, '#0f0f0f');
-    pg.addColorStop(0.65, '#222222');
-    pg.addColorStop(1, 'rgba(140,140,140,0)');
+    pg.addColorStop(0, '#070707');
+    pg.addColorStop(0.65, '#181818');
+    pg.addColorStop(1, 'rgba(98,98,98,0)');
     rctx.fillStyle = pg;
     rctx.beginPath();
     rctx.ellipse(px, py, rx, ry, (rand() - 0.5) * 0.25, 0, Math.PI * 2);
     rctx.fill();
   }
 
-  // Aggregate mineral grain
+  // Subtle aggregate mineral grain
   for (let i = 0; i < 11000; i++) {
     const x = rand() * size;
     const y = rand() * size;
     const bright = rand() > 0.52;
-    ctx.fillStyle = bright ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = bright ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.28)';
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Double warm-amber center line + dashed lane markers + crimson curb hint
-  ctx.fillStyle = '#c48420';
+  // Muted dark-nocturnal road striping so road stays dark & atmospheric
+  ctx.fillStyle = '#5c4114';
   ctx.fillRect(498, 0, 10, size);
   ctx.fillRect(516, 0, 10, size);
 
-  ctx.fillStyle = 'rgba(208,216,228,0.62)';
+  ctx.fillStyle = 'rgba(130,138,150,0.34)';
   for (const lx of [254, 766]) {
     for (let y = 32; y < size; y += 170) {
-      ctx.fillRect(lx, y, 9, 86);
+      ctx.fillRect(lx, y, 8, 84);
     }
   }
-  ctx.fillStyle = 'rgba(148,14,24,0.58)';
+  ctx.fillStyle = 'rgba(110,10,18,0.52)';
   ctx.fillRect(16, 0, 8, size);
   ctx.fillRect(size - 24, 0, 8, size);
 
@@ -325,12 +329,12 @@ function createSkyscraperFacade(
   const [rcv, rctx] = createOffscreenCanvas(w, h);
   const rand = seededRand(seed);
 
-  // Dark obsidian spandrel / cladding
-  ctx.fillStyle = glassStyle ? '#090b10' : '#101218';
+  // Deep pitch-dark nocturnal concrete & smoked-glass cladding
+  ctx.fillStyle = glassStyle ? '#030406' : '#050608';
   ctx.fillRect(0, 0, w, h);
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, w, h);
-  rctx.fillStyle = glassStyle ? '#2e2e2e' : '#b8b8b8';
+  rctx.fillStyle = glassStyle ? '#222222' : '#909090';
   rctx.fillRect(0, 0, w, h);
 
   const cols = glassStyle ? 10 : 8;
@@ -338,7 +342,7 @@ function createSkyscraperFacade(
   const cw = w / cols;
   const ch = h / rows;
 
-  // Ground floor street-level glass storefront / lobby at bottom (`r === rows - 1`)
+  // Dark nocturnal city windows — 86% shadowed black/smoked glass, sparse restrained dimly lit windows
   for (let r = 0; r < rows; r++) {
     const isGround = r >= rows - 2;
     for (let c = 0; c < cols; c++) {
@@ -349,21 +353,21 @@ function createSkyscraperFacade(
       const ww = cw - padX * 2;
       const wh = ch - padY * 2;
 
-      rctx.fillStyle = '#181818';
+      rctx.fillStyle = '#141414';
       rctx.fillRect(wx, wy, ww, wh);
 
       const roll = rand();
-      const lit = isGround ? roll > 0.22 : roll > 0.54;
+      const lit = isGround ? roll > 0.72 : roll > 0.86;
       if (lit) {
-        let winHex = '#96a8be';
+        let winHex = '#384658';
         if (isGround) {
-          winHex = roll > 0.72 ? '#b81420' : '#ffd28e';
+          winHex = roll > 0.88 ? '#6e0a12' : '#586272';
+        } else if (roll > 0.96) {
+          winHex = '#720b14'; // subtle deep red architectural accent
         } else if (roll > 0.91) {
-          winHex = '#c81220'; // restrained dark crimson interior neon
-        } else if (roll > 0.72) {
-          winHex = '#f2c680'; // warm interior tungsten
+          winHex = '#745e3e'; // muted late-night warm desk lamp
         } else {
-          winHex = '#7c8ea6'; // cool fluorescent office interior
+          winHex = '#3b485a'; // dim cool steel skylight interior
         }
         ctx.fillStyle = winHex;
         ctx.fillRect(wx, wy, ww, wh);
@@ -371,20 +375,20 @@ function createSkyscraperFacade(
         ectx.fillRect(wx, wy, ww, wh);
 
         // Subtle vertical blind / mullion interior detail
-        ctx.fillStyle = 'rgba(6,8,12,0.34)';
+        ctx.fillStyle = 'rgba(2,3,5,0.55)';
         ctx.fillRect(wx + ww * 0.48, wy, 2, wh);
-        ectx.fillStyle = 'rgba(0,0,0,0.45)';
+        ectx.fillStyle = 'rgba(0,0,0,0.6)';
         ectx.fillRect(wx + ww * 0.48, wy, 2, wh);
       } else {
-        ctx.fillStyle = '#0e131b';
+        ctx.fillStyle = '#05070b';
         ctx.fillRect(wx, wy, ww, wh);
       }
     }
     // Horizontal floor slab spandrel line
-    ctx.fillStyle = '#06070a';
-    ctx.fillRect(0, r * ch, w, 4);
-    rctx.fillStyle = '#909090';
-    rctx.fillRect(0, r * ch, w, 4);
+    ctx.fillStyle = '#020203';
+    ctx.fillRect(0, r * ch, w, 5);
+    rctx.fillStyle = '#707070';
+    rctx.fillRect(0, r * ch, w, 5);
   }
 
   const map = new THREE.CanvasTexture(cv);
@@ -514,6 +518,148 @@ export function drawComputerScreenFrame(
   }
 }
 
+function createBrutalistConcreteFacade(
+  maxAniso: number,
+  seed: number,
+): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+  const w = 512;
+  const h = 1024;
+  const [cv, ctx] = createOffscreenCanvas(w, h);
+  const [ecv, ectx] = createOffscreenCanvas(w, h);
+  const [rcv, rctx] = createOffscreenCanvas(w, h);
+  const rand = seededRand(seed);
+
+  ctx.fillStyle = '#07080b';
+  ctx.fillRect(0, 0, w, h);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, w, h);
+  rctx.fillStyle = '#a8a8a8';
+  rctx.fillRect(0, 0, w, h);
+
+  // Brutalist vertical concrete fins & damp soot staining
+  for (let x = 0; x < w; x += 32) {
+    ctx.fillStyle = x % 64 === 0 ? '#0c0e13' : '#040507';
+    ctx.fillRect(x, 0, 8, h);
+  }
+  for (let s = 0; s < 140; s++) {
+    const sx = rand() * w;
+    const sy = rand() * h;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(sx, sy, 3 + rand() * 8, 40 + rand() * 140);
+  }
+
+  // Deep-set narrow slit windows & muted crimson/steel ledges
+  const rows = 28;
+  const cols = 6;
+  for (let r = 0; r < rows; r++) {
+    const ry = r * (h / rows);
+    ctx.fillStyle = '#111319';
+    ctx.fillRect(0, ry, w, 7);
+    rctx.fillStyle = '#4a4a4a';
+    rctx.fillRect(0, ry, w, 7);
+
+    for (let c = 0; c < cols; c++) {
+      const wx = c * (w / cols) + 12;
+      const wy = ry + 11;
+      const ww = w / cols - 24;
+      const wh = 12;
+      const lit = rand() > 0.89;
+      if (lit) {
+        const col = rand() > 0.72 ? '#6e0b13' : '#4a5668';
+        ctx.fillStyle = col;
+        ctx.fillRect(wx, wy, ww, wh);
+        ectx.fillStyle = col;
+        ectx.fillRect(wx, wy, ww, wh);
+      } else {
+        ctx.fillStyle = '#030406';
+        ctx.fillRect(wx, wy, ww, wh);
+      }
+      rctx.fillStyle = '#1c1c1c';
+      rctx.fillRect(wx, wy, ww, wh);
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cv);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAniso;
+
+  const emissiveMap = new THREE.CanvasTexture(ecv);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.anisotropy = maxAniso;
+
+  const roughnessMap = new THREE.CanvasTexture(rcv);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAniso;
+
+  return { map, emissiveMap, roughnessMap };
+}
+
+function createIndustrialSteelFacade(
+  maxAniso: number,
+  seed: number,
+): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture } {
+  const w = 512;
+  const h = 1024;
+  const [cv, ctx] = createOffscreenCanvas(w, h);
+  const [ecv, ectx] = createOffscreenCanvas(w, h);
+  const [rcv, rctx] = createOffscreenCanvas(w, h);
+  const rand = seededRand(seed);
+
+  ctx.fillStyle = '#040507';
+  ctx.fillRect(0, 0, w, h);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, w, h);
+  rctx.fillStyle = '#383838';
+  rctx.fillRect(0, 0, w, h);
+
+  // Dark corrugated metal vertical ribs & riveted bay joints
+  for (let x = 0; x < w; x += 12) {
+    ctx.fillStyle = (x / 12) % 2 === 0 ? '#090b0f' : '#020203';
+    ctx.fillRect(x, 0, 5, h);
+    rctx.fillStyle = (x / 12) % 2 === 0 ? '#242424' : '#585858';
+    rctx.fillRect(x, 0, 5, h);
+  }
+  for (let y = 0; y < h; y += 64) {
+    ctx.fillStyle = '#12151c';
+    ctx.fillRect(0, y, w, 4);
+    for (let x = 8; x < w; x += 32) {
+      if (rand() > 0.85) {
+        const vent = rand() > 0.5 ? '#5c0810' : '#354050';
+        ctx.fillStyle = vent;
+        ctx.fillRect(x, y + 18, 22, 16);
+        ectx.fillStyle = vent;
+        ectx.fillRect(x, y + 18, 22, 16);
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(cv);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = maxAniso;
+
+  const emissiveMap = new THREE.CanvasTexture(ecv);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  emissiveMap.wrapS = THREE.RepeatWrapping;
+  emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.anisotropy = maxAniso;
+
+  const roughnessMap = new THREE.CanvasTexture(rcv);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.anisotropy = maxAniso;
+
+  return { map, emissiveMap, roughnessMap };
+}
+
 export function createLowriderSharedTextures(maxAniso: number): LowriderSharedTextures {
   const rainBeadNormal = createRainBeadNormalMap(maxAniso);
   const tireTreadBump = createTireTreadBump(maxAniso);
@@ -523,6 +669,8 @@ export function createLowriderSharedTextures(maxAniso: number): LowriderSharedTe
   const asphalt = createWetAsphaltBundle(maxAniso);
   const facadeGlass = createSkyscraperFacade(maxAniso, 9123, true);
   const facadeLoft = createSkyscraperFacade(maxAniso, 4719, false);
+  const facadeRibbedConcrete = createBrutalistConcreteFacade(maxAniso, 6103);
+  const facadeIndustrialSteel = createIndustrialSteelFacade(maxAniso, 7451);
 
   const [computerScreenCanvas, computerScreenCtx] = createOffscreenCanvas(1024, 768);
   drawComputerScreenFrame(computerScreenCtx, 1024, 768, 0);
@@ -548,6 +696,12 @@ export function createLowriderSharedTextures(maxAniso: number): LowriderSharedTe
     facadeLoft.map,
     facadeLoft.emissiveMap,
     facadeLoft.roughnessMap,
+    facadeRibbedConcrete.map,
+    facadeRibbedConcrete.emissiveMap,
+    facadeRibbedConcrete.roughnessMap,
+    facadeIndustrialSteel.map,
+    facadeIndustrialSteel.emissiveMap,
+    facadeIndustrialSteel.roughnessMap,
     computerScreen,
   ];
 
@@ -562,6 +716,8 @@ export function createLowriderSharedTextures(maxAniso: number): LowriderSharedTe
     wetAsphaltNormal: asphalt.normal,
     facadeGlass,
     facadeLoft,
+    facadeRibbedConcrete,
+    facadeIndustrialSteel,
     computerScreen,
     computerScreenCanvas,
     computerScreenCtx,

@@ -12,7 +12,6 @@ import {
   IntroWaypoint,
 } from '../engine/beatSequencer';
 import { InstancedCrowdSystem, CrowdPersonSpec } from '../engine/instancedCrowd';
-import { drawComputerScreenFrame } from '../engine/lowriderTextures';
 
 export const INTRO_CYCLE_SEC = 42.0;
 
@@ -264,20 +263,20 @@ const SKY_DOME_FRAG = `
     float wisps = smoothstep(0.40, 0.84, sin(angle * 3.0 + n2 * 5.2 + uTime * 0.12) * 0.5 + 0.5) * n2;
 
     // Obsidian black voids -> brooding slate-silver storm ridges -> dark blood-crimson cloud underglow (zero purple)
-    vec3 zenithCol = vec3(0.010, 0.012, 0.016);
-    vec3 cloudDark = vec3(0.048, 0.056, 0.070);
-    vec3 cloudSilver = vec3(0.19, 0.22, 0.27);
-    vec3 crimsonGlow = vec3(0.38, 0.022, 0.026);
+    vec3 zenithCol = vec3(0.006, 0.007, 0.010);
+    vec3 cloudDark = vec3(0.036, 0.043, 0.056);
+    vec3 cloudSilver = vec3(0.18, 0.21, 0.26);
+    vec3 crimsonGlow = vec3(0.42, 0.020, 0.024);
 
-    float horizonBand = exp(-abs(dir.y - 0.03) * 4.4);
-    float redRimMask = horizonBand * (0.45 + 0.55 * n1) + smoothstep(0.03, 0.34, elev) * (1.0 - strata) * 0.24;
+    float horizonBand = exp(-abs(dir.y - 0.03) * 4.2);
+    float redRimMask = horizonBand * (0.50 + 0.50 * n1) + smoothstep(0.03, 0.34, elev) * (1.0 - strata) * 0.26;
     vec3 col = mix(zenithCol, cloudDark, strata * smoothstep(-0.04, 0.14, dir.y));
-    col = mix(col, cloudSilver, wisps * 0.85 * smoothstep(0.01, 0.26, elev));
+    col = mix(col, cloudSilver, wisps * 0.88 * smoothstep(0.01, 0.26, elev));
     col += crimsonGlow * redRimMask;
 
     // Distant storm sheet-lightning flicker deep inside anvil cloud layers
-    float flashTick = pow(max(0.0, sin(uTime * 0.85) * sin(uTime * 2.37 + 1.1)), 12.0);
-    col += vec3(0.44, 0.48, 0.56) * flashTick * wisps * smoothstep(0.04, 0.5, elev);
+    float flashTick = pow(max(0.0, sin(uTime * 0.92) * sin(uTime * 2.57 + 1.1)), 10.0);
+    col += vec3(0.54, 0.58, 0.66) * flashTick * wisps * smoothstep(0.04, 0.52, elev);
 
     if (uHasSkyTex > 0.5) {
       vec2 skyUv = vec2(angle / 6.2831853 + 0.5, asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265 + 0.5);
@@ -287,18 +286,88 @@ const SKY_DOME_FRAG = `
         vec3 tex2 = texture2D(uSkyTex2, skyUv2).rgb;
         tex1 = mix(tex1, tex2, clamp(0.35 + 0.25 * n1, 0.0, 0.72));
       }
-      // Darken equirect sky dome into high-contrast storm cloud drama with dark crimson rim (zero purple)
+      // Darken equirect sky dome into high-contrast noir storm cloud drama with dark crimson rim (zero purple)
       float texLum = dot(tex1, vec3(0.299, 0.587, 0.114));
-      float cloudPeak = smoothstep(0.06, 0.55, texLum);
-      vec3 stormRgb = mix(vec3(0.016, 0.018, 0.022), vec3(0.24, 0.27, 0.32), cloudPeak);
-      stormRgb += crimsonGlow * (horizonBand * 0.85 + (1.0 - cloudPeak) * smoothstep(0.0, 0.32, elev) * 0.34);
-      col = mix(col, stormRgb, smoothstep(-0.10, 0.22, dir.y) * 0.84);
+      float cloudPeak = smoothstep(0.08, 0.54, texLum);
+      vec3 stormRgb = mix(vec3(0.011, 0.013, 0.017), vec3(0.21, 0.24, 0.29), cloudPeak);
+      stormRgb += crimsonGlow * (horizonBand * 0.92 + (1.0 - cloudPeak) * smoothstep(0.0, 0.32, elev) * 0.36);
+      col = mix(col, stormRgb, smoothstep(-0.10, 0.22, dir.y) * 0.86);
     }
 
-    // Blend cleanly into underwater, space, or pitch-black eye/computer room
+    // Rain-haze horizon mist band
+    float rainMistHaze = exp(-abs(dir.y) * 8.5);
+    col = mix(col, vec3(0.055, 0.062, 0.074), rainMistHaze * 0.32);
+
+    // Blend cleanly into underwater, space, or pitch-black ending transition
     col = mix(col, vec3(0.012, 0.036, 0.052), uUnderMix * 0.92);
     col = mix(col, vec3(0.004, 0.004, 0.006), clamp(max(uSpaceMix, uDarkMix), 0.0, 1.0));
-    gl_FragColor = vec4(col * (0.95 + 0.05 * h), 1.0);
+    gl_FragColor = vec4(col * (0.94 + 0.06 * h), 1.0);
+  }
+`;
+
+const ENDING_TV_VERT = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const ENDING_TV_FRAG = `
+  uniform sampler2D uPictureTex;
+  uniform float uTime;
+  uniform float uStaticMix;
+  uniform float uFreeze;
+  varying vec2 vUv;
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec2 centered = vUv - 0.5;
+    float r2 = dot(centered, centered);
+    vec2 crtUv = 0.5 + centered * (1.0 + 0.055 * r2);
+
+    float tLive = mix(uTime, 12.5, step(0.5, uFreeze));
+    float tStep = floor(tLive * 30.0);
+
+    // Subtle analog RF jitter and rolling vertical interference during fade-out
+    float fadeBand = sin(uStaticMix * 3.14159);
+    float lineJitter = (hash12(vec2(floor(vUv.y * 120.0), tStep)) - 0.5) * 0.038 * fadeBand;
+    vec2 picUv = clamp(vec2(crtUv.x + lineJitter, crtUv.y), 0.002, 0.998);
+    vec3 picCol = texture2D(uPictureTex, picUv).rgb;
+
+    // Fine CRT phosphor aperture grille + scanlines + luminous broadcast contrast
+    float scanline = 0.88 + 0.12 * sin(vUv.y * 360.0 * 3.14159);
+    float grille = 0.94 + 0.06 * sin(vUv.x * 420.0 * 3.14159);
+    picCol *= scanline * grille * 1.38;
+
+    // Crisp monochrome CRT snow (coarse TV snow cells + fine analog grain + rolling hum bar)
+    vec2 cellUv = floor(crtUv * vec2(260.0, 195.0)) / vec2(260.0, 195.0);
+    float nCoarse = hash12(cellUv * 913.7 + vec2(tStep * 13.7, tStep * 7.3));
+    float nFine = hash12(crtUv * 1283.3 + vec2(tStep * 3.1, tStep * 19.9));
+    float nStreak = hash12(vec2(floor(crtUv.y * 195.0), tStep * 11.3));
+    float rawSnow = mix(nCoarse, nFine, 0.44);
+    rawSnow = mix(rawSnow, nStreak, 0.14);
+    float snow = smoothstep(0.08, 0.92, rawSnow);
+    float humBar = 0.86 + 0.14 * sin(crtUv.y * 6.28318 * 1.3 - tLive * 5.4);
+    vec3 staticCol = vec3(snow * 0.94 + 0.03) * humBar * scanline;
+
+    float mixAmt = clamp(uStaticMix, 0.0, 1.0);
+    vec3 col = mix(picCol, staticCol, mixAmt);
+
+    // Subtle glass specular highlight across upper-left curved tube face (attenuates cleanly at full static)
+    float glassSpec = exp(-length((centered - vec2(-0.22, 0.20)) * vec2(2.6, 3.6)) * 2.8) * (0.12 - 0.08 * mixAmt);
+    col += vec3(0.75, 0.84, 0.95) * glassSpec;
+
+    // Subtle CRT tube corner falloff without blacking out centered static frame
+    float vig = 1.0 - smoothstep(0.32, 0.72, r2) * 0.24;
+    col *= vig;
+
+    gl_FragColor = vec4(col, 1.0);
   }
 `;
 
@@ -510,8 +579,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
   private rainMesh: THREE.InstancedMesh | null = null;
   private rainData: { x: number; y0: number; z: number; speed: number }[] = [];
+  private rainForegroundMesh: THREE.InstancedMesh | null = null;
+  private rainForegroundData: { x: number; y0: number; z: number; speed: number }[] = [];
   private rainSplashMesh: THREE.InstancedMesh | null = null;
   private rainSplashData: { x: number; z: number; phase: number; speed: number }[] = [];
+  private stormMistMesh: THREE.InstancedMesh | null = null;
+  private stormMistData: { x: number; y: number; z: number; speed: number; phase: number; scale: number }[] = [];
 
   private stagePerformer: ManActor | null = null;
   private crowdSurfActor: THREE.Group = new THREE.Group();
@@ -536,10 +609,8 @@ export class RaindropsIntroSimulation implements RoomSimulation {
   private basketball!: THREE.Mesh;
   private finaleGroup!: THREE.Group;
 
-  private computerScreenCv: HTMLCanvasElement | null = null;
-  private computerScreenCtx: CanvasRenderingContext2D | null = null;
-  private computerScreenTex: THREE.CanvasTexture | null = null;
-  private lastScreenDrawSec = -999;
+  private endingTvShaderMat: THREE.ShaderMaterial | null = null;
+  private tvPhosphorLight: THREE.PointLight | null = null;
 
   private readonly nightBg = new THREE.Color(0x020203);
   private readonly underBg = new THREE.Color(0x03080d);
@@ -776,7 +847,9 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     this.trafficData = [];
     this.highwayCars = [];
     this.rainData = [];
+    this.rainForegroundData = [];
     this.rainSplashData = [];
+    this.stormMistData = [];
     this.ambientCloudPuffs = [];
     this.realCrowdSlots = [];
     this.laserBeams = [];
@@ -882,12 +955,12 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     );
     this.root.add(this.realInfraContainer);
 
-    // Chiaroscuro Nocturnal Rain Lighting: cold silver-slate moonlight + crisp wet rim + blood-red accent
-    this.root.add(new THREE.HemisphereLight(0x526478, 0x050507, 0.78));
-    const key = new THREE.DirectionalLight(0xd4e0ee, 1.24);
+    // Deep Chiaroscuro Noir Rain Lighting: tighter shadows, crisp silver-moonlit wet speculars & crimson rim
+    this.root.add(new THREE.HemisphereLight(0x4b5c70, 0x030305, 0.48));
+    const key = new THREE.DirectionalLight(0xdbe6f4, 1.44);
     key.position.set(24, 72, 26);
     this.root.add(key);
-    const rim = new THREE.DirectionalLight(0xa4101c, 1.12);
+    const rim = new THREE.DirectionalLight(0xb20e1c, 1.38);
     rim.position.set(-28, 56, -240);
     this.root.add(rim);
 
@@ -1036,13 +1109,16 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     // -------------------------------------------------------------------------
     const roadTex = this.createWetStreetTexture(maxAniso);
     this.roadMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: roadTex.map,
         bumpMap: roadTex.bumpMap,
-        bumpScale: 0.032,
+        bumpScale: 0.044,
         roughnessMap: roadTex.roughnessMap,
-        roughness: 0.48,
-        metalness: 0.36,
+        roughness: 0.36,
+        metalness: 0.42,
+        clearcoat: 0.94,
+        clearcoatRoughness: 0.07,
+        envMapIntensity: 1.45,
       }),
     );
     const road1 = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(26, 294)), this.roadMat);
@@ -1055,12 +1131,15 @@ export class RaindropsIntroSimulation implements RoomSimulation {
 
     const sidewalkTex = this.createSidewalkConcreteTexture(maxAniso);
     this.sidewalkMat = this.trackMat(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: sidewalkTex.map,
         bumpMap: sidewalkTex.bumpMap,
-        bumpScale: 0.036,
-        roughness: 0.74,
-        metalness: 0.12,
+        bumpScale: 0.046,
+        roughness: 0.56,
+        metalness: 0.16,
+        clearcoat: 0.52,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 1.15,
       }),
     );
     for (const side of [-1, 1]) {
@@ -1683,37 +1762,77 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
     this.root.add(this.trafficMesh);
 
-    const rainGeo = this.trackGeo(new THREE.BoxGeometry(0.022, 1.45, 0.022));
+    const rainGeo = this.trackGeo(new THREE.BoxGeometry(0.020, 1.85, 0.020));
     const rainMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0xb6c4d4, transparent: true, opacity: 0.42 }),
+      new THREE.MeshBasicMaterial({ color: 0xc8d6e6, transparent: true, opacity: 0.52 }),
     );
-    this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, 1100);
-    for (let i = 0; i < 1100; i++) {
+    this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, 2400);
+    for (let i = 0; i < 2400; i++) {
       this.rainData.push({
-        x: (rng() - 0.5) * 60,
-        y0: rng() * 44,
-        z: -8 - rng() * 786,
-        speed: 30 + rng() * 18,
+        x: (rng() - 0.5) * 64,
+        y0: rng() * 48,
+        z: -8 - rng() * 794,
+        speed: 34 + rng() * 20,
       });
     }
     this.root.add(this.rainMesh);
 
-    const splashGeo = this.trackGeo(new THREE.RingGeometry(0.06, 0.16, 8));
+    const fgRainGeo = this.trackGeo(new THREE.BoxGeometry(0.028, 2.35, 0.028));
+    const fgRainMat = this.trackMat(
+      new THREE.MeshBasicMaterial({ color: 0xdae4f0, transparent: true, opacity: 0.56 }),
+    );
+    this.rainForegroundMesh = new THREE.InstancedMesh(fgRainGeo, fgRainMat, 460);
+    for (let i = 0; i < 460; i++) {
+      this.rainForegroundData.push({
+        x: (rng() - 0.5) * 26,
+        y0: rng() * 40,
+        z: -10 - rng() * 792,
+        speed: 44 + rng() * 18,
+      });
+    }
+    this.root.add(this.rainForegroundMesh);
+
+    const splashGeo = this.trackGeo(new THREE.RingGeometry(0.06, 0.20, 10));
     splashGeo.rotateX(-Math.PI * 0.5);
     const splashMat = this.trackMat(
-      new THREE.MeshBasicMaterial({ color: 0x9aa8b8, transparent: true, opacity: 0.34, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0xb6c6d8, transparent: true, opacity: 0.44, depthWrite: false }),
     );
-    this.rainSplashMesh = new THREE.InstancedMesh(splashGeo, splashMat, 200);
-    for (let i = 0; i < 200; i++) {
-      const rz = i < 105 ? -14 - rng() * 282 : -538 - rng() * 256;
+    this.rainSplashMesh = new THREE.InstancedMesh(splashGeo, splashMat, 460);
+    for (let i = 0; i < 460; i++) {
+      const rz = i < 240 ? -12 - rng() * 286 : -538 - rng() * 260;
       this.rainSplashData.push({
-        x: (rng() - 0.5) * 32,
+        x: (rng() - 0.5) * 34,
         z: rz,
         phase: rng(),
-        speed: 2.8 + rng() * 2.2,
+        speed: 3.0 + rng() * 2.4,
       });
     }
     this.root.add(this.rainSplashMesh);
+
+    const mistTex = this.createCloudPuffTexture(maxAniso);
+    const stormMistMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        map: mistTex,
+        color: 0x5c6878,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.stormMistMesh = new THREE.InstancedMesh(this.trackGeo(new THREE.PlaneGeometry(14, 5.2)), stormMistMat, 72);
+    for (let i = 0; i < 72; i++) {
+      const mz = i < 36 ? -18 - rng() * 280 : -542 - rng() * 256;
+      this.stormMistData.push({
+        x: (rng() - 0.5) * 28,
+        y: 1.6 + rng() * 3.8,
+        z: mz,
+        speed: 0.6 + rng() * 1.1,
+        phase: rng() * Math.PI * 2,
+        scale: 0.85 + rng() * 0.85,
+      });
+    }
+    this.root.add(this.stormMistMesh);
 
     // -------------------------------------------------------------------------
     // LABEL 1: MONUMENTAL EMPIRE BILLBOARD MEGATOWER (`z = -272`, animated windows, elevators, spire)
@@ -2958,73 +3077,494 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     // -------------------------------------------------------------------------
-    // 14. DARK-WORLD COMPUTER SCREEN WORKSTATION (`z = -804..-818`, ZERO Eye-Scene Window!)
+    // 14. ENDING BUILDING FACADE -> ONE LIT WINDOW -> TV -> STATIC (`z = -804..-824`)
     // -------------------------------------------------------------------------
-    const darkChamber = new THREE.Group();
-    darkChamber.name = 'IntroDarkComputerChamber';
-    this.root.add(darkChamber);
+    const endingGroup = new THREE.Group();
+    endingGroup.name = 'EndingBuildingWindowTV';
+    this.root.add(endingGroup);
 
-    const floorSlabMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({ color: 0x090a0d, roughness: 0.24, metalness: 0.35, clearcoat: 0.72 }),
+    // Wet concrete avenue plaza / sidewalk apron connecting road2 (`z=-804`) up to building facade (`z=-816`)
+    const endingPlaza = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(34.0, 0.14, 14.0)),
+      this.sidewalkMat,
     );
-    const deskSlabMat = this.trackMat(
-      new THREE.MeshPhysicalMaterial({ color: 0x0c0e13, roughness: 0.16, metalness: 0.76, clearcoat: 0.9 }),
+    endingPlaza.position.set(0, 0.07, -810.5);
+    endingGroup.add(endingPlaza);
+
+    const brickWallTex = this.createDarkBrickWallTexture(maxAniso);
+    const brickWallMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: brickWallTex.map,
+        bumpMap: brickWallTex.bumpMap,
+        bumpScale: 0.05,
+        roughness: 0.84,
+        metalness: 0.08,
+      }),
     );
-    const chamberFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(24.0, 0.2, 26.0)), floorSlabMat);
-    chamberFloor.position.set(0, -0.1, -810.0);
-    const backWall = new THREE.Mesh(
-      this.trackGeo(new THREE.BoxGeometry(24.0, 14.0, 0.4)),
-      this.trackMat(new THREE.MeshStandardMaterial({ color: 0x050507, roughness: 0.92 })),
+    const stoneTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e2026,
+        roughness: 0.72,
+        metalness: 0.14,
+      }),
     );
-    backWall.position.set(0, 7.0, -820.0);
-    darkChamber.add(chamberFloor, backWall);
+    const darkPaneMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x050608,
+        roughness: 0.96,
+        metalness: 0.02,
+      }),
+    );
 
-    const screenCv = document.createElement('canvas');
-    screenCv.width = 1024;
-    screenCv.height = 680;
-    const screenCtx = screenCv.getContext('2d')!;
-    drawComputerScreenFrame(screenCtx, 1024, 680, 0);
-    const screenTex = new THREE.CanvasTexture(screenCv);
-    screenTex.colorSpace = THREE.SRGBColorSpace;
-    screenTex.anisotropy = maxAniso;
-    this.disposableTexs.push(screenTex);
-    this.computerScreenCv = screenCv;
-    this.computerScreenCtx = screenCtx;
-    this.computerScreenTex = screenTex;
+    // Building facade (`x: -14..+14`, `y: 0..24`, `front z = -816.0`) with TRUE `3.6m x 2.8m` open window centered at `(0, 5.56, -816.0)`
+    const winCx = 0.0;
+    const winCy = 5.56;
+    const winW = 3.60;
+    const winH = 2.80;
+    const winHalfW = winW * 0.5;
+    const winBottomY = winCy - winH * 0.5; // 4.16
+    const winTopY = winCy + winH * 0.5; // 6.96
+    const facadeFrontZ = -816.0;
+    const wallThick = 0.65;
+    const wallZ = facadeFrontZ - wallThick * 0.5;
 
-    const terminalGroup = new THREE.Group();
-    terminalGroup.name = 'IntroComputerScreen';
-    terminalGroup.userData = {
-      checkerRole: 'sign',
-      supportType: 'grounded',
-      heroLabel: 'RAINDROPS COMPUTER SCREEN',
-      expectedFloorY: 0,
-    };
-    terminalGroup.position.set(0, 0, -812.0);
+    const wallLower = this.createTiledBuildingMesh(28.0, winBottomY, wallThick, brickWallMat, stoneTrimMat, 'EndingFacade_Lower');
+    wallLower.position.set(0, winBottomY * 0.5, wallZ);
+    const wallUpper = this.createTiledBuildingMesh(28.0, 24.0 - winTopY, wallThick, brickWallMat, this.roofCapMat, 'EndingFacade_Upper');
+    wallUpper.position.set(0, winTopY + (24.0 - winTopY) * 0.5, wallZ);
+    wallUpper.userData = { checkerRole: 'building', hasWindows: true, isRoofCapped: true, expectedFloorY: winTopY };
+    const wallLeft = this.createTiledBuildingMesh(14.0 - winHalfW, winH, wallThick, brickWallMat, stoneTrimMat, 'EndingFacade_Left');
+    wallLeft.position.set(-winHalfW - (14.0 - winHalfW) * 0.5, winCy, wallZ);
+    wallLeft.userData = { checkerRole: 'building', hasWindows: true, isRoofCapped: true, expectedFloorY: winBottomY };
+    const wallRight = this.createTiledBuildingMesh(14.0 - winHalfW, winH, wallThick, brickWallMat, stoneTrimMat, 'EndingFacade_Right');
+    wallRight.position.set(winHalfW + (14.0 - winHalfW) * 0.5, winCy, wallZ);
+    wallRight.userData = { checkerRole: 'building', hasWindows: true, isRoofCapped: true, expectedFloorY: winBottomY };
+    endingGroup.add(wallLower, wallUpper, wallLeft, wallRight);
 
-    const deskTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(5.0, 0.16, 2.4)), deskSlabMat);
-    deskTop.position.set(0, 0.84, 0);
-    for (const lx of [-2.2, 2.2]) {
-      const leg = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.065, 0.065, 0.84, 10)), darkMetalMat);
-      leg.position.set(lx, 0.42, 0);
-      terminalGroup.add(leg);
+    // Architectural stone belt courses, cornice & ground-floor doorway stoop (so it reads clearly as a city apartment building)
+    const beltLedge = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(28.4, 0.24, 0.34)), stoneTrimMat);
+    beltLedge.position.set(0, 3.84, facadeFrontZ + 0.08);
+    const roofCornice = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(28.6, 0.52, 0.72)), stoneTrimMat);
+    roofCornice.position.set(0, 24.1, facadeFrontZ + 0.14);
+    endingGroup.add(beltLedge, roofCornice);
+
+    // Ground-floor dark apartment entrance recess & steps below the lit 2nd-floor window
+    const stoopBase = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(4.4, 0.36, 1.35)), stoneTrimMat);
+    stoopBase.position.set(0, 0.24, facadeFrontZ + 0.65);
+    const doorRecess = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.4, 3.1, 0.18)), darkMetalMat);
+    doorRecess.position.set(0, 1.85, facadeFrontZ + 0.04);
+    endingGroup.add(stoopBase, doorRecess);
+
+    // Flanking DARK UNLIT windows across facade (strictly non-reflective unlit panes so ONLY the center window is lit)
+    const unlitWindowCoords: [number, number][] = [
+      [-6.2, winCy],
+      [6.2, winCy],
+      [-10.8, winCy],
+      [10.8, winCy],
+      [0.0, 10.6],
+      [-6.2, 10.6],
+      [6.2, 10.6],
+      [0.0, 15.6],
+      [-6.2, 15.6],
+      [6.2, 15.6],
+    ];
+    for (const [wx, wy] of unlitWindowCoords) {
+      const uFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.6, 2.3, 0.12)), darkMetalMat);
+      uFrame.position.set(wx, wy, facadeFrontZ + 0.02);
+      const uGlass = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(2.26, 1.98)), darkPaneMat);
+      uGlass.position.set(wx, wy, facadeFrontZ + 0.09);
+      const uSill = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.84, 0.14, 0.24)), stoneTrimMat);
+      uSill.position.set(wx, wy - 1.18, facadeFrontZ + 0.12);
+      const uLintel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.84, 0.18, 0.22)), stoneTrimMat);
+      uLintel.position.set(wx, wy + 1.20, facadeFrontZ + 0.11);
+      endingGroup.add(uFrame, uGlass, uSill, uLintel);
     }
-    const pedestal = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.18, 0.72, 12)), darkMetalMat);
-    pedestal.position.set(0, 1.24, -0.22);
-    const monitorFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.16, 2.12, 0.18)), deskSlabMat);
-    monitorFrame.position.set(0, 1.92, -0.14);
-    const monitorFace = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(2.92, 1.92)),
-      this.trackMat(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })),
+
+    // Iron fire-escape balcony on left bay (`x = -6.2`) for unmistakable urban apartment facade silhouette
+    for (const fy of [winCy - 1.35, 10.6 - 1.35]) {
+      const feDeck = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.8, 0.08, 1.05)), darkMetalMat);
+      feDeck.position.set(-6.2, fy, facadeFrontZ + 0.54);
+      const feRail = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(3.8, 0.06, 0.06)), darkMetalMat);
+      feRail.position.set(-6.2, fy + 0.85, facadeFrontZ + 1.02);
+      endingGroup.add(feDeck, feRail);
+      for (const px of [-8.0, -6.2, -4.4]) {
+        const post = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.06, 0.86, 0.06)), darkMetalMat);
+        post.position.set(px, fy + 0.43, facadeFrontZ + 1.02);
+        endingGroup.add(post);
+      }
+    }
+
+    // Subtle rainy moonlight fill on dark brick facade so surrounding masonry & unlit windows stay distinct without hotspots
+    const facadeAmbientFill = new THREE.PointLight(0x6e8098, 11.0, 38.0);
+    facadeAmbientFill.position.set(0, 7.2, -802.0);
+    endingGroup.add(facadeAmbientFill);
+
+    // Hero ONE LIT WINDOW casing, sill, lintel, raised upper glass sash, and parted curtains (`(0, 5.56, -816.0)`)
+    const heroSill = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(winW + 0.44, 0.18, 0.42)), stoneTrimMat);
+    heroSill.position.set(winCx, winBottomY - 0.09, facadeFrontZ + 0.12);
+    const heroLintel = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(winW + 0.44, 0.24, 0.36)), stoneTrimMat);
+    heroLintel.position.set(winCx, winTopY + 0.12, facadeFrontZ + 0.10);
+    for (const side of [-1, 1]) {
+      const jamb = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.14, winH, 0.72)), darkMetalMat);
+      jamb.position.set(side * (winHalfW - 0.07), winCy, wallZ);
+      endingGroup.add(jamb);
+    }
+    const winHead = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(winW, 0.14, 0.72)), darkMetalMat);
+    winHead.position.set(winCx, winTopY - 0.07, wallZ);
+    const winTrack = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(winW, 0.12, 0.72)), darkMetalMat);
+    winTrack.position.set(winCx, winBottomY + 0.06, wallZ);
+    // Raised upper glass sash (`y: 6.28..6.90`) keeps center clear & zero near-clip during final push to TV
+    const upperSashBar = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(winW - 0.28, 0.07, 0.08)), darkMetalMat);
+    upperSashBar.position.set(winCx, 6.26, facadeFrontZ - 0.06);
+    const upperSashGlass = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(winW - 0.28, 0.62)),
+      this.trackMat(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xaab9cc,
+          transparent: true,
+          opacity: 0.16,
+          roughness: 0.06,
+          metalness: 0.22,
+          depthWrite: false,
+        }),
+      ),
     );
-    monitorFace.position.set(0, 1.92, -0.04);
+    upperSashGlass.position.set(winCx, 6.58, facadeFrontZ - 0.06);
+    endingGroup.add(heroSill, heroLintel, winHead, winTrack, upperSashBar, upperSashGlass);
 
-    terminalGroup.add(deskTop, pedestal, monitorFrame, monitorFace);
-    darkChamber.add(terminalGroup);
+    // Parted worn curtains framing the left and right edges inside the lit window
+    const curtainMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x261c17, roughness: 0.92, metalness: 0.04 }),
+    );
+    for (const side of [-1, 1]) {
+      const drape = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.48, winH - 0.22, 0.14)), curtainMat);
+      drape.position.set(side * (winHalfW - 0.34), winCy, facadeFrontZ - 0.52);
+      endingGroup.add(drape);
+    }
 
-    const termCrimsonLight = new THREE.PointLight(0xb8101c, 7.5, 14);
-    termCrimsonLight.position.set(0, 3.0, -809.2);
-    darkChamber.add(termCrimsonLight);
+    // Much darker, roomier, bigger & grimier apartment loft behind the window
+    // (`x: -7.8..+7.8` = 15.6m wide, `y: 3.40..10.80` = 7.4m tall, `z: -816.3 .. -830.2` = 13.9m deep)
+    const roomFloorY = 3.40;
+    const grimyWallTex = this.createGrimyApartmentWallTexture(maxAniso);
+    const grimyFloorTex = this.createGrimyWoodFloorTexture(maxAniso);
+    const roomWallMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: grimyWallTex.map,
+        bumpMap: grimyWallTex.bumpMap,
+        bumpScale: 0.048,
+        roughness: 0.92,
+        metalness: 0.04,
+      }),
+    );
+    const roomCeilingMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: grimyWallTex.map,
+        bumpMap: grimyWallTex.bumpMap,
+        bumpScale: 0.036,
+        color: 0x5c5852,
+        roughness: 0.95,
+        metalness: 0.04,
+      }),
+    );
+    const roomFloorMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        map: grimyFloorTex.map,
+        bumpMap: grimyFloorTex.bumpMap,
+        bumpScale: 0.042,
+        roughness: 0.72,
+        metalness: 0.08,
+      }),
+    );
+    const pipeRustMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x221c19, roughness: 0.76, metalness: 0.52 }),
+    );
+
+    const roomBackWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(15.8, 7.6, 0.32)), roomWallMat);
+    roomBackWall.position.set(0, 7.1, -830.2);
+    const roomFloor = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(15.8, 0.24, 14.2)), roomFloorMat);
+    roomFloor.position.set(0, roomFloorY - 0.12, -823.3);
+    const roomCeiling = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(15.8, 0.24, 14.2)), roomCeilingMat);
+    roomCeiling.position.set(0, 10.8, -823.3);
+    for (const side of [-1, 1]) {
+      const sideWall = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.28, 7.6, 14.2)), roomWallMat);
+      sideWall.position.set(side * 7.8, 7.1, -823.3);
+      endingGroup.add(sideWall);
+    }
+    endingGroup.add(roomBackWall, roomFloor, roomCeiling);
+
+    // Architectural grime details: baseboards, ceiling beams, vertical steam pipes, radiator, crooked frame & shadowed armchair
+    const backBaseboard = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(15.5, 0.26, 0.10)), darkMetalMat);
+    backBaseboard.position.set(0, roomFloorY + 0.13, -830.0);
+    endingGroup.add(backBaseboard);
+    for (const bz of [-819.5, -823.5, -827.5]) {
+      const beam = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(15.4, 0.38, 0.42)), pipeRustMat);
+      beam.position.set(0, 10.52, bz);
+      endingGroup.add(beam);
+    }
+    for (const px of [-5.8, -5.45, 5.9]) {
+      const steamPipe = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.065, 0.065, 7.4, 10)), pipeRustMat);
+      steamPipe.position.set(px, 7.1, -828.8);
+      endingGroup.add(steamPipe);
+    }
+    // Cast-iron radiator fins under front-left window wall
+    const radiatorGroup = new THREE.Group();
+    for (let fin = 0; fin < 10; fin++) {
+      const rib = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.08, 0.88, 0.28)), pipeRustMat);
+      rib.position.set(-5.2 + fin * 0.12, roomFloorY + 0.44, -818.6);
+      radiatorGroup.add(rib);
+    }
+    endingGroup.add(radiatorGroup);
+    // Worn faded woven area rug grounding center floorboards + left industrial rack + right side table & armchair
+    const rugMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x1a1414, roughness: 0.96, metalness: 0.02 }),
+    );
+    const rugTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x2b1817, roughness: 0.94, metalness: 0.04 }),
+    );
+    const roomRug = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(5.2, 0.025, 7.6)), rugMat);
+    roomRug.position.set(0, roomFloorY + 0.012, -822.6);
+    const roomRugBorder = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(5.5, 0.018, 7.9)), rugTrimMat);
+    roomRugBorder.position.set(0, roomFloorY + 0.008, -822.6);
+    endingGroup.add(roomRugBorder, roomRug);
+
+    // Tall scarred left-wall storage rack (`x = -6.5, z = -821.5`)
+    for (const sx of [-6.95, -6.05]) {
+      for (const sz of [-822.4, -820.6]) {
+        const post = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.07, 2.75, 0.07)), pipeRustMat);
+        post.position.set(sx, roomFloorY + 1.375, sz);
+        endingGroup.add(post);
+      }
+    }
+    for (const sy of [0.22, 1.05, 1.88, 2.68]) {
+      const shelf = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.98, 0.06, 1.92)), curtainMat);
+      shelf.position.set(-6.5, roomFloorY + sy, -821.5);
+      endingGroup.add(shelf);
+    }
+
+    // Crooked noir frames flanking the back wall + dark worn chair & side table silhouette
+    const crookedFrame = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.55, 1.15, 0.06)), darkMetalMat);
+    crookedFrame.position.set(3.45, 6.4, -829.98);
+    crookedFrame.rotation.z = -0.065;
+    const crookedFrameL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.25, 1.55, 0.06)), darkMetalMat);
+    crookedFrameL.position.set(-3.45, 6.3, -829.98);
+    crookedFrameL.rotation.z = 0.045;
+    const chairSeat = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.45, 0.48, 1.35)), curtainMat);
+    chairSeat.position.set(4.8, roomFloorY + 0.24, -824.8);
+    chairSeat.rotation.y = -0.45;
+    const chairBack = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.45, 0.92, 0.34)), curtainMat);
+    chairBack.position.set(5.05, roomFloorY + 0.72, -825.25);
+    chairBack.rotation.y = -0.45;
+    // Scarred side table beside armchair (`x = 3.55, z = -823.7`)
+    const sideTableTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.92, 0.06, 0.92)), curtainMat);
+    sideTableTop.position.set(3.55, roomFloorY + 0.64, -823.7);
+    for (const tx of [3.16, 3.94]) {
+      for (const tz of [-824.09, -823.31]) {
+        const tLeg = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.06, 0.62, 0.06)), pipeRustMat);
+        tLeg.position.set(tx, roomFloorY + 0.31, tz);
+        endingGroup.add(tLeg);
+      }
+    }
+    const glassTumbler = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.055, 0.045, 0.14, 10)), clearGlassMat);
+    glassTumbler.position.set(3.48, roomFloorY + 0.74, -823.65);
+    // Overhead pendant cord & shade high near ceiling (`y = 9.05`, clear above camera at `5.2..5.56`)
+    const cord = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 1.65, 6)), darkMetalMat);
+    cord.position.set(0, 9.95, -822.6);
+    const pendantShade = new THREE.Mesh(this.trackGeo(new THREE.ConeGeometry(0.42, 0.28, 14, 1, true)), darkMetalMat);
+    pendantShade.position.set(0, 9.02, -822.6);
+    endingGroup.add(crookedFrame, crookedFrameL, chairSeat, chairBack, sideTableTop, glassTumbler, cord, pendantShade);
+
+    // Much darker moody noir interior lighting: dim far corner amber lamp + cold rainy moonlight slant + CRT phosphor spill
+    const lampShadeMat = this.trackMat(
+      new THREE.MeshBasicMaterial({ color: 0xcca16b }),
+    );
+    const lampPole = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.035, 0.055, 2.25, 8)), darkMetalMat);
+    lampPole.position.set(-5.6, roomFloorY + 1.125, -825.8);
+    const lampShade = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.24, 0.38, 0.46, 12)), lampShadeMat);
+    lampShade.position.set(-5.6, roomFloorY + 2.34, -825.8);
+    endingGroup.add(lampPole, lampShade);
+
+    const roomCornerLampLight = new THREE.PointLight(0xffb466, 12.0, 16.5, 1.7);
+    roomCornerLampLight.position.set(-5.4, roomFloorY + 2.15, -825.4);
+    const windowMoonSpot = new THREE.SpotLight(0x88a4c6, 26.0, 23.0, 0.62, 0.78, 1.35);
+    windowMoonSpot.position.set(-1.1, 7.35, -814.1);
+    windowMoonSpot.target.position.set(0.35, 3.65, -824.5);
+    const tvPhosphorLight = new THREE.PointLight(0xa4bed8, 11.5, 16.0, 1.55);
+    tvPhosphorLight.position.set(0.0, 5.56, -827.15);
+    this.tvPhosphorLight = tvPhosphorLight;
+    endingGroup.add(roomCornerLampLight, windowMoonSpot, windowMoonSpot.target, tvPhosphorLight);
+
+    // Upgraded Sculpted Retro CRT Television + Scarred Walnut A/V Rolling Stand (`y = 3.40`)
+    const tvStandMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x26170f, roughness: 0.54, metalness: 0.14 }),
+    );
+    const tvCabinetMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x131417, roughness: 0.34, metalness: 0.30 }),
+    );
+    const tvTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x3a2417, roughness: 0.42, metalness: 0.22 }),
+    );
+    const tvBezelMat = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x0b0c0f, roughness: 0.28, metalness: 0.38 }),
+    );
+
+    const tvPictureTex = this.createEndingTvPictureTexture(maxAniso);
+    const tvScreenMat = this.trackMat(
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uPictureTex: { value: tvPictureTex },
+          uTime: { value: 0 },
+          uStaticMix: { value: 0 },
+          uFreeze: { value: 0 },
+        },
+        vertexShader: ENDING_TV_VERT,
+        fragmentShader: ENDING_TV_FRAG,
+        toneMapped: false,
+      }),
+    );
+    this.endingTvShaderMat = tvScreenMat;
+
+    const tvStandGroup = new THREE.Group();
+    tvStandGroup.name = 'IntroWindowTVStand';
+    tvStandGroup.userData = {
+      checkerRole: 'prop',
+      supportType: 'grounded',
+      expectedFloorY: roomFloorY,
+    };
+    tvStandGroup.position.set(0, 0, -828.35);
+
+    // Grounded rolling A/V trolley (`y = 3.40 .. 4.78`) with VHS deck + tape stack
+    const standTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.68, 0.12, 1.12)), tvStandMat);
+    standTop.position.set(0, roomFloorY + 1.32, -0.44);
+    const standMidShelf = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.44, 0.08, 0.98)), tvStandMat);
+    standMidShelf.position.set(0, roomFloorY + 0.72, -0.44);
+    const standBotShelf = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.44, 0.07, 0.98)), tvStandMat);
+    standBotShelf.position.set(0, roomFloorY + 0.18, -0.44);
+    tvStandGroup.add(standTop, standMidShelf, standBotShelf);
+    for (const lx of [-1.18, 1.18]) {
+      for (const lz of [-0.90, 0.02]) {
+        const leg = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.08, 1.24, 0.08)), darkMetalMat);
+        leg.position.set(lx, roomFloorY + 0.68, lz);
+        const caster = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 10)), pipeRustMat);
+        caster.rotation.z = Math.PI * 0.5;
+        caster.position.set(lx, roomFloorY + 0.045, lz);
+        tvStandGroup.add(leg, caster);
+      }
+    }
+    // VHS Deck + Cassette stack on middle shelf
+    const vhsChassis = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.16, 0.22, 0.66)), darkMetalMat);
+    vhsChassis.position.set(-0.36, roomFloorY + 0.87, -0.36);
+    const vhsSlot = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.52, 0.055, 0.03)), tvBezelMat);
+    vhsSlot.position.set(-0.48, roomFloorY + 0.88, -0.02);
+    const vhsLed = new THREE.Mesh(
+      this.trackGeo(new THREE.BoxGeometry(0.16, 0.04, 0.02)),
+      this.trackMat(new THREE.MeshBasicMaterial({ color: 0x38d872 })),
+    );
+    vhsLed.position.set(-0.02, roomFloorY + 0.88, -0.02);
+    for (let tIdx = 0; tIdx < 3; tIdx++) {
+      const tape = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.46, 0.075, 0.28)), tvCabinetMat);
+      tape.position.set(0.68 + (tIdx % 2) * 0.03, roomFloorY + 0.80 + tIdx * 0.078, -0.32);
+      tape.rotation.y = (tIdx - 1) * 0.09;
+      tvStandGroup.add(tape);
+    }
+    tvStandGroup.add(vhsChassis, vhsSlot, vhsLed);
+    endingGroup.add(tvStandGroup);
+
+    const tvGroup = new THREE.Group();
+    tvGroup.name = 'IntroWindowTV';
+    tvGroup.userData = {
+      checkerRole: 'sign',
+      supportType: 'mounted',
+      heroLabel: 'RAINDROPS WINDOW TV',
+      expectedFloorY: roomFloorY,
+    };
+    tvGroup.position.set(0, 0, -828.35);
+
+    // Sculpted dual-tier CRT cabinet resting cleanly atop stand (`y = 4.78 .. 6.46`)
+    const tvPlinth = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.26, 0.12, 0.96)), tvBezelMat);
+    tvPlinth.position.set(0, 4.82, -0.44);
+    const tvShell = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.24, 1.56, 0.86)), tvCabinetMat);
+    tvShell.position.set(0, 5.64, -0.49); // front at -0.06
+    const tvWoodRim = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.30, 1.66, 0.09)), tvTrimMat);
+    tvWoodRim.position.set(0, 5.60, -0.035); // front at +0.01
+    // Tapered CRT cathode neck & cooling fin housing on rear
+    const tvNeckMid = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.56, 1.18, 0.34)), tvBezelMat);
+    tvNeckMid.position.set(0, 5.64, -1.04);
+    const tvTubeBack = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.96, 0.78, 0.34)), darkMetalMat);
+    tvTubeBack.position.set(0, 5.64, -1.28);
+
+    // Recessed inner CRT mask bezel frame (4 border bars cleanly framing the 1.76m x 1.32m 4:3 tube face at z=+0.025)
+    const bezelTop = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.02, 0.11, 0.05)), tvBezelMat);
+    bezelTop.position.set(0, 6.27, 0.02);
+    const bezelBot = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.02, 0.09, 0.05)), tvBezelMat);
+    bezelBot.position.set(0, 4.85, 0.02);
+    const bezelL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.13, 1.36, 0.05)), tvBezelMat);
+    bezelL.position.set(-0.945, 5.56, 0.02);
+    const bezelR = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.13, 1.36, 0.05)), tvBezelMat);
+    bezelR.position.set(0.945, 5.56, 0.02);
+
+    // Side speaker grille slats + chrome rotary VHF/UHF tuning dials + illuminated power rocker (`y = 4.85`)
+    for (let sIdx = 0; sIdx < 7; sIdx++) {
+      const slatL = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.08, 0.03, 0.02)), pipeRustMat);
+      slatL.position.set(-1.06, 5.20 + sIdx * 0.12, 0.02);
+      const slatR = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.08, 0.03, 0.02)), pipeRustMat);
+      slatR.position.set(1.06, 5.20 + sIdx * 0.12, 0.02);
+      tvGroup.add(slatL, slatR);
+    }
+    const dialStrip = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(1.94, 0.15, 0.03)), darkMetalMat);
+    dialStrip.position.set(0, 4.82, 0.022);
+    const knobL = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.045, 14)), chromeMat);
+    knobL.rotation.x = Math.PI * 0.5;
+    knobL.position.set(0.56, 4.82, 0.046);
+    const knobR = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.044, 0.044, 0.045, 14)), chromeMat);
+    knobR.rotation.x = Math.PI * 0.5;
+    knobR.position.set(0.74, 4.82, 0.046);
+    const volKnob = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.030, 0.030, 0.04, 12)), chromeMat);
+    volKnob.rotation.x = Math.PI * 0.5;
+    volKnob.position.set(-0.56, 4.82, 0.045);
+    const powerLed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.055, 0.026, 0.022)), redLedMat);
+    powerLed.position.set(-0.76, 4.82, 0.046);
+
+    // Chrome telescopic rabbit-ear V-antenna + UHF loop ring on top (`y = 6.46 .. 7.12`)
+    const antBase = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.12, 0.16, 0.09, 12)), darkMetalMat);
+    antBase.position.set(0, 6.47, -0.36);
+    const uhfLoop = new THREE.Mesh(this.trackGeo(new THREE.TorusGeometry(0.14, 0.012, 8, 20)), chromeMat);
+    uhfLoop.position.set(0, 6.64, -0.44);
+    for (const side of [-1, 1]) {
+      const rod = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.010, 0.016, 0.72, 8)), chromeMat);
+      rod.position.set(side * 0.22, 6.79, -0.36);
+      rod.rotation.z = side * -0.54;
+      const tip = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.022, 8, 8)), chromeMat);
+      tip.position.set(side * 0.40, 7.09, -0.36);
+      tvGroup.add(rod, tip);
+    }
+
+    // Centered 4:3 CRT TV screen face (`1.76m x 1.32m` at `(0, 5.56, -828.325)` against the back wall of the room)
+    const tvScreenFace = new THREE.Mesh(
+      this.trackGeo(new THREE.PlaneGeometry(1.76, 1.32)),
+      tvScreenMat,
+    );
+    tvScreenFace.position.set(0, 5.56, 0.025);
+
+    tvGroup.add(
+      tvPlinth,
+      tvShell,
+      tvWoodRim,
+      tvNeckMid,
+      tvTubeBack,
+      bezelTop,
+      bezelBot,
+      bezelL,
+      bezelR,
+      dialStrip,
+      knobL,
+      knobR,
+      volKnob,
+      powerLed,
+      antBase,
+      uhfLoop,
+      tvScreenFace,
+    );
+    endingGroup.add(tvGroup);
 
     this.syncRealPeopleAndBrands(assets);
   }
@@ -3658,9 +4198,10 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     // Pick up async preloaded Gemini textures or dropped files even before explicit onAssetsChanged fires
     this.syncRealPeopleAndBrands(assets);
 
+    // Clamp at INTRO_CYCLE_SEC so the sequence ends cleanly on the TV static with nothing after it
     const cycleT = song.isSilence
-      ? introTimeForSplineU(0.935, this.timeToULut)
-      : song.time % INTRO_CYCLE_SEC;
+      ? INTRO_CYCLE_SEC
+      : Math.min(INTRO_CYCLE_SEC, Math.max(0, song.time));
     const u = evalWarpedIntroU(cycleT, this.timeToULut);
     const beat = song.beatPulse;
     const t = song.time;
@@ -3682,15 +4223,15 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const inClouds = camY >= 46 && camZ <= -546 && camZ >= -612;
     const inSpaceEnv = camY >= 84;
     const inSpace = smoothstep(80, 122, camY);
-    const inDarkRoom = smoothstep(-794, -816, camZ);
+    const inDarkRoom = 0;
 
     this.cloudDeckGroup.visible = inClouds;
     this.earthGlobe.visible = inSpaceEnv;
     this.satelliteGroup.visible = inSpaceEnv;
     if (this.starMesh) this.starMesh.visible = inSpaceEnv;
-    if (this.ambientCloudGroup) this.ambientCloudGroup.visible = inUnder < 0.7 && inDarkRoom < 0.75;
+    if (this.ambientCloudGroup) this.ambientCloudGroup.visible = inUnder < 0.7;
     if (this.horizonGlobe) {
-      this.horizonGlobe.visible = !inSpaceEnv && inUnder < 0.7 && inDarkRoom < 0.75;
+      this.horizonGlobe.visible = !inSpaceEnv && inUnder < 0.7;
       this.horizonGlobe.rotation.y = t * 0.04;
     }
 
@@ -3699,23 +4240,23 @@ export class RaindropsIntroSimulation implements RoomSimulation {
       this.skyDomeMat.uniforms.uTime.value = t;
       this.skyDomeMat.uniforms.uUnderMix.value = inUnder;
       this.skyDomeMat.uniforms.uSpaceMix.value = inSpace;
-      this.skyDomeMat.uniforms.uDarkMix.value = inDarkRoom;
+      this.skyDomeMat.uniforms.uDarkMix.value = 0;
       this.skyDomeMesh.position.set(camX, 0, camZ);
-      this.skyDomeMesh.visible = inDarkRoom < 0.92;
+      this.skyDomeMesh.visible = true;
     }
     if (this.skylineRingMesh && this.skylineRingMat.map) {
       this.skylineRingMesh.position.set(0, 56, camZ * 0.5);
-      this.skylineRingMesh.visible = !inSpaceEnv && inUnder < 0.55 && inDarkRoom < 0.75;
+      this.skylineRingMesh.visible = !inSpaceEnv && inUnder < 0.55;
     }
 
     const fog = this.scene.fog as THREE.FogExp2 | null;
     if (this.scene.background instanceof THREE.Color) {
-      this.workColor.copy(this.nightBg).lerp(this.underBg, inUnder * 0.92).lerp(this.spaceBg, inSpace * 0.98).lerp(this.darkEyeBg, inDarkRoom);
+      this.workColor.copy(this.nightBg).lerp(this.underBg, inUnder * 0.92).lerp(this.spaceBg, inSpace * 0.98);
       this.scene.background.copy(this.workColor);
     }
     if (fog) {
-      fog.color.copy(this.nightBg).lerp(this.underBg, inUnder * 0.95).lerp(this.spaceBg, inSpace * 0.98).lerp(this.darkEyeBg, inDarkRoom);
-      fog.density = 0.0024 + inUnder * 0.011 - inSpace * 0.0019 + inDarkRoom * 0.018;
+      fog.color.copy(this.nightBg).lerp(this.underBg, inUnder * 0.95).lerp(this.spaceBg, inSpace * 0.98);
+      fog.density = 0.0024 + inUnder * 0.011 - inSpace * 0.0019;
     }
 
     for (let c = 0; c < this.ambientCloudPuffs.length; c++) {
@@ -4011,39 +4552,74 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     }
 
     if (this.rainMesh) {
-      const showOutdoorRain = inUnder < 0.45 && inDarkRoom < 0.45 && camY < 62;
+      const showOutdoorRain = inUnder < 0.45 && camZ > -815.6 && camY < 62;
       this.rainMesh.visible = showOutdoorRain;
       if (showOutdoorRain) {
-        this._tmpEuler.set(-0.08, 0, 0.14);
+        this._tmpEuler.set(-0.08, 0, 0.17);
         this._tmpQuat.setFromEuler(this._tmpEuler);
         for (let i = 0; i < this.rainData.length; i++) {
           const r = this.rainData[i];
-          const fall = (r.y0 + t * r.speed) % 44.0;
-          const y = 44.0 - fall;
-          const x = r.x - (fall / 44.0) * 5.2;
+          const fall = (r.y0 + t * r.speed) % 48.0;
+          const y = 48.0 - fall;
+          const x = r.x - (fall / 48.0) * 6.4;
           this._tmpPos.set(x, y, r.z);
-          this._tmpScale.set(1, 1.0 + (i % 3) * 0.2, 1);
+          this._tmpScale.set(1, 1.0 + (i % 3) * 0.24, 1);
           this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
           this.rainMesh.setMatrixAt(i, this._tmpMat);
         }
         this.rainMesh.instanceMatrix.needsUpdate = true;
       }
     }
+    if (this.rainForegroundMesh) {
+      const showFgRain = inUnder < 0.45 && camZ > -815.6 && camY < 52;
+      this.rainForegroundMesh.visible = showFgRain;
+      if (showFgRain) {
+        this._tmpEuler.set(-0.09, 0, 0.20);
+        this._tmpQuat.setFromEuler(this._tmpEuler);
+        for (let i = 0; i < this.rainForegroundData.length; i++) {
+          const r = this.rainForegroundData[i];
+          const fall = (r.y0 + t * r.speed) % 40.0;
+          const y = 40.0 - fall;
+          const x = r.x - (fall / 40.0) * 7.2;
+          this._tmpPos.set(x, y, r.z);
+          this._tmpScale.set(1, 1.05 + (i % 4) * 0.18, 1);
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          this.rainForegroundMesh.setMatrixAt(i, this._tmpMat);
+        }
+        this.rainForegroundMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
     if (this.rainSplashMesh) {
-      const showSplashes = inUnder < 0.45 && inDarkRoom < 0.45 && camY < 32;
+      const showSplashes = inUnder < 0.45 && camZ > -815.6 && camY < 34;
       this.rainSplashMesh.visible = showSplashes;
       if (showSplashes) {
         this._tmpEuler.set(-Math.PI * 0.5, 0, 0);
         this._tmpQuat.setFromEuler(this._tmpEuler);
         for (let i = 0; i < this.rainSplashData.length; i++) {
           const sp = this.rainSplashData[i];
-          const life = (t * 2.4 + sp.phase) % 1.0;
+          const life = (t * sp.speed * 0.85 + sp.phase) % 1.0;
           this._tmpPos.set(sp.x, 0.03, sp.z);
-          this._tmpScale.setScalar(0.35 + life * 1.45);
+          this._tmpScale.setScalar(0.32 + life * 1.55);
           this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
           this.rainSplashMesh.setMatrixAt(i, this._tmpMat);
         }
         this.rainSplashMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+    if (this.stormMistMesh) {
+      const showMist = inUnder < 0.45 && camZ > -815.0 && camY < 38;
+      this.stormMistMesh.visible = showMist;
+      if (showMist) {
+        this._tmpQuat.identity();
+        for (let i = 0; i < this.stormMistData.length; i++) {
+          const m = this.stormMistData[i];
+          const dx = Math.sin(t * 0.25 * m.speed + m.phase) * 3.5;
+          this._tmpPos.set(m.x + dx, m.y, m.z);
+          this._tmpScale.set(m.scale, m.scale, 1);
+          this._tmpMat.compose(this._tmpPos, this._tmpQuat, this._tmpScale);
+          this.stormMistMesh.setMatrixAt(i, this._tmpMat);
+        }
+        this.stormMistMesh.instanceMatrix.needsUpdate = true;
       }
     }
 
@@ -4195,31 +4771,39 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const flashBurst = Math.exp(-Math.pow((flashCycle - 0.18) / 0.06, 2));
     this.igPhoneFlash.intensity = 2.2 + flashBurst * 9.5;
 
-    // 9. Dark-World Computer Screen Terminal live update (driven when approaching finale)
-    if (camZ < -780 && this.computerScreenCtx && this.computerScreenCv && this.computerScreenTex) {
-      if (Math.abs(t - this.lastScreenDrawSec) > 0.05) {
-        this.lastScreenDrawSec = t;
-        drawComputerScreenFrame(this.computerScreenCtx, this.computerScreenCv.width, this.computerScreenCv.height, t);
-        this.computerScreenTex.needsUpdate = true;
+    // 9. Ending Window -> Room Interior -> Back-Wall TV picture -> TV static dissolve
+    if (this.endingTvShaderMat) {
+      const staticMix = song.isSilence ? 1.0 : smoothstep(40.82, 41.62, cycleT);
+      this.endingTvShaderMat.uniforms.uTime.value = t;
+      this.endingTvShaderMat.uniforms.uStaticMix.value = staticMix;
+      this.endingTvShaderMat.uniforms.uFreeze.value = song.isSilence || dt === 0 ? 1.0 : 0.0;
+      if (this.tvPhosphorLight) {
+        const flicker = song.isSilence ? 0 : Math.sin(t * 29.0) * 0.75;
+        this.tvPhosphorLight.intensity = (10.5 - staticMix * 2.8) + flicker;
       }
     }
 
     const inDirtRack = camZ <= -18 && camZ >= -265;
     const rackMix = Math.sin(t * 1.7) * 0.5 + 0.5;
-    const focusDistance = inDirtRack
-      ? THREE.MathUtils.lerp(4.6, 12.2, rackMix)
-      : camZ > -18
-        ? 8.5
-        : camZ < -804
-          ? 6.5
+    const inEndingWindow = camZ <= -795;
+    const focusDistance = inEndingWindow
+      ? Math.max(1.2, Math.abs(-828.35 - camZ))
+      : inDirtRack
+        ? THREE.MathUtils.lerp(4.6, 12.2, rackMix)
+        : camZ > -18
+          ? 8.5
           : 15.0;
-    const aperture = inDirtRack ? THREE.MathUtils.lerp(0.36, 0.50, Math.min(1, (1 - stuntTimeScale) * 1.4)) : 0.06;
+    const aperture = inEndingWindow
+      ? 0.02
+      : inDirtRack
+        ? THREE.MathUtils.lerp(0.36, 0.50, Math.min(1, (1 - stuntTimeScale) * 1.4))
+        : 0.06;
 
     return {
       cameraOverride: true,
       focusDistance,
       aperture,
-      exposure: camZ < -804 ? 1.24 : 1.12,
+      exposure: camZ < -824 ? 1.08 : 1.12,
       starburstBoost: 0,
     };
   }
@@ -5404,6 +5988,13 @@ export class RaindropsIntroSimulation implements RoomSimulation {
           bctx.fillStyle = '#e0e0e0';
           bctx.fillRect(wx + 42, wy + 44, 24, 15);
         }
+        // Dark rainwater drip stains under window sills
+        const stainH = 14 + Math.floor(rand() * 26);
+        const sg = ctx.createLinearGradient(0, wy + 60, 0, wy + 60 + stainH);
+        sg.addColorStop(0, 'rgba(3, 4, 6, 0.56)');
+        sg.addColorStop(1, 'rgba(3, 4, 6, 0.0)');
+        ctx.fillStyle = sg;
+        ctx.fillRect(wx - 2, wy + 60, 76, stainH);
       }
     }
 
@@ -5439,48 +6030,70 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     rcv.height = size;
     const rctx = rcv.getContext('2d')!;
 
-    ctx.fillStyle = '#090a0d';
+    ctx.fillStyle = '#07080b';
     ctx.fillRect(0, 0, size, size);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, size, size);
-    rctx.fillStyle = '#909090';
+    rctx.fillStyle = '#a4a4a4';
     rctx.fillRect(0, 0, size, size);
 
     const rand = seededRand(812);
     // Fine asphalt mineral aggregate speckles
-    for (let i = 0; i < 6500; i++) {
+    for (let i = 0; i < 8200; i++) {
       const x = rand() * size;
       const y = rand() * size;
       const bright = rand() > 0.5;
-      ctx.fillStyle = bright ? 'rgba(170,180,192,0.05)' : 'rgba(3,4,6,0.18)';
+      ctx.fillStyle = bright ? 'rgba(170,180,192,0.06)' : 'rgba(2,3,5,0.22)';
       ctx.fillRect(x, y, 2, 2);
-      bctx.fillStyle = bright ? '#989898' : '#646464';
+      bctx.fillStyle = bright ? '#a4a4a4' : '#5a5a5a';
       bctx.fillRect(x, y, 2, 2);
+    }
+
+    // Photorealistic tar-sealed asphalt cracks
+    ctx.strokeStyle = 'rgba(2, 2, 3, 0.72)';
+    bctx.strokeStyle = '#383838';
+    for (let cr = 0; cr < 14; cr++) {
+      let cx = rand() * size;
+      let cy = rand() * size;
+      ctx.lineWidth = 2;
+      bctx.lineWidth = 2.5;
+      ctx.beginPath();
+      bctx.beginPath();
+      ctx.moveTo(cx, cy);
+      bctx.moveTo(cx, cy);
+      for (let st = 0; st < 7; st++) {
+        cx += (rand() - 0.5) * 46;
+        cy += 18 + rand() * 32;
+        ctx.lineTo(cx, cy);
+        bctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+      bctx.stroke();
     }
 
     // Dual worn tire track polish bands per traffic lane
     for (const laneX of [130, 380, 644, 894]) {
       for (const tireOff of [-36, 36]) {
-        ctx.fillStyle = 'rgba(14, 15, 19, 0.42)';
+        ctx.fillStyle = 'rgba(10, 12, 16, 0.48)';
         ctx.fillRect(laneX + tireOff - 14, 0, 28, size);
-        rctx.fillStyle = '#525252';
+        rctx.fillStyle = '#404040';
         rctx.fillRect(laneX + tireOff - 14, 0, 28, size);
       }
     }
 
-    // Glossy rain puddles reflecting sky/crimson + smooth low roughness masks
-    for (let i = 0; i < 95; i++) {
+    // Glossy rain puddles reflecting silver sky & crimson streetlights + razor-smooth mirror roughness masks
+    for (let i = 0; i < 125; i++) {
       const px = rand() * size;
       const py = rand() * size;
-      const rx = 24 + rand() * 72;
-      const ry = 10 + rand() * 26;
+      const rx = 24 + rand() * 78;
+      const ry = 10 + rand() * 28;
       ctx.fillStyle =
-        i % 3 === 0 ? 'rgba(92,134,168,0.10)' : i % 2 === 0 ? 'rgba(196,24,38,0.11)' : 'rgba(110,122,138,0.10)';
+        i % 3 === 0 ? 'rgba(92,134,168,0.12)' : i % 2 === 0 ? 'rgba(196,24,38,0.13)' : 'rgba(120,132,148,0.12)';
       ctx.beginPath();
       ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      rctx.fillStyle = '#181818';
+      rctx.fillStyle = '#0c0c0c';
       rctx.beginPath();
       rctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
       rctx.fill();
@@ -6047,6 +6660,291 @@ export class RaindropsIntroSimulation implements RoomSimulation {
     const baseH = 8.2;
     const targetW = THREE.MathUtils.clamp(baseH * nativeAspect, baseH * 1.1, baseH * 2.4);
     this.empireFaceMesh.scale.set(targetW / baseW, 1, 1);
+  }
+
+  private createDarkBrickWallTexture(maxAniso: number): {
+    map: THREE.CanvasTexture;
+    bumpMap: THREE.CanvasTexture;
+  } {
+    const w = 512;
+    const h = 512;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d')!;
+    const bcv = document.createElement('canvas');
+    bcv.width = w;
+    bcv.height = h;
+    const bctx = bcv.getContext('2d')!;
+
+    ctx.fillStyle = '#120f10';
+    ctx.fillRect(0, 0, w, h);
+    bctx.fillStyle = '#404040';
+    bctx.fillRect(0, 0, w, h);
+
+    const rand = seededRand(8160);
+    const brickH = 16;
+    const brickW = 48;
+    for (let row = 0; row < h / brickH; row++) {
+      const y = row * brickH;
+      const offset = (row % 2) * (brickW * 0.5);
+      for (let x = -brickW; x < w + brickW; x += brickW) {
+        const bx = x + offset;
+        const v = Math.floor((rand() - 0.5) * 18);
+        const r = Math.max(12, 34 + v);
+        const g = Math.max(10, 24 + Math.floor(v * 0.7));
+        const b = Math.max(10, 23 + Math.floor(v * 0.6));
+        ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        ctx.fillRect(bx + 2, y + 2, brickW - 3, brickH - 3);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.fillRect(bx + 2, y + 2, brickW - 3, 2);
+        bctx.fillStyle = `rgb(${156 + v * 2}, ${156 + v * 2}, ${156 + v * 2})`;
+        bctx.fillRect(bx + 2, y + 2, brickW - 3, brickH - 3);
+      }
+    }
+    // Vertical rainwater soot drips down wet exterior masonry
+    for (let i = 0; i < 36; i++) {
+      const sx = rand() * w;
+      const sw = 4 + rand() * 14;
+      const sh = 60 + rand() * 180;
+      const sy = rand() * (h - sh);
+      const sg = ctx.createLinearGradient(0, sy, 0, sy + sh);
+      sg.addColorStop(0, 'rgba(4, 4, 5, 0.52)');
+      sg.addColorStop(1, 'rgba(4, 4, 5, 0.0)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(sx, sy, sw, sh);
+    }
+
+    const map = new THREE.CanvasTexture(cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = maxAniso;
+    const bumpMap = new THREE.CanvasTexture(bcv);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.anisotropy = maxAniso;
+    this.disposableTexs.push(map, bumpMap);
+    return { map, bumpMap };
+  }
+
+  private createGrimyApartmentWallTexture(maxAniso: number): {
+    map: THREE.CanvasTexture;
+    bumpMap: THREE.CanvasTexture;
+  } {
+    const w = 512;
+    const h = 512;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d')!;
+    const bcv = document.createElement('canvas');
+    bcv.width = w;
+    bcv.height = h;
+    const bctx = bcv.getContext('2d')!;
+
+    const baseGrad = ctx.createLinearGradient(0, 0, 0, h);
+    baseGrad.addColorStop(0, '#161412');
+    baseGrad.addColorStop(0.45, '#26211c');
+    baseGrad.addColorStop(1, '#12100e');
+    ctx.fillStyle = baseGrad;
+    ctx.fillRect(0, 0, w, h);
+    bctx.fillStyle = '#848484';
+    bctx.fillRect(0, 0, w, h);
+
+    const rand = seededRand(8188);
+    // Damp water stains & peeling plaster patches
+    for (let i = 0; i < 65; i++) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const r = 16 + rand() * 54;
+      const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+      g.addColorStop(0, i % 3 === 0 ? 'rgba(8, 7, 6, 0.45)' : 'rgba(54, 46, 38, 0.24)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+
+      bctx.fillStyle = i % 2 === 0 ? 'rgba(42, 42, 42, 0.45)' : 'rgba(195, 195, 195, 0.35)';
+      bctx.fillRect(x - r * 0.25, y - r * 0.25, r * 0.5, r * 0.5);
+    }
+    // Hairline plaster cracks + damp drip streaks
+    ctx.strokeStyle = 'rgba(5, 4, 4, 0.72)';
+    bctx.strokeStyle = '#242424';
+    for (let c = 0; c < 18; c++) {
+      let cx = rand() * w;
+      let cy = rand() * h;
+      ctx.lineWidth = 1.5;
+      bctx.lineWidth = 2;
+      ctx.beginPath();
+      bctx.beginPath();
+      ctx.moveTo(cx, cy);
+      bctx.moveTo(cx, cy);
+      for (let s = 0; s < 5; s++) {
+        cx += (rand() - 0.5) * 32;
+        cy += 12 + rand() * 26;
+        ctx.lineTo(cx, cy);
+        bctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+      bctx.stroke();
+    }
+
+    const map = new THREE.CanvasTexture(cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(3, 2);
+    map.anisotropy = maxAniso;
+    const bumpMap = new THREE.CanvasTexture(bcv);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.repeat.set(3, 2);
+    bumpMap.anisotropy = maxAniso;
+    this.disposableTexs.push(map, bumpMap);
+    return { map, bumpMap };
+  }
+
+  private createGrimyWoodFloorTexture(maxAniso: number): {
+    map: THREE.CanvasTexture;
+    bumpMap: THREE.CanvasTexture;
+  } {
+    const w = 512;
+    const h = 512;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d')!;
+    const bcv = document.createElement('canvas');
+    bcv.width = w;
+    bcv.height = h;
+    const bctx = bcv.getContext('2d')!;
+
+    ctx.fillStyle = '#0e0b09';
+    ctx.fillRect(0, 0, w, h);
+    bctx.fillStyle = '#505050';
+    bctx.fillRect(0, 0, w, h);
+
+    const rand = seededRand(8199);
+    const plankW = 32;
+    for (let x = 0; x < w; x += plankW) {
+      let y = -Math.floor(rand() * 64);
+      while (y < h) {
+        const len = 84 + Math.floor(rand() * 110);
+        const shade = Math.floor((rand() - 0.5) * 14);
+        ctx.fillStyle = `rgb(${26 + shade}, ${19 + Math.floor(shade * 0.7)}, ${14 + Math.floor(shade * 0.5)})`;
+        ctx.fillRect(x + 1, y + 1, plankW - 2, len - 2);
+        bctx.fillStyle = `rgb(${145 + shade * 2}, ${145 + shade * 2}, ${145 + shade * 2})`;
+        bctx.fillRect(x + 1, y + 1, plankW - 2, len - 2);
+        y += len;
+      }
+    }
+    // Scuffs & damp floor grime stains
+    for (let i = 0; i < 45; i++) {
+      const gx = rand() * w;
+      const gy = rand() * h;
+      const gr = 18 + rand() * 44;
+      const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, gr);
+      g.addColorStop(0, 'rgba(3, 3, 3, 0.55)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+    }
+
+    const map = new THREE.CanvasTexture(cv);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(4, 4);
+    map.anisotropy = maxAniso;
+    const bumpMap = new THREE.CanvasTexture(bcv);
+    bumpMap.wrapS = THREE.RepeatWrapping;
+    bumpMap.wrapT = THREE.RepeatWrapping;
+    bumpMap.repeat.set(4, 4);
+    bumpMap.anisotropy = maxAniso;
+    this.disposableTexs.push(map, bumpMap);
+    return { map, bumpMap };
+  }
+
+  private createEndingTvPictureTexture(maxAniso: number): THREE.CanvasTexture {
+    const w = 1024;
+    const h = 768;
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d')!;
+
+    // Bright readable nocturnal broadcast scene (illuminated rainy city skyline + street reflections + CH 03)
+    const sky = ctx.createLinearGradient(0, 0, 0, h * 0.68);
+    sky.addColorStop(0, '#142038');
+    sky.addColorStop(0.48, '#284060');
+    sky.addColorStop(1, '#58483c');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // Horizon broadcast moonlight & atmospheric haze
+    const glow = ctx.createRadialGradient(w * 0.5, h * 0.56, 30, w * 0.5, h * 0.56, 460);
+    glow.addColorStop(0, 'rgba(255, 224, 176, 0.72)');
+    glow.addColorStop(0.45, 'rgba(155, 195, 238, 0.36)');
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    const rand = seededRand(8182);
+    for (let i = 0; i < 22; i++) {
+      const bx = i * 48 - 10;
+      const bw = 40 + Math.floor(rand() * 28);
+      const bh = 150 + Math.floor(rand() * 230);
+      const by = h * 0.64 - bh;
+      ctx.fillStyle = '#0f1622';
+      ctx.fillRect(bx, by, bw, bh + 40);
+      for (let wy = by + 16; wy < h * 0.62; wy += 16) {
+        for (let wx = bx + 6; wx < bx + bw - 8; wx += 11) {
+          if (rand() > 0.52) {
+            ctx.fillStyle = rand() > 0.4 ? 'rgba(255, 226, 170, 0.88)' : 'rgba(175, 218, 255, 0.72)';
+            ctx.fillRect(wx, wy, 6, 8);
+          }
+        }
+      }
+    }
+
+    // Wet street reflections in lower broadcast frame
+    const street = ctx.createLinearGradient(0, h * 0.64, 0, h);
+    street.addColorStop(0, '#18202c');
+    street.addColorStop(1, '#0c1016');
+    ctx.fillStyle = street;
+    ctx.fillRect(0, h * 0.64, w, h * 0.36);
+    for (let r = 0; r < 95; r++) {
+      const rx = w * 0.12 + rand() * w * 0.76;
+      const ry = h * 0.66 + rand() * h * 0.30;
+      ctx.fillStyle = rand() > 0.45 ? 'rgba(255, 214, 150, 0.45)' : 'rgba(175, 212, 245, 0.38)';
+      ctx.fillRect(rx, ry, 8 + rand() * 26, 4);
+    }
+
+    // Crisp rain streaks across broadcast frame
+    ctx.strokeStyle = 'rgba(220, 236, 255, 0.34)';
+    ctx.lineWidth = 2.5;
+    for (let s = 0; s < 160; s++) {
+      const sx = rand() * w;
+      const sy = rand() * h;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - 7, sy + 28 + rand() * 20);
+      ctx.stroke();
+    }
+
+    // Retro CRT channel indicator in upper right (`CH 03`)
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.font = 'bold 44px "IBM Plex Mono", monospace';
+    ctx.fillStyle = 'rgba(140, 255, 175, 0.96)';
+    ctx.fillText('CH 03', w - 54, 42);
+
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    tex.needsUpdate = true;
+    this.disposableTexs.push(tex);
+    return tex;
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {

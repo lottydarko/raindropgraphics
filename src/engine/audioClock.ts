@@ -1,11 +1,27 @@
 import { AUDIO_END, BEAT_INTERVAL, TOTAL_DURATION, SceneId, clamp01, getIntensityAt } from './songMap';
 
+const DAFT_RIFF_HZ = [92.5, 92.5, 110.0, 123.47, 146.83, 138.59, 110.0, 82.41]; // F#m electro riff (Hz)
+const DAFT_CYCLE_SEC = 14.0;
+
+function createDaftDistortionCurve(drive = 7.2): Float32Array<ArrayBuffer> {
+  const n = 2048;
+  const buf = new ArrayBuffer(n * 4);
+  const curve = new Float32Array(buf);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / (n - 1) - 1;
+    // Asymmetric analog overdrive + subtle even-order grit (classic French-house crunch)
+    const driven = Math.tanh((x + 0.08 * x * x) * drive);
+    curve[i] = driven * 0.85;
+  }
+  return curve;
+}
+
 /**
  * Procedural 99 BPM pulse + layered environmental Web Audio soundscape when no
  * external Raindrops audio/video file is loaded, ensuring zero 404s, exact
  * silence after 222.98s, and scene/beat-synced soundscapes (rain, dirtbike/car
  * roar, subway supertube rumble, muffled lowpass underwater mall, wind flight,
- * crowd roar, TV static -> dark Eye Room).
+ * crowd roar, distorted Daft Punk electro bus for Scene 26, TV static -> dark Eye Room).
  */
 export class AudioClock {
   private ctx: AudioContext | null = null;
@@ -25,7 +41,15 @@ export class AudioClock {
   private engineHarmOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
 
+  // Scene 26 distorted Daft Punk-style synth bus
+  private daftOscA: OscillatorNode | null = null;
+  private daftOscB: OscillatorNode | null = null;
+  private daftSubOsc: OscillatorNode | null = null;
+  private daftTalkFilter: BiquadFilterNode | null = null;
+  private daftGain: GainNode | null = null;
+
   private lastBeatTriggered = -1;
+  private lastDaftStep = -1;
   public soundEnabled = false;
   private mediaEl: HTMLMediaElement | null = null;
 
@@ -47,6 +71,7 @@ export class AudioClock {
     if (!enabled && this.ctx) {
       const now = this.ctx.currentTime;
       this.subGain?.gain.setTargetAtTime(0, now, 0.04);
+      this.daftGain?.gain.setTargetAtTime(0, now, 0.04);
       this.masterGain?.gain.setTargetAtTime(0, now, 0.04);
     }
   }
@@ -141,6 +166,48 @@ export class AudioClock {
     this.engineGain.connect(this.masterFilter);
     this.engineOsc.start();
     this.engineHarmOsc.start();
+
+    // Distorted Daft Punk-like electro French-house synth bus (active strictly on Scene 26)
+    this.daftOscA = ctx.createOscillator();
+    this.daftOscA.type = 'sawtooth';
+    this.daftOscA.frequency.value = DAFT_RIFF_HZ[0];
+
+    this.daftOscB = ctx.createOscillator();
+    this.daftOscB.type = 'sawtooth';
+    this.daftOscB.frequency.value = DAFT_RIFF_HZ[0] * 1.006;
+
+    this.daftSubOsc = ctx.createOscillator();
+    this.daftSubOsc.type = 'square';
+    this.daftSubOsc.frequency.value = DAFT_RIFF_HZ[0] * 0.5;
+
+    this.daftTalkFilter = ctx.createBiquadFilter();
+    this.daftTalkFilter.type = 'lowpass';
+    this.daftTalkFilter.frequency.value = 1100;
+    this.daftTalkFilter.Q.value = 5.6;
+
+    const daftShaper = ctx.createWaveShaper();
+    daftShaper.curve = createDaftDistortionCurve(7.4);
+    daftShaper.oversample = '2x';
+
+    const daftPostFilt = ctx.createBiquadFilter();
+    daftPostFilt.type = 'lowpass';
+    daftPostFilt.frequency.value = 4600;
+    daftPostFilt.Q.value = 0.9;
+
+    this.daftGain = ctx.createGain();
+    this.daftGain.gain.value = 0;
+
+    this.daftOscA.connect(this.daftTalkFilter);
+    this.daftOscB.connect(this.daftTalkFilter);
+    this.daftSubOsc.connect(this.daftTalkFilter);
+    this.daftTalkFilter.connect(daftShaper);
+    daftShaper.connect(daftPostFilt);
+    daftPostFilt.connect(this.daftGain);
+    this.daftGain.connect(this.masterFilter);
+
+    this.daftOscA.start();
+    this.daftOscB.start();
+    this.daftSubOsc.start();
   }
 
   public syncMedia(time: number, playing: boolean): void {
@@ -168,6 +235,7 @@ export class AudioClock {
       if (this.ctx) {
         const now = this.ctx.currentTime;
         this.subGain?.gain.setTargetAtTime(0, now, 0.03);
+        this.daftGain?.gain.setTargetAtTime(0, now, 0.03);
         this.masterGain?.gain.setTargetAtTime(0, now, 0.04);
       }
       return;
@@ -263,6 +331,36 @@ export class AudioClock {
       crowdLvl = 0.028;
       windLvl = 0.018;
       rainLvl = 0.010;
+    } else if (sceneId === 26) {
+      // Pure retro EMPIRE 3D hardware commercial space + distorted Daft Punk groove
+      rainLvl = 0.0;
+      windLvl = 0.005;
+      const cyc = ((time % DAFT_CYCLE_SEC) + DAFT_CYCLE_SEC) % DAFT_CYCLE_SEC;
+      const inBloodAct = cyc >= 10.4;
+      lpHz = inBloodAct ? 3600 : 12000;
+
+      if (this.daftOscA && this.daftOscB && this.daftSubOsc && this.daftTalkFilter && this.daftGain) {
+        const stepInterval = BEAT_INTERVAL * 0.5;
+        const stepIdx = Math.floor(time / stepInterval);
+        const noteHz = DAFT_RIFF_HZ[stepIdx % DAFT_RIFF_HZ.length] * (inBloodAct ? 0.5 : 1.0);
+        this.daftOscA.frequency.setTargetAtTime(noteHz, now, 0.015);
+        this.daftOscB.frequency.setTargetAtTime(noteHz * 1.007, now, 0.015);
+        this.daftSubOsc.frequency.setTargetAtTime(noteHz * 0.5, now, 0.015);
+
+        const talkSweep = inBloodAct
+          ? 420 + 260 * Math.sin(time * 2.2)
+          : 780 + 1350 * (0.5 + 0.5 * Math.sin(time * 2.8));
+        this.daftTalkFilter.frequency.setTargetAtTime(talkSweep, now, 0.04);
+
+        if (stepIdx !== this.lastDaftStep) {
+          this.lastDaftStep = stepIdx;
+          const accent = stepIdx % 2 === 0 ? 0.095 : 0.068;
+          this.daftGain.gain.cancelScheduledValues(now);
+          this.daftGain.gain.setValueAtTime(0.012, now);
+          this.daftGain.gain.linearRampToValueAtTime(accent, now + 0.018);
+          this.daftGain.gain.exponentialRampToValueAtTime(0.022, now + stepInterval * 0.88);
+        }
+      }
     } else if (sceneId === 2) {
       // Scene 2 Thunderstorm bedroom: rain on glass + delayed thunder rumble after 8.4s lightning flashes
       const sp = ((time % 8.4) + 8.4) % 8.4;
@@ -284,6 +382,10 @@ export class AudioClock {
     } else if (sceneId === 15) {
       subwayLvl = 0.028;
       rainLvl = 0.008;
+    }
+
+    if (sceneId !== 26) {
+      this.daftGain?.gain.setTargetAtTime(0, now, 0.04);
     }
 
     this.masterFilter.frequency.setTargetAtTime(lpHz, now, 0.08);
@@ -312,7 +414,8 @@ export class AudioClock {
 
 /**
  * Renders the loaded track (if present) + subtle scene-appropriate atmospheric FX
- * deterministically at 48kHz stereo for Mediabunny offline video export.
+ * + Scene 26 distorted Daft Punk electro riff deterministically at 48kHz stereo
+ * for Mediabunny offline video export.
  */
 export async function renderOfflineMixedAudioBuffer(
   mediaSrc: string | null,
@@ -397,6 +500,88 @@ export async function renderOfflineMixedAudioBuffer(
     osc.stop(Math.max(0.05, Math.min(durationSec, Math.max(0.05, AUDIO_END - safeOffset))));
   }
 
+  // Deterministic distorted Daft Punk electro riff whenever Scene 26 appears in the render window
+  let hasScene26 = false;
+  for (let localT = 0; localT < durationSec; localT += 0.25) {
+    if (resolveSceneAtTime(safeOffset + localT) === 26 && safeOffset + localT < AUDIO_END) {
+      hasScene26 = true;
+      break;
+    }
+  }
+
+  if (hasScene26) {
+    const oscA = offline.createOscillator();
+    oscA.type = 'sawtooth';
+    const oscB = offline.createOscillator();
+    oscB.type = 'sawtooth';
+    const subOsc = offline.createOscillator();
+    subOsc.type = 'square';
+
+    const talkFilter = offline.createBiquadFilter();
+    talkFilter.type = 'lowpass';
+    talkFilter.Q.value = 5.6;
+
+    const shaper = offline.createWaveShaper();
+    shaper.curve = createDaftDistortionCurve(7.4);
+    shaper.oversample = '2x';
+
+    const postFilt = offline.createBiquadFilter();
+    postFilt.type = 'lowpass';
+    postFilt.frequency.value = 4600;
+
+    const daftGain = offline.createGain();
+    daftGain.gain.setValueAtTime(0, 0);
+
+    const stepInterval = BEAT_INTERVAL * 0.5;
+    const daftScale = decodedTrack ? 0.055 : 0.105;
+    const firstStep = Math.floor(safeOffset / stepInterval);
+    const lastStep = Math.ceil((safeOffset + durationSec) / stepInterval);
+
+    for (let stepIdx = firstStep; stepIdx <= lastStep; stepIdx++) {
+      const songT = stepIdx * stepInterval;
+      const localT = Math.max(0, songT - safeOffset);
+      if (localT >= durationSec) break;
+      const sid = resolveSceneAtTime(songT);
+      if (sid !== 26 || songT >= AUDIO_END) {
+        daftGain.gain.setTargetAtTime(0, localT, 0.025);
+        continue;
+      }
+      const cyc = ((songT % DAFT_CYCLE_SEC) + DAFT_CYCLE_SEC) % DAFT_CYCLE_SEC;
+      const inBloodAct = cyc >= 10.4;
+      const noteHz = DAFT_RIFF_HZ[((stepIdx % DAFT_RIFF_HZ.length) + DAFT_RIFF_HZ.length) % DAFT_RIFF_HZ.length] * (inBloodAct ? 0.5 : 1.0);
+      oscA.frequency.setValueAtTime(noteHz, localT);
+      oscB.frequency.setValueAtTime(noteHz * 1.007, localT);
+      subOsc.frequency.setValueAtTime(noteHz * 0.5, localT);
+
+      const talkSweep = inBloodAct
+        ? 420 + 260 * Math.sin(songT * 2.2)
+        : 780 + 1350 * (0.5 + 0.5 * Math.sin(songT * 2.8));
+      talkFilter.frequency.setTargetAtTime(talkSweep, localT, 0.04);
+
+      const peak = stepIdx % 2 === 0 ? daftScale : daftScale * 0.72;
+      const endStep = Math.min(durationSec, localT + stepInterval * 0.88);
+      daftGain.gain.setValueAtTime(0.012, localT);
+      daftGain.gain.linearRampToValueAtTime(peak, Math.min(durationSec, localT + 0.018));
+      daftGain.gain.exponentialRampToValueAtTime(0.022, endStep);
+    }
+
+    oscA.connect(talkFilter);
+    oscB.connect(talkFilter);
+    subOsc.connect(talkFilter);
+    talkFilter.connect(shaper);
+    shaper.connect(postFilt);
+    postFilt.connect(daftGain);
+    daftGain.connect(offline.destination);
+
+    const stopT = Math.max(0.05, Math.min(durationSec, Math.max(0.05, AUDIO_END - safeOffset)));
+    oscA.start(0);
+    oscB.start(0);
+    subOsc.start(0);
+    oscA.stop(stopT);
+    oscB.stop(stopT);
+    subOsc.stop(stopT);
+  }
+
   // Subtle scene-synced environmental texture bus mixed gently under the music
   const nLen = Math.min(trackSamples, sampleRate * 4);
   const nBuf = offline.createBuffer(1, nLen, sampleRate);
@@ -434,6 +619,9 @@ export async function renderOfflineMixedAudioBuffer(
     } else if (sid === 25) {
       freq = 240;
       lvl = sfxScale * 0.85;
+    } else if (sid === 26) {
+      freq = 640;
+      lvl = 0.003;
     } else if (sid === 1) {
       freq = 420;
       lvl = sfxScale * 0.15;
@@ -451,6 +639,6 @@ export async function renderOfflineMixedAudioBuffer(
     buffer: rendered,
     note: decodedTrack
       ? 'Synced music + ambient SFX mixed via Mediabunny'
-      : 'Synced 99 BPM procedural bed + ambient SFX muxed via Mediabunny',
+      : 'Synced 99 BPM procedural bed + Scene 26 distorted synth muxed via Mediabunny',
   };
 }

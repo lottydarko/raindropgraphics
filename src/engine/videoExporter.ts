@@ -22,7 +22,7 @@ import {
 } from './songMap';
 import { drawScene22BroadcastHud } from '../scenes/scene22Hud';
 
-export type ExportResolution = '720p' | '1080p' | '1080p-wide' | '4k' | '8k';
+export type ExportResolution = '720p' | '1080p' | '4k' | '8k';
 export type ExportContainer = 'mp4' | 'webm';
 export type ExportFps = 24 | 30;
 export type ExportTarget = 'scene' | 'mix';
@@ -99,16 +99,15 @@ export interface HighResCapabilityProbe {
 export type EightKCapabilityProbe = HighResCapabilityProbe;
 
 export function getResolutionDimensions(res: ExportResolution): { width: number; height: number } {
-  if (res === '8k') return { width: 7680, height: 4320 };
-  if (res === '4k') return { width: 3840, height: 2160 };
-  if (res === '1080p-wide') return { width: 1920, height: 1080 };
+  if (res === '8k') return { width: 5760, height: 4320 };
+  if (res === '4k') return { width: 2880, height: 2160 };
   if (res === '1080p') return { width: 1440, height: 1080 };
   return { width: 960, height: 720 };
 }
 
 function getBitrateForWidth(width: number): number {
-  if (width >= 7680) return 45_000_000;
-  if (width >= 3840) return 24_000_000;
+  if (width >= 5760) return 38_000_000;
+  if (width >= 2880) return 22_000_000;
   if (width >= 1440) return 10_000_000;
   return 5_500_000;
 }

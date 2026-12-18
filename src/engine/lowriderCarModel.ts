@@ -440,17 +440,17 @@ export function createHeroCar(opts: CreateHeroCarOptions): HeroCarRig {
     return m;
   };
 
-  // Materials — zero purple/pink anywhere
+  // Materials — zero purple/pink anywhere, enhanced condensation bead micro-refraction
   const bodyPaintMat = trackM(
     new THREE.MeshPhysicalMaterial({
       color: paintCfg.color,
       metalness: paintCfg.metalness,
       roughness: paintCfg.roughness,
       clearcoat: paintCfg.clearcoat,
-      clearcoatRoughness: paintCfg.clearcoatRoughness,
+      clearcoatRoughness: Math.max(0.02, paintCfg.clearcoatRoughness * 0.85),
       clearcoatNormalMap: tex.rainBeadNormal,
-      clearcoatNormalScale: new THREE.Vector2(0.18, 0.18),
-      envMapIntensity: 1.85,
+      clearcoatNormalScale: new THREE.Vector2(0.36, 0.36),
+      envMapIntensity: 2.15,
     }),
   );
 
@@ -461,7 +461,7 @@ export function createHeroCar(opts: CreateHeroCarOptions): HeroCarRig {
       roughness: 0.06,
       clearcoat: 1.0,
       clearcoatRoughness: 0.03,
-      envMapIntensity: 2.25,
+      envMapIntensity: 2.35,
     }),
   );
 
@@ -476,17 +476,17 @@ export function createHeroCar(opts: CreateHeroCarOptions): HeroCarRig {
 
   const glassMat = trackM(
     new THREE.MeshPhysicalMaterial({
-      color: 0x0a0d12,
-      metalness: 0.15,
-      roughness: 0.05,
+      color: 0x05070a,
+      metalness: 0.18,
+      roughness: 0.04,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.02,
       clearcoatNormalMap: tex.rainBeadNormal,
-      clearcoatNormalScale: new THREE.Vector2(0.24, 0.24),
+      clearcoatNormalScale: new THREE.Vector2(0.42, 0.42),
       ior: 1.52,
       transparent: true,
-      opacity: 0.68,
-      envMapIntensity: 2.2,
+      opacity: 0.86,
+      envMapIntensity: 2.4,
     }),
   );
 
@@ -675,22 +675,6 @@ export function createHeroCar(opts: CreateHeroCarOptions): HeroCarRig {
   );
   dashGlow.position.set(-0.34, 0.76, -0.58);
   interior.add(dashGlow);
-
-  // Driver silhouette seated in driver seat (-0.34, z = 0.02)
-  const driverMat = trackM(
-    new THREE.MeshStandardMaterial({ color: 0x101218, roughness: 0.78, metalness: 0.08 }),
-  );
-  const torso = new THREE.Mesh(trackG(new THREE.CapsuleGeometry(0.15, 0.28, 8, 14)), driverMat);
-  torso.scale.set(1.15, 1.0, 0.72);
-  torso.rotation.x = 0.14;
-  torso.position.set(-0.34, 0.68, 0.08);
-  const driverHead = new THREE.Mesh(trackG(new THREE.SphereGeometry(0.105, 16, 14)), driverMat);
-  driverHead.scale.set(0.92, 1.08, 1.0);
-  driverHead.position.set(-0.34, 0.99, 0.04);
-  const shoulder = new THREE.Mesh(trackG(new THREE.CapsuleGeometry(0.075, 0.28, 6, 12)), driverMat);
-  shoulder.rotation.z = Math.PI * 0.5;
-  shoulder.position.set(-0.34, 0.82, 0.06);
-  interior.add(torso, driverHead, shoulder);
 
   // 5) Wrap-around chrome front & rear bumpers + front billet grille + twin exhausts
   const frontBumper = new THREE.Mesh(trackG(buildWrapBumperGeo(false)), chromeMat);
