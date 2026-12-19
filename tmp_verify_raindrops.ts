@@ -90,7 +90,7 @@ async function main() {
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(44, 4 / 3, 0.25, 960);
     const sim = new RaindropsIntroSimulation();
-    sim.init(scene, cam, mockRenderer, assets);
+    sim.init(scene, cam, mockRenderer, assets, false);
     sim.update(evaluateSongState(18), 1 / 24, assets);
     // Check monotonic -Z during street/subway/stage transitions (after lobby exit t=4.2..39)
     let prevZ = Infinity;

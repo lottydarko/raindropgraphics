@@ -91,7 +91,7 @@ const SCENE_GRADES: Record<SceneId, FilmGrade> = {
   25: { tint: [1.03, 0.98, 0.95], lift: [0.002, 0.002, 0.003], contrast: 1.08, sat: 1.04, vignette: 0.2, grain: 0.016 }, // South LA Night Court Dirt Bikes
   26: { tint: [1.0, 1.0, 1.0], lift: [0.0, 0.0, 0.0], contrast: 1.04, sat: 1.0, vignette: 0.06, grain: 0.01 }, // EMPIRE 3D Pure Black Studio
   27: { tint: [1.01, 0.97, 0.97], lift: [0.001, 0.001, 0.002], contrast: 1.12, sat: 0.98, vignette: 0.24, grain: 0.017 }, // TAKE THE STAIRS Skyscraper Ascent
-  28: { tint: [1.01, 0.98, 0.99], lift: [0.002, 0.002, 0.003], contrast: 1.07, sat: 1.02, vignette: 0.16, grain: 0.014 }, // Endless Lowrider B-Roll Wet Crimson Noir
+  28: { tint: [1.0, 0.99, 1.01], lift: [0.0, 0.0, 0.001], contrast: 1.11, sat: 0.98, vignette: 0.24, grain: 0.016 }, // Endless Lowrider B-Roll Wet Crimson Noir
 };
 
 const POST_VERTEX = `
@@ -153,8 +153,10 @@ const POST_FRAGMENT = `
     float centerDepth = getLinearDepth(baseUv);
     float depthDiff = abs(centerDepth - uFocusDist);
     float activeAp = max(0.0, uAperture - 0.22);
-    float coc = clamp((depthDiff / max(1.3, uFocusDist * 1.15)) * activeAp, 0.0, 0.72);
-    float radiusPx = max(coc * 3.4, uGlobalBlur * 3.2);
+    float highAp = smoothstep(0.18, 0.48, activeAp);
+    float maxCoc = mix(0.72, 1.45, highAp);
+    float coc = clamp((depthDiff / max(1.3, uFocusDist * 1.05)) * activeAp * mix(1.0, 1.32, highAp), 0.0, maxCoc);
+    float radiusPx = max(coc * mix(3.4, 4.6, highAp), uGlobalBlur * 3.2);
 
     vec4 centerCol = texture2D(tDiffuse, baseUv);
     vec3 col = centerCol.rgb;
@@ -167,14 +169,20 @@ const POST_FRAGMENT = `
       for (int i = 1; i <= 10; i++) {
         if (i > taps) break;
         float fi = float(i);
-        float r = sqrt(fi / float(taps)) * radiusPx;
+        float rn = sqrt(fi / float(taps));
+        float r = rn * radiusPx;
         float theta = fi * GOLDEN;
         vec2 offset = vec2(cos(theta), sin(theta)) * r * uTexelSize;
         vec2 suv = clamp(baseUv + offset, vec2(0.002), vec2(0.998));
         vec3 s = texture2D(tDiffuse, suv).rgb;
-        float lumW = 1.0 + max(0.0, dot(s, vec3(0.299, 0.587, 0.114)) - 0.72) * 0.85;
-        acc += s * lumW;
-        wAcc += lumW;
+        float sDepth = getLinearDepth(suv);
+        float sCoc = clamp((abs(sDepth - uFocusDist) / max(1.3, uFocusDist * 1.05)) * activeAp * mix(1.0, 1.32, highAp), 0.0, maxCoc);
+        float bleedGuard = sDepth > centerDepth ? smoothstep(0.02, 0.28, max(coc, sCoc * 0.85)) : 1.0;
+        float gaussW = mix(1.0, exp(-rn * rn * 1.35), highAp);
+        float lumW = 1.0 + max(0.0, dot(s, vec3(0.299, 0.587, 0.114)) - 0.64) * mix(0.85, 1.55, highAp);
+        float w = gaussW * lumW * bleedGuard;
+        acc += s * w;
+        wAcc += w;
       }
       col = acc / wAcc;
     }
